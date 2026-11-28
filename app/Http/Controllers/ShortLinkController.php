@@ -98,7 +98,7 @@ class ShortLinkController extends Controller
         }
 
         if ($found instanceof Item) {
-            $found->load('photos');
+            $found->load(['photos', 'components']);
             $showContents = $found->is_container && $found->public_contents;
 
             return [
@@ -107,6 +107,9 @@ class ShortLinkController extends Controller
                     'number' => $found->number,
                     'name' => $found->name,
                     'photo_url' => $this->photoUrl($found->photos->first()),
+                    'is_set' => $found->isBulk(),
+                    // components without what is missing (that is internal)
+                    'components' => $this->componentsOf($found),
                 ],
                 'contents' => $showContents ? $this->contents($found) : [],
                 // sections of modules, e.g. the pack pin of a loan
@@ -138,11 +141,22 @@ class ShortLinkController extends Controller
         }
 
         // bulk pieces in the box show the quantity in this box, with its target quantity
-        return BoxContents::of($box, ['photos'])->map(fn (array $entry) => [
+        return BoxContents::of($box, ['photos', 'components'])->map(fn (array $entry) => [
             ...collect(BoxContents::fields($entry))->except(['id'])->all(),
+            'components' => $this->componentsOf($entry['item']),
             'photo_url' => $this->photoUrl($entry['item']->photos->first(), thumb: true),
             'contents' => $entry['stock'] === null && $entry['item']->is_container ? $this->contents($entry['item'], $depth + 1) : [],
         ])->all();
+    }
+
+    /**
+     * Components of an item for the public page: quantity and name only.
+     *
+     * @return list<array{name: string, quantity: int}>
+     */
+    private function componentsOf(Item $item): array
+    {
+        return $item->components->map(fn ($component) => ['name' => $component->name, 'quantity' => $component->quantity])->values()->all();
     }
 
     /**

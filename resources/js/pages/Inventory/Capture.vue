@@ -1,15 +1,32 @@
 <template>
   <UiPageHeader
     title="Erfassen"
-    description="Neue Gegenstände Schritt für Schritt anlegen und gleich das Etikett drucken."
+    description="Neue Gegenstände Schritt für Schritt anlegen und gleich das Etikett drucken, oder neue Stücke eines vorhandenen Mengenartikels einbuchen."
   >
     <UiButton variant="ghost" icon="arrow-left" href="/inventory/items">
       Zur Liste
     </UiButton>
   </UiPageHeader>
 
+  <!-- new item, or more pieces of a bulk item that exists ("Nachbuchen") -->
+  <UiSegmented
+    v-if="!resultIds"
+    v-model="mode"
+    label="Was erfassen?"
+    :options="modes"
+    class="mb-4"
+  />
+
+  <UiCard
+    v-if="mode === 'stock' && !resultIds"
+    title="Mengenartikel nachbuchen"
+    description="Neue Stücke eines vorhandenen Mengenartikels kommen in den Eingang; eingeräumt wird unter Inventar › Mengenartikel."
+  >
+    <InventoryStockInForm :item="stockItem" @create="startNew" />
+  </UiCard>
+
   <!-- the round: everything captured in this tab -->
-  <template v-if="showRound">
+  <template v-else-if="showRound">
     <UiCard title="Diese Runde" flush>
       <ul v-if="round.length" class="divide-y divide-line">
         <li
@@ -221,18 +238,21 @@
         :categories="categories"
         :kinds="kinds"
         :units="units"
+        :component-units="componentUnits"
         :conditions="conditions"
         collapsible
       >
         <template #kind>
-          <UiInput
+          <UiStepper
             v-if="form.kind === 'single'"
-            v-model="form.count"
+            :model-value="Number(form.count) || 1"
             label="Anzahl gleicher Stücke"
-            type="number"
-            inputmode="numeric"
+            :min="1"
+            :max="maxCount"
+            required
             :hint="`Für Dinge, die man einzeln wiedererkennen muss; jedes bekommt eine Nummer und ein Etikett. Sonst „Menge“ wählen. Höchstens ${maxCount}.`"
             :error="errors.count"
+            @update:model-value="form.count = $event ?? 1"
           />
         </template>
         <template #more>
@@ -264,6 +284,19 @@
           </div>
         </template>
       </InventoryItemFields>
+      <!-- a bulk item with this barcode or name exists: book the pieces there instead -->
+      <UiNote v-if="duplicate" tone="warning" class="mt-5">
+        Gibt es schon: <strong>{{ duplicate.name }}</strong> ({{
+          duplicate.number
+        }}, {{ duplicate.quantity }} {{ duplicate.unit }}).
+        <button
+          type="button"
+          class="font-medium underline"
+          @click="bookInto(duplicate)"
+        >
+          Menge dort einbuchen
+        </button>
+      </UiNote>
     </UiCard>
 
     <UiCard
@@ -400,11 +433,12 @@
                 hint="Wird beim Gegenstand gespeichert. Leer: Das Element bleibt weg."
                 :error="errors.label_hint"
               />
-              <UiInput
+              <UiStepper
                 v-model="copies"
                 label="Kopien je Stück"
-                type="number"
-                inputmode="numeric"
+                :min="1"
+                :max="100"
+                required
               />
 
               <!-- connecting needs its own tap (the browser asks for the device) -->
@@ -613,6 +647,7 @@ import { router } from "@inertiajs/vue3";
 import type { PrintLabel } from "../../labels/drivers";
 import type { CaptureForm } from "../../composables/useCapture";
 import type { ProductSuggestion } from "../../components/inventory/capture/ProductLookup.vue";
+import type { BulkMatch } from "../../components/inventory/StockInForm.vue";
 
 /**
  * Guided capture of new items: data, photos, place (and home), label, summary, then one tap
@@ -623,6 +658,8 @@ const props = defineProps<{
   categories: Option[];
   kinds: Option[];
   units: Option[];
+  // units whose bulk items are sets with components
+  componentUnits: string[];
   conditions: Option[];
   maxPhotos: number;
   maxCount: number;
@@ -641,6 +678,18 @@ const props = defineProps<{
 
 const { can } = usePermissions();
 const { url } = useSurface();
+
+// "Neu anlegen" or "Mengenartikel nachbuchen" (?mode=stock, e.g. from the page "Mengenartikel")
+const modes = [
+  { value: "new", label: "Neu anlegen", icon: "plus" },
+  { value: "stock", label: "Mengenartikel nachbuchen", icon: "cubes" },
+];
+const mode = ref(
+  new URLSearchParams(window.location.search).get("mode") === "stock"
+    ? "stock"
+    : "new",
+);
+const stockItem = ref<BulkMatch | null>(null);
 
 const defaults = (): CaptureForm => ({
   name: "",
@@ -667,6 +716,8 @@ const defaults = (): CaptureForm => ({
   home_code: "",
   home_same: true,
   ean: "",
+  has_components: false,
+  components: [],
 });
 
 const {
@@ -696,7 +747,60 @@ const {
   markPrinted,
   next,
   finish,
-} = useCapture(defaults, { printing: () => props.printing !== null });
+} = useCapture(defaults, {
+  printing: () => props.printing !== null,
+  componentUnits: () => props.componentUnits,
+});
+
+// a new bulk item whose barcode or name exists already: offer to book the pieces there
+const duplicate = ref<BulkMatch | null>(null);
+let duplicateTimer: ReturnType<typeof setTimeout> | undefined;
+const findBulk = async (query: string): Promise<BulkMatch[]> => {
+  const response = await fetch(
+    `/inventory/stock-in/search?q=${encodeURIComponent(query)}`,
+    { headers: { Accept: "application/json" } },
+  );
+  return response.ok ? response.json() : [];
+};
+watch(
+  () => [form.kind, form.ean, form.name],
+  () => {
+    clearTimeout(duplicateTimer);
+    duplicate.value = null;
+    const ean = String(form.ean ?? "").trim();
+    const name = String(form.name ?? "")
+      .trim()
+      .toLowerCase();
+    if (form.kind !== "bulk" || (ean.length < 8 && name.length < 2)) {
+      return;
+    }
+    duplicateTimer = setTimeout(async () => {
+      const byEan = ean.length >= 8 ? await findBulk(ean) : [];
+      const digits = (code: string) =>
+        code.replace(/\D/g, "").replace(/^0+/, "");
+      const sameEan = byEan.find(
+        (item) => item.ean && digits(item.ean) === digits(ean),
+      );
+      const byName = !sameEan && name.length >= 2 ? await findBulk(name) : [];
+      duplicate.value =
+        sameEan ??
+        byName.find((item) => item.name.trim().toLowerCase() === name) ??
+        null;
+    }, 400);
+  },
+);
+const bookInto = (item: BulkMatch) => {
+  stockItem.value = item;
+  mode.value = "stock";
+};
+// "Neu anlegen" from the search of "Nachbuchen": a new bulk item with the typed name
+const startNew = (name: string) => {
+  mode.value = "new";
+  form.kind = "bulk";
+  if (!form.name) {
+    form.name = name;
+  }
+};
 
 const countNumber = computed(() =>
   form.kind === "single"
@@ -898,7 +1002,7 @@ const previewData = computed<LabelData | null>(() =>
     : null,
 );
 
-const copies = ref<number | string>(1);
+const copies = ref<number | null>(1);
 const copyCount = () => Math.max(1, Math.min(100, Number(copies.value) || 1));
 
 const baseUrlConfirmed = computed(

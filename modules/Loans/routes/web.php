@@ -91,6 +91,7 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::post('/{loan}/issue/rows/{row}/defect', [IssueController::class, 'defect'])->name('issue.defect');
         Route::post('/{loan}/issue/rows/{row}/reset-defect', [IssueController::class, 'resetDefect'])->name('issue.reset-defect');
         Route::post('/{loan}/issue/rows/{row}/drop', [IssueController::class, 'drop'])->name('issue.drop');
+        Route::post('/{loan}/issue/rows/{row}/components', [IssueController::class, 'components'])->name('issue.components');
         Route::get('/{loan}/preview/{type}.pdf', [IssueController::class, 'preview'])->whereIn('type', ['contract', 'list'])->name('preview');
 
         // the same steps for the return and for the later inspection of what came back unchecked
@@ -98,6 +99,7 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::post('/{loan}/{mode}/check', [ReturnController::class, 'check'])->whereIn('mode', ['return', 'inspect'])->name('return.check');
         Route::post('/{loan}/{mode}/rows/{row}/defect', [ReturnController::class, 'defect'])->whereIn('mode', ['return', 'inspect'])->name('return.defect');
         Route::post('/{loan}/{mode}/rows/{row}/reset', [ReturnController::class, 'reset'])->whereIn('mode', ['return', 'inspect'])->name('return.reset');
+        Route::post('/{loan}/{mode}/rows/{row}/components', [ReturnController::class, 'components'])->whereIn('mode', ['return', 'inspect'])->name('return.components');
         Route::post('/{loan}/return/complete', [ReturnController::class, 'complete'])->name('return.complete');
         Route::post('/{loan}/return/unchecked', [ReturnController::class, 'unchecked'])->name('return.unchecked');
         Route::post('/{loan}/inspect/complete', [ReturnController::class, 'completeInspection'])->name('inspect.complete');

@@ -19,6 +19,7 @@ use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Enums\SignatureRole;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanItem;
+use Modules\Loans\Support\LoanComponents;
 use Modules\Loans\Support\RowTree;
 use Modules\Loans\Support\SignatureInput;
 
@@ -65,6 +66,7 @@ class ReturnController extends Controller
                 'single_check' => $inspect || in_array($row->item_id, $uncheckedBoxes, true),
                 // documented when it left, so nobody answers for it at the return
                 'issue_defect' => $row->issueDefect(),
+                'components' => LoanComponents::forReturn($row),
             ]),
             'returner' => $loan->responsibleName(),
             'conditions' => ItemCondition::options(),
@@ -112,6 +114,18 @@ class ReturnController extends Controller
         $this->returnLoan->defect($request->user(), $loan, $mode === 'inspect', $row, ReturnState::from($validated['state']), $validated['note'], ItemCondition::find($validated['condition_id'] ?? null), $request->file('photos', []), $validated['quantity'] ?? null, $validated['consumed'] ?? null);
 
         return back()->with('success', 'Vermerkt.');
+    }
+
+    /**
+     * Tick the components of a row: what is missing per component id, null takes it back.
+     */
+    public function components(Request $request, Loan $loan, string $mode, LoanItem $row): RedirectResponse
+    {
+        abort_unless($row->loan_id === $loan->id, 404);
+        $validated = $request->validate(LoanComponents::rules());
+        $this->returnLoan->components($request->user(), $loan, $mode === 'inspect', $row, $validated['missing']);
+
+        return back();
     }
 
     /**

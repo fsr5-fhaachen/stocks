@@ -277,32 +277,29 @@
                     · <strong>Rest, noch nicht ausgegeben</strong></template
                   >
                 </p>
-                <p v-if="position.issue_defect" class="text-sm text-yellow-700">
-                  Mangel bei der Ausgabe: {{ position.issue_defect }}
-                </p>
-                <p v-if="position.return_note" class="text-sm">
-                  {{ position.return_note }}
-                </p>
+                <UiNote v-if="position.issue_defect" tone="danger"
+                  >Mangel bei der Ausgabe: {{ position.issue_defect }}</UiNote
+                >
+                <UiNote
+                  v-if="position.return_note"
+                  :tone="position.return_defect ? 'danger' : 'info'"
+                  >{{ position.return_note }}</UiNote
+                >
               </div>
               <div
                 v-if="isOpen && can('loans.manage')"
-                class="flex items-center gap-2"
+                class="flex flex-wrap items-center gap-2"
               >
-                <input
+                <UiStepper
                   v-if="position.item.kind === 'bulk'"
-                  :value="position.quantity"
-                  type="number"
-                  min="1"
+                  v-model="quantities[position.id]"
+                  label="Menge"
+                  hide-label
+                  required
+                  :min="1"
                   :max="position.item.stock"
-                  inputmode="numeric"
-                  aria-label="Menge"
-                  class="w-20 rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
-                  @change="
-                    setQuantity(
-                      position.id,
-                      ($event.target as HTMLInputElement).value,
-                    )
-                  "
+                  :unit="position.item.unit"
+                  @commit="setQuantity(position.id, $event)"
                 />
                 <!-- pieces used up or broken before the issue: off the stock and the position -->
                 <UiButton
@@ -327,13 +324,13 @@
             </div>
             <!-- availability in the time of the loan -->
             <template v-if="position.check">
-              <p v-if="position.check.problem" class="text-sm text-red-600">
-                {{ position.check.problem }}
-              </p>
-              <p
+              <UiNote v-if="position.check.problem" tone="danger">{{
+                position.check.problem
+              }}</UiNote>
+              <UiNote
                 v-for="conflict in position.check.conflicts"
                 :key="conflict.id"
-                class="text-sm text-red-600"
+                tone="danger"
               >
                 Kollision mit
                 <UiLink :href="`/loans/${conflict.id}`">{{
@@ -344,14 +341,14 @@
                     ? "zur Rückgabe (überfällig)"
                     : formatDateTime(conflict.return_at)
                 }}.
-              </p>
-              <p
+              </UiNote>
+              <UiNote
                 v-if="position.check.free !== null && position.check.blocked"
-                class="text-sm text-red-600"
+                tone="danger"
               >
                 Frei sind nur {{ position.check.free }}
                 {{ position.item.unit }}.
-              </p>
+              </UiNote>
               <p v-if="position.check.next_free" class="text-sm">
                 Nächster freier Termin:
                 {{ formatDateTime(position.check.next_free) }}
@@ -369,13 +366,12 @@
                   >, {{ draft.created_by }}</template
                 >)
               </p>
-              <p
+              <UiNote
                 v-for="hint in position.check.hints"
                 :key="hint"
-                class="text-sm text-yellow-700"
+                tone="warning"
+                >{{ hint }}</UiNote
               >
-                {{ hint }}
-              </p>
             </template>
             <p
               v-for="check in position.box_checks"
@@ -414,18 +410,74 @@
           <tbody class="divide-y divide-line">
             <tr v-for="(row, index) in contents" :key="index">
               <td
-                class="whitespace-nowrap py-2 pr-2 font-mono text-xs"
+                class="whitespace-nowrap py-2.5 pr-2 align-top font-mono text-xs leading-5"
                 :style="{ paddingLeft: `${1 + row.depth * 1.25}rem` }"
               >
                 {{ row.number }}
               </td>
-              <td :class="['py-2', row.depth === 0 ? 'font-medium' : '']">
+              <td
+                :class="[
+                  'py-2.5 align-top',
+                  row.depth === 0 ? 'font-medium' : '',
+                ]"
+              >
                 {{ row.name }}
+                <!-- defects red, hints yellow (UiNote); missing components show at the list below -->
+                <UiNote
+                  v-if="row.issue_defect"
+                  tone="danger"
+                  size="xs"
+                  class="mt-0.5 font-normal"
+                  >Mangel bei der Ausgabe: {{ row.issue_defect }}</UiNote
+                >
+                <UiNote
+                  v-if="row.returned"
+                  tone="danger"
+                  size="xs"
+                  class="mt-0.5 font-normal"
+                  >Mangel bei der Rückgabe: {{ row.returned }}</UiNote
+                >
+                <UiNote
+                  v-if="row.hint"
+                  tone="warning"
+                  size="xs"
+                  class="mt-0.5 font-normal"
+                  >{{ row.hint }}</UiNote
+                >
+                <!-- components ("Bestandteile"), a set per set; what is missing at the item -->
+                <div
+                  v-if="row.components?.length"
+                  class="mb-0.5 mt-2 border-l-2 border-line pl-3 font-normal"
+                >
+                  <p class="text-xs text-ink-muted">
+                    {{ row.set ? "Bestandteile je Set" : "Bestandteile" }}
+                  </p>
+                  <ul class="mt-0.5 space-y-0.5">
+                    <li
+                      v-for="(component, part) in row.components"
+                      :key="part"
+                      class="flex items-baseline gap-2"
+                    >
+                      <span
+                        class="min-w-[2.5ch] shrink-0 text-right text-xs tabular-nums text-ink-muted"
+                        >{{ component.quantity }}×</span
+                      >
+                      <span>{{ component.name }}</span>
+                      <UiBadge
+                        v-if="(component.missing ?? 0) > 0"
+                        variant="danger"
+                        >fehlt {{ component.missing }}</UiBadge
+                      >
+                    </li>
+                  </ul>
+                </div>
               </td>
-              <td class="whitespace-nowrap py-2">
+              <td class="whitespace-nowrap py-2.5 align-top">
                 {{ row.bulk ? `${row.quantity} ${row.unit}` : "" }}
               </td>
-              <td class="whitespace-nowrap py-2 pr-4 text-ink-muted">
+              <td
+                class="whitespace-nowrap py-2.5 pr-4 align-top text-ink-muted"
+              >
                 {{ row.condition }}
               </td>
             </tr>
@@ -572,9 +624,9 @@
                 ><UiDateTime :value="document.created_at"
               /></span>
             </div>
-            <p v-if="document.unchecked" class="text-sm text-yellow-700">
-              ungeprüft, Mängel vorbehalten
-            </p>
+            <UiNote v-if="document.unchecked" tone="warning"
+              >ungeprüft, Mängel vorbehalten</UiNote
+            >
             <p
               v-for="signature in document.signatures"
               :key="signature.role"
@@ -583,24 +635,15 @@
               {{ signature.role }}: {{ signature.name
               }}<template v-if="signature.on_paper"> (auf Papier)</template>
             </p>
-            <p
-              v-if="document.unchanged === true"
-              class="text-sm text-green-700"
+            <UiNote v-if="document.unchanged === true" tone="success"
+              >unverändert seit der Unterschrift</UiNote
             >
-              <FontAwesomeIcon
-                :icon="['fas', 'circle-check']"
-                class="mr-1"
-              />unverändert seit der Unterschrift
-            </p>
-            <p
+            <UiNote
               v-else-if="document.unchanged === false"
-              class="text-sm text-red-600"
+              tone="danger"
+              icon="circle-xmark"
+              >Der gespeicherte Stand passt nicht mehr zur Prüfsumme.</UiNote
             >
-              <FontAwesomeIcon
-                :icon="['fas', 'circle-xmark']"
-                class="mr-1"
-              />Der gespeicherte Stand passt nicht mehr zur Prüfsumme.
-            </p>
             <p
               v-if="document.hash"
               class="break-all font-mono text-[0.65rem] text-ink-muted"
@@ -742,13 +785,12 @@
     @close="takingOff = null"
   >
     <form class="space-y-5" @submit.prevent="takeOff">
-      <UiInput
+      <UiStepper
         v-model="takeOffForm.quantity"
         label="Menge"
-        type="number"
-        inputmode="numeric"
-        min="1"
+        :min="1"
         :max="takingOff.quantity"
+        :unit="takingOff.item.unit"
         required
         :hint="`Gebucht sind ${takingOff.quantity} ${takingOff.item.unit ?? ''}. Die Stücke gehen von ihrem Platz ab, die Position wird kleiner.`"
         :error="takeOffForm.errors.quantity"
@@ -773,7 +815,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { router, useForm, usePage } from "@inertiajs/vue3";
 import { formatDateTime, type Contact, type LoanSummary } from "../../http";
 import LoansStatusBadge from "../../components/StatusBadge.vue";
@@ -838,6 +880,8 @@ const props = defineProps<{
     issued_at: string | null;
     issue_defect: string | null;
     return_note: string | null;
+    // the return note describes a defect (not "ok")
+    return_defect: boolean;
     consumed_quantity: number | null;
     check: {
       problem: string | null;
@@ -863,6 +907,12 @@ const props = defineProps<{
     bulk: boolean;
     condition: string;
     depth: number;
+    // defects at the issue and the return, hints of pack pin checks
+    issue_defect?: string | null;
+    returned?: string | null;
+    hint?: string | null;
+    components?: { name: string; quantity: number; missing: number | null }[];
+    set?: boolean;
   }[];
   problems: string[];
   documents: {
@@ -962,12 +1012,19 @@ const takeOff = () =>
     `/loans/${props.loan.id}/positions/${takingOff.value!.id}/take-off`,
     { ...options, onSuccess: () => (takingOff.value = null) },
   );
-const setQuantity = (id: number, quantity: string) =>
-  router.put(
-    `/loans/${props.loan.id}/positions/${id}`,
-    { quantity: Number(quantity) },
-    options,
-  );
+// quantities of the bulk positions, after every answer what was stored
+const quantities = reactive<Record<number, number | null>>({});
+watch(
+  () => props.positions,
+  (positions) =>
+    positions.forEach((position) => {
+      quantities[position.id] = position.quantity;
+    }),
+  { immediate: true },
+);
+const setQuantity = (id: number, quantity: number | null) =>
+  quantity !== null &&
+  router.put(`/loans/${props.loan.id}/positions/${id}`, { quantity }, options);
 
 const archive = () =>
   router.post(`/loans/${props.loan.id}/archive`, {}, { preserveScroll: true });

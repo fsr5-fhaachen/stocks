@@ -26,22 +26,26 @@
         <li
           v-for="template in byTarget(target.value)"
           :key="template.id"
-          class="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-6"
+          class="flex items-start gap-3 px-4 py-3 sm:px-6"
         >
-          <InertiaLink
-            :href="`/labels/templates/${template.id}/edit`"
-            class="font-medium hover:text-accent"
+          <div
+            class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"
           >
-            {{ template.name }}
-          </InertiaLink>
-          <UiBadge v-if="template.is_default" variant="accent"
-            >Standard</UiBadge
-          >
-          <span class="text-sm text-ink-muted">
-            {{ template.width_mm }} × {{ template.height_mm }} mm ·
-            {{ template.elements.length }} Elemente
-          </span>
-          <span class="ml-auto flex gap-1">
+            <InertiaLink
+              :href="`/labels/templates/${template.id}/edit`"
+              class="font-medium hover:text-accent"
+            >
+              {{ template.name }}
+            </InertiaLink>
+            <UiBadge v-if="template.is_default" variant="accent"
+              >Standard</UiBadge
+            >
+            <span class="w-full text-sm text-ink-muted sm:w-auto">
+              {{ template.width_mm }} × {{ template.height_mm }} mm ·
+              {{ template.elements.length }} Elemente
+            </span>
+          </div>
+          <span class="flex shrink-0 gap-1">
             <UiButton
               variant="ghost"
               size="sm"
@@ -99,19 +103,26 @@
         :placeholder="null"
         hint="Etikettengrößen der Drucker, oder frei in Millimetern."
       />
-      <div v-if="size === 'custom'" class="grid grid-cols-2 gap-3">
-        <UiInput
+      <div
+        v-if="size === 'custom'"
+        class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4"
+      >
+        <UiStepper
           v-model="form.width_mm"
-          label="Breite (mm)"
-          type="number"
-          step="0.5"
+          label="Breite"
+          unit="mm"
+          :min="5"
+          :step="0.5"
+          required
           :error="form.errors.width_mm"
         />
-        <UiInput
+        <UiStepper
           v-model="form.height_mm"
-          label="Höhe (mm)"
-          type="number"
-          step="0.5"
+          label="Höhe"
+          unit="mm"
+          :min="5"
+          :step="0.5"
+          required
           :error="form.errors.height_mm"
         />
       </div>
@@ -152,8 +163,8 @@ const createOpen = ref(false);
 const form = useForm({
   name: "",
   target: "item" as LabelTargetName,
-  width_mm: 50 as number | string,
-  height_mm: 30 as number | string,
+  width_mm: 50 as number | null,
+  height_mm: 30 as number | null,
 });
 
 const sizeOptions = computed(() => [

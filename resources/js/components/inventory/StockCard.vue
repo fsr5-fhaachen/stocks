@@ -63,7 +63,7 @@
           </UiBadge>
         </div>
         <span v-if="canAct" class="flex shrink-0 gap-1">
-          <!-- "+": out of "Eingang"; at "Eingang" itself new pieces (Wareneingang) -->
+          <!-- "+": out of "Eingang"; at "Eingang" itself new pieces (Nachbuchen) -->
           <UiButton
             v-if="
               stock.key === 'IN' ? can('inventory.edit') : can('inventory.move')
@@ -73,7 +73,7 @@
             icon="plus"
             :aria-label="
               stock.key === 'IN'
-                ? 'Wareneingang'
+                ? 'Nachbuchen'
                 : `Aus dem Eingang in ${stock.place?.code}`
             "
             @click="$emit('add', stock)"

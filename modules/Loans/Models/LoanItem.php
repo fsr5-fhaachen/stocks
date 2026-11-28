@@ -150,6 +150,16 @@ class LoanItem extends Model
     }
 
     /**
+     * Checks of the components ("Bestandteile") at the issue and the return.
+     *
+     * @return HasMany<LoanComponentCheck, $this>
+     */
+    public function componentChecks(): HasMany
+    {
+        return $this->hasMany(LoanComponentCheck::class)->orderBy('id');
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function checker(): BelongsTo

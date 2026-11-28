@@ -25,12 +25,13 @@
           label="Mehrere anlegen"
           description="Stocks zählt vom ersten Kürzel aus weiter: 1 → 2, R01 → R02, A → B."
         />
-        <UiInput
+        <UiStepper
           v-if="several"
           v-model="form.count"
           label="Anzahl"
-          type="number"
-          inputmode="numeric"
+          :min="1"
+          :max="maxCount"
+          required
           :hint="`Höchstens ${maxCount}.`"
           :error="form.errors.count"
         />
@@ -271,7 +272,7 @@ const form = useForm({
   show_in_code: props.location?.show_in_code ?? false,
   no_label: props.location?.no_label ?? false,
   // "Mehrere anlegen": number of locations, only sent when several is on
-  count: 2 as number | string,
+  count: 2 as number | null,
 });
 
 // --- preview of the full code and "Mehrere anlegen" ---

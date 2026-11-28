@@ -8,7 +8,8 @@ use App\Models\Location;
 use Tests\TestCase;
 
 /**
- * "Wareneingang", "Einpacken", counting a place with its target ("Sollmenge") and "Auffüllen".
+ * "Nachbuchen" (Erfassen) with its search, the page "Mengenartikel", "Einpacken", counting a place
+ * with its target ("Sollmenge") and "Auffüllen".
  */
 class StockInTest extends TestCase
 {
@@ -25,8 +26,10 @@ class StockInTest extends TestCase
         $this->assertSame(8, $ties->fresh()->quantity);
         $this->assertSame(8, ItemStock::for($ties, null)->quantity);
         $this->assertDatabaseHas('item_movements', ['item_id' => $ties->id, 'type' => 'receive', 'quantity' => 5, 'note' => 'Bestellung Reichelt']);
-        $this->actingAs($actor)->get('/inventory/stock-in')
-            ->assertInertia(fn ($page) => $page->component('Inventory/StockIn')->has('incoming', 1)->where('incoming.0.quantity', 8));
+        $this->actingAs($actor)->get('/inventory/bulk-items')
+            ->assertInertia(fn ($page) => $page->component('Inventory/BulkItems')->has('incoming', 1)->where('incoming.0.quantity', 8));
+        // the old address of "Wareneingang" leads there
+        $this->actingAs($actor)->get('/inventory/stock-in')->assertRedirect('/inventory/bulk-items');
         $this->actingAs($actor)->getJson('/inventory/stats')->assertJsonPath('incoming.pieces', 8)->assertJsonPath('incoming.items', 1);
     }
 
@@ -39,7 +42,36 @@ class StockInTest extends TestCase
         $this->actingAs($actor)->post('/inventory/stock-in', ['code' => $beamer->number, 'quantity' => 1])->assertSessionHasErrors('code');
         $this->actingAs($actor)->post('/inventory/stock-in', ['code' => $retired->number, 'quantity' => 1])->assertSessionHasErrors('code');
         $this->actingAs($actor)->post('/inventory/stock-in', ['code' => 'NICHTS-1', 'quantity' => 1])->assertSessionHasErrors('code');
-        $this->actingAs($this->userWithPermissions('inventory.view', 'inventory.move'))->get('/inventory/stock-in')->assertForbidden();
+        // the page may be seen, booking in needs inventory.edit
+        $viewer = $this->userWithPermissions('inventory.view', 'inventory.move');
+        $this->actingAs($viewer)->get('/inventory/bulk-items')->assertOk();
+        $this->actingAs($viewer)->post('/inventory/stock-in', ['code' => 'NICHTS-1', 'quantity' => 1])->assertForbidden();
+    }
+
+    public function test_the_search_finds_bulk_items_by_name_number_or_barcode_and_books_by_id(): void
+    {
+        $actor = $this->userWithPermissions('inventory.view', 'inventory.edit');
+        $tape = Item::factory()->bulk(2, 'Rollen')->stockedAt()->create(['name' => 'Panzertape schwarz', 'ean' => '4006381333931']);
+        Item::factory()->create(['name' => 'Panzertape-Abroller']);
+
+        $this->actingAs($actor)->getJson('/inventory/stock-in/search?q=panzer')->assertJsonCount(1)->assertJsonPath('0.number', $tape->number);
+        $this->actingAs($actor)->getJson('/inventory/stock-in/search?q=4006381333931')->assertJsonPath('0.id', $tape->id);
+        $this->actingAs($actor)->getJson("/inventory/stock-in/search?q={$tape->number}")->assertJsonPath('0.id', $tape->id);
+        $this->actingAs($actor)->getJson('/inventory/stock-in/search?q=p')->assertJsonCount(0);
+
+        $this->actingAs($actor)->post('/inventory/stock-in', ['item_id' => $tape->id, 'quantity' => 4])->assertSessionHasNoErrors();
+        $this->assertSame(6, $tape->fresh()->quantity);
+    }
+
+    public function test_the_page_lists_what_is_below_its_minimum_or_target(): void
+    {
+        $actor = $this->userWithPermissions('inventory.view');
+        $shelf = Location::factory()->create();
+        $short = Item::factory()->bulk(3, 'Rollen')->stockedAt($shelf)->create(['min_quantity' => 10]);
+        Item::factory()->bulk(30)->stockedAt()->create(['min_quantity' => 10]);
+
+        $this->actingAs($actor)->get('/inventory/bulk-items')
+            ->assertInertia(fn ($page) => $page->has('short', 1)->where('short.0.id', $short->id)->where('short.0.below_minimum', true));
     }
 
     public function test_pieces_are_packed_from_incoming_into_a_box(): void

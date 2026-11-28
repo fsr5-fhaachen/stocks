@@ -158,7 +158,7 @@ class ContentsPdfController extends Controller
 
         $rows = [];
         // bulk pieces count with the quantity in this box
-        foreach (BoxContents::of($box, ['photos']) as $entry) {
+        foreach (BoxContents::of($box, ['photos', 'components']) as $entry) {
             $item = $entry['item'];
             $rows[] = ['item' => $item, 'quantity' => $entry['quantity'], 'target' => $entry['stock']?->target_quantity, 'depth' => $depth, 'photo' => $withPhotos ? $this->photoOf($item->photos->first()) : null];
             if ($entry['stock'] === null && $item->is_container) {

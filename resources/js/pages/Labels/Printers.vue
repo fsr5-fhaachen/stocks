@@ -16,16 +16,22 @@
         <li
           v-for="printer in printers"
           :key="printer.id"
-          class="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-6"
+          class="flex items-start gap-3 px-4 py-3 sm:px-6"
         >
-          <span class="font-medium">{{ printer.name }}</span>
-          <UiBadge>{{ printer.driver_label }}</UiBadge>
-          <span class="text-sm text-ink-muted">{{ summary(printer) }}</span>
+          <div
+            class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"
+          >
+            <span class="font-medium">{{ printer.name }}</span>
+            <UiBadge>{{ printer.driver_label }}</UiBadge>
+            <span class="w-full text-sm text-ink-muted sm:w-auto">
+              {{ summary(printer) }}
+            </span>
+          </div>
           <UiButton
             variant="ghost"
             size="sm"
             icon="pen"
-            class="ml-auto"
+            class="shrink-0"
             @click="openPrinter(printer)"
           >
             <span class="sr-only">Bearbeiten</span>
@@ -53,23 +59,27 @@
         <li
           v-for="model in models"
           :key="model.id"
-          class="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-6"
+          class="flex items-start gap-3 px-4 py-3 sm:px-6"
         >
-          <span class="font-medium">{{ model.name }}</span>
-          <span class="text-sm text-ink-muted">
-            {{ model.dpi }} dpi · bis {{ model.max_width_mm }} mm ·
-            {{
-              model.label_sizes
-                .map((size) => `${size.width} × ${size.height}`)
-                .join(", ")
-            }}
-            mm
-          </span>
+          <div
+            class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"
+          >
+            <span class="font-medium">{{ model.name }}</span>
+            <span class="text-sm text-ink-muted">
+              {{ model.dpi }} dpi · bis {{ model.max_width_mm }} mm ·
+              {{
+                model.label_sizes
+                  .map((size) => `${size.width} × ${size.height}`)
+                  .join(", ")
+              }}
+              mm
+            </span>
+          </div>
           <UiButton
             variant="ghost"
             size="sm"
             icon="pen"
-            class="ml-auto"
+            class="shrink-0"
             @click="openModel(model)"
           >
             <span class="sr-only">Bearbeiten</span>
@@ -115,11 +125,13 @@
         >
           {{ printerForm.errors.printer_model_id }}
         </p>
-        <div class="grid grid-cols-2 gap-3">
-          <UiInput
+        <div class="grid gap-4 sm:grid-cols-2">
+          <UiStepper
             v-model="printerForm.settings.density"
             label="Druckdichte (1–5)"
-            type="number"
+            :min="1"
+            :max="5"
+            required
           />
           <UiSelect
             v-model="printerForm.settings.rotation"
@@ -129,17 +141,21 @@
             "
             :placeholder="null"
           />
-          <UiInput
+          <UiStepper
             v-model="printerForm.settings.offset_x"
-            label="Versatz waagerecht (mm)"
-            type="number"
-            step="0.1"
+            label="Versatz waagerecht"
+            unit="mm"
+            :min="-10"
+            :max="10"
+            :step="0.1"
           />
-          <UiInput
+          <UiStepper
             v-model="printerForm.settings.offset_y"
-            label="Versatz senkrecht (mm)"
-            type="number"
-            step="0.1"
+            label="Versatz senkrecht"
+            unit="mm"
+            :min="-10"
+            :max="10"
+            :step="0.1"
           />
         </div>
       </template>
@@ -159,41 +175,53 @@
         />
         <div
           v-if="printerForm.settings.page === 'sheet'"
-          class="grid grid-cols-2 gap-3"
+          class="grid gap-4 sm:grid-cols-2"
         >
-          <UiInput
+          <UiStepper
             v-model="printerForm.settings.columns"
             label="Spalten"
-            type="number"
+            :min="1"
+            :max="10"
+            required
           />
-          <UiInput
+          <UiStepper
             v-model="printerForm.settings.rows"
             label="Zeilen"
-            type="number"
+            :min="1"
+            :max="40"
+            required
           />
-          <UiInput
+          <UiStepper
             v-model="printerForm.settings.margin_top"
-            label="Rand oben (mm)"
-            type="number"
-            step="0.5"
+            label="Rand oben"
+            unit="mm"
+            :max="100"
+            :step="0.5"
+            required
           />
-          <UiInput
+          <UiStepper
             v-model="printerForm.settings.margin_left"
-            label="Rand links (mm)"
-            type="number"
-            step="0.5"
+            label="Rand links"
+            unit="mm"
+            :max="100"
+            :step="0.5"
+            required
           />
-          <UiInput
+          <UiStepper
             v-model="printerForm.settings.gap_x"
-            label="Abstand waagerecht (mm)"
-            type="number"
-            step="0.5"
+            label="Abstand waagerecht"
+            unit="mm"
+            :max="50"
+            :step="0.5"
+            required
           />
-          <UiInput
+          <UiStepper
             v-model="printerForm.settings.gap_y"
-            label="Abstand senkrecht (mm)"
-            type="number"
-            step="0.5"
+            label="Abstand senkrecht"
+            unit="mm"
+            :max="50"
+            :step="0.5"
+            required
           />
         </div>
       </template>
@@ -229,7 +257,7 @@
     @close="editingModel = null"
   >
     <form class="space-y-5" @submit.prevent="saveModel">
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid gap-4 sm:grid-cols-2">
         <UiInput
           v-model="modelForm.name"
           label="Name"
@@ -243,17 +271,23 @@
           :error="modelForm.errors.print_task"
           hint="z. B. B1, D110, B21V1"
         />
-        <UiInput
+        <UiStepper
           v-model="modelForm.dpi"
-          label="Auflösung (dpi)"
-          type="number"
+          label="Auflösung"
+          unit="dpi"
+          :min="100"
+          :max="600"
+          required
           :error="modelForm.errors.dpi"
         />
-        <UiInput
+        <UiStepper
           v-model="modelForm.max_width_mm"
-          label="Druckbreite (mm)"
-          type="number"
-          step="0.5"
+          label="Druckbreite"
+          unit="mm"
+          :min="10"
+          :max="120"
+          :step="0.5"
+          required
           :error="modelForm.errors.max_width_mm"
         />
       </div>
@@ -264,21 +298,25 @@
         <div
           v-for="(size, position) in modelForm.label_sizes"
           :key="position"
-          class="flex items-end gap-2"
+          class="flex flex-wrap items-end gap-x-3 gap-y-2"
         >
-          <UiInput
+          <UiStepper
             v-model="size.width"
             label="Breite"
-            type="number"
-            step="0.5"
-            class="flex-1"
+            unit="mm"
+            :min="5"
+            :max="200"
+            :step="0.5"
+            required
           />
-          <UiInput
+          <UiStepper
             v-model="size.height"
             label="Höhe"
-            type="number"
-            step="0.5"
-            class="flex-1"
+            unit="mm"
+            :min="5"
+            :max="300"
+            :step="0.5"
+            required
           />
           <UiButton
             variant="ghost"
@@ -400,12 +438,12 @@ const destroyPrinter = () =>
 const editingModel = ref<{ id: number | null } | null>(null);
 const modelForm = useForm({
   name: "",
-  dpi: 203 as number | string,
-  max_width_mm: 48 as number | string,
+  dpi: 203 as number | null,
+  max_width_mm: 48 as number | null,
   print_task: "",
   label_sizes: [{ width: 50, height: 30 }] as {
-    width: number | string;
-    height: number | string;
+    width: number | null;
+    height: number | null;
   }[],
 });
 const sizesError = computed(

@@ -25,6 +25,9 @@
         table.data td { border-bottom: 0.4pt solid #ddd; padding: 1.2mm; vertical-align: top; }
         table.data tr { page-break-inside: avoid; }
         .check { width: 3.2mm; height: 3.2mm; border: 0.6pt solid #333; display: inline-block; }
+        .parts { margin: 0.6mm 0 0 0; padding: 0; list-style: none; font-size: 7.5pt; font-weight: normal; }
+        .parts li { margin-top: 0.4mm; }
+        .parts .check { width: 2.4mm; height: 2.4mm; vertical-align: -0.3mm; margin-right: 1mm; }
         .persons td { vertical-align: top; padding: 0 6mm 2mm 0; }
         .signatures { width: 100%; margin-top: 8mm; page-break-inside: avoid; }
         .signatures td { width: 50%; vertical-align: bottom; padding-right: 8mm; }

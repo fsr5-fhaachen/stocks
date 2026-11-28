@@ -63,6 +63,7 @@
             variant="secondary"
             icon="plus"
             :aria-label="`${item.name} aus dem Eingang dazutun`"
+            :title="`${item.name} aus dem Eingang dazutun`"
             @click="$emit('add', item)"
           />
           <UiButton
@@ -71,6 +72,7 @@
             variant="secondary"
             icon="bullseye"
             :aria-label="`${item.name}: Sollmenge`"
+            :title="`${item.name}: Sollmenge`"
             @click="$emit('target', item)"
           />
           <UiButton
@@ -79,6 +81,7 @@
             variant="secondary"
             icon="minus"
             :aria-label="`${item.name} verbraucht`"
+            :title="`${item.name} verbraucht`"
             @click="$emit('consume', item)"
           />
           <UiButton
@@ -90,6 +93,7 @@
             variant="secondary"
             icon="box-archive"
             :aria-label="`${item.name} ausmustern`"
+            :title="`${item.name} ausmustern`"
             @click="$emit('retire', item)"
           />
         </span>

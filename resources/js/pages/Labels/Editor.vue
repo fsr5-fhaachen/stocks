@@ -46,25 +46,29 @@
             :options="sizeOptions"
             placeholder="Eigene Größe"
           />
-          <div class="grid grid-cols-2 gap-3">
-            <UiInput
+          <div
+            class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3"
+          >
+            <UiStepper
               :model-value="design.width_mm"
-              label="Breite (mm)"
-              type="number"
-              step="0.5"
+              label="Breite"
+              unit="mm"
+              :min="5"
+              :step="0.5"
+              required
               :error="form.errors.width_mm"
-              @update:model-value="
-                design.width_mm = Number($event) || design.width_mm
-              "
+              @update:model-value="design.width_mm = $event || design.width_mm"
             />
-            <UiInput
+            <UiStepper
               :model-value="design.height_mm"
-              label="Höhe (mm)"
-              type="number"
-              step="0.5"
+              label="Höhe"
+              unit="mm"
+              :min="5"
+              :step="0.5"
+              required
               :error="form.errors.height_mm"
               @update:model-value="
-                design.height_mm = Number($event) || design.height_mm
+                design.height_mm = $event || design.height_mm
               "
             />
           </div>

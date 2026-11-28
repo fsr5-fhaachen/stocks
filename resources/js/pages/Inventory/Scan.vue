@@ -140,11 +140,12 @@
             :placeholder="null"
             @update:model-value="moveQuantity = stockAt(moveFrom)"
           />
-          <UiInput
+          <UiStepper
             v-model="moveQuantity"
             label="Menge zum Umlagern"
-            type="number"
-            inputmode="numeric"
+            :min="1"
+            :max="stockAt(moveFrom) || null"
+            :unit="card.unit"
             :hint="`Dort liegen ${stockAt(moveFrom)} ${card.unit ?? ''}.`"
           />
         </div>
@@ -378,7 +379,7 @@ const error = ref<string | null>(null);
 const mode = ref<
   { type: "move"; item: ScannedItem } | { type: "here"; code: string } | null
 >(null);
-const moveQuantity = ref<number | string>(1);
+const moveQuantity = ref<number | null>(1);
 // bulk item: the place the pieces come from (item_stocks.place_key)
 const moveFrom = ref<string | null>(null);
 const stockAt = (key: string | null) =>

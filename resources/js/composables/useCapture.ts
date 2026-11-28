@@ -89,8 +89,9 @@ const readStored = (): Partial<Stored> | null => {
 
 export default function (
   defaults: () => CaptureForm,
-  options: { printing: () => boolean },
+  options: { printing: () => boolean; componentUnits?: () => string[] },
 ) {
+  const componentUnits = () => options.componentUnits?.() ?? [];
   const { url } = useSurface();
   const stored = readStored();
 
@@ -215,6 +216,10 @@ export default function (
       ean: form.ean.trim(),
       capture_key: key.value,
     };
+    sentComponents(form, componentUnits()).forEach((row, index) => {
+      body.append(`components[${index}][name]`, row.name);
+      body.append(`components[${index}][quantity]`, String(row.quantity));
+    });
     for (const [name, value] of Object.entries(values)) {
       if (value === null || value === "") {
         continue;

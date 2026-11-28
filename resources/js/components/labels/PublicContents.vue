@@ -47,6 +47,38 @@
           }}
         </span>
       </label>
+      <!-- components, before the contents of a box -->
+      <ul
+        v-if="item.components?.length"
+        class="ml-9 mt-1 space-y-0.5 text-sm text-ink-muted"
+      >
+        <li v-for="(component, index) in item.components" :key="index">
+          <!-- single items: every component is ticked as well (key "number#index") -->
+          <label
+            v-if="item.kind !== 'bulk'"
+            class="flex cursor-pointer items-center gap-2"
+          >
+            <input
+              type="checkbox"
+              class="h-5 w-5 shrink-0 rounded border-line text-accent focus:ring-accent"
+              :checked="checked.includes(`${item.number}#${index}`)"
+              @change="$emit('toggle', `${item.number}#${index}`)"
+            />
+            <span
+              :class="
+                checked.includes(`${item.number}#${index}`)
+                  ? 'line-through'
+                  : ''
+              "
+              >{{ component.quantity }} × {{ component.name }}</span
+            >
+          </label>
+          <template v-else
+            >{{ component.quantity }} × {{ component.name }}</template
+          >
+        </li>
+        <li v-if="item.kind === 'bulk'" class="text-xs">je Set</li>
+      </ul>
       <LabelsPublicContents
         v-if="item.contents.length"
         :items="item.contents"
@@ -70,11 +102,13 @@ export type PublicItem = {
   kind: "single" | "bulk";
   is_container: boolean;
   photo_url: string | null;
+  components?: { name: string; quantity: number }[];
   contents: PublicItem[];
 };
 
 /**
- * Contents of a box in the public view, every row can be ticked off (only on this device).
+ * Contents of a box in the public view, every row can be ticked off (only on this device), the
+ * components of single items below them as well; sets only show theirs.
  */
 withDefaults(
   defineProps<{ items: PublicItem[]; checked: string[]; depth?: number }>(),

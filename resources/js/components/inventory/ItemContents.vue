@@ -6,7 +6,19 @@
   </tr>
   <template v-for="row in rows" :key="row.id">
     <tr :class="rowClass">
-      <td v-for="column in columns" :key="column.name" :class="cellClass">
+      <!-- phones: the compact card, like the rows of the list -->
+      <td class="block sm:hidden">
+        <InventoryItemCell
+          v-model:selected="selected"
+          :row="row"
+          column="card"
+          :depth="depth"
+          expandable
+          :open="open.has(row.id)"
+          @toggle="toggle(row.id)"
+        />
+      </td>
+      <td v-for="column in columns" :key="column.name" :class="wideCellClass">
         <InventoryItemCell
           v-model:selected="selected"
           :row="row"
@@ -91,6 +103,9 @@ const rowClass =
   "block border-l-4 border-line bg-surface-muted/40 px-4 py-3 sm:table-row sm:border-l-0 sm:p-0";
 const cellClass =
   "block py-0.5 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3";
+// cells of an item: only from tablets on, phones show the card
+const wideCellClass =
+  "hidden sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3";
 const indent = computed(() => ({
   paddingLeft: `${props.depth * 1.75}rem`,
 }));

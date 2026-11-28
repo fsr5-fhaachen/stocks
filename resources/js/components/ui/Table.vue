@@ -1,13 +1,26 @@
 <template>
   <div class="flex flex-col">
-    <div v-if="searchable" class="border-b border-line p-4 sm:px-6">
+    <div
+      v-if="searchable"
+      :class="[
+        'p-4 sm:px-6',
+        $slots.toolbar ? 'pb-2' : 'border-b border-line',
+        $slots['search-actions'] ? 'flex items-center gap-2' : '',
+      ]"
+    >
       <UiInput
         v-model="searchForm.search"
         label="Suche"
         type="search"
         :placeholder="searchPlaceholder"
+        :hide-label="!!$slots['search-actions']"
+        class="min-w-0 flex-1"
       />
+      <!-- e.g. sorting, right of the search -->
+      <slot name="search-actions" />
     </div>
+    <!-- filters, sorting and the like of the page, between the search and the rows -->
+    <slot name="toolbar" />
 
     <div v-if="newIds.size > 0" class="border-b border-line p-4 sm:px-6">
       <UiAlert type="info">
@@ -24,6 +37,14 @@
           Aktualisieren
         </button>
       </UiAlert>
+    </div>
+
+    <!-- sorting, search or filters: the rows fade and a bar runs until the answer is there -->
+    <div class="relative h-0.5 overflow-hidden" aria-hidden="true">
+      <div
+        v-if="loading"
+        class="absolute inset-y-0 w-1/3 animate-[ui-table-loading_1s_ease-in-out_infinite] bg-accent"
+      />
     </div>
 
     <!-- no flex container around the scroll container, otherwise infinite scroll detects it as scrollable parent -->
@@ -69,20 +90,36 @@
                 </th>
               </tr>
             </thead>
-            <tbody :id="tbodyId" class="divide-y divide-line">
+            <tbody
+              :id="tbodyId"
+              :aria-busy="loading"
+              :class="[
+                'divide-y divide-line transition-opacity',
+                loading ? 'pointer-events-none opacity-50' : '',
+              ]"
+            >
               <template v-for="row in rows" :key="idFunction(row)">
                 <tr
                   :class="[
                     rowClass(row),
-                    stacked ? 'block px-4 py-3 sm:table-row sm:p-0' : '',
+                    stacked ? 'block px-4 py-4 sm:table-row sm:p-0' : '',
                   ]"
                 >
+                  <!-- phones: one card of the page instead of the cells below each other -->
+                  <td
+                    v-if="stacked && $slots['stacked-row']"
+                    class="block sm:hidden"
+                  >
+                    <slot name="stacked-row" :row="row" />
+                  </td>
                   <td
                     v-for="column in columns"
                     :key="column.name"
                     :class="
                       stacked
-                        ? 'block py-0.5 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3'
+                        ? $slots['stacked-row']
+                          ? 'hidden sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3'
+                          : 'block py-1 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3'
                         : 'whitespace-nowrap px-4 py-3 sm:px-6'
                     "
                   >
@@ -152,7 +189,11 @@ type Row = Record<string, any> & { _version?: number };
  *
  * Cells show the value of the column as text; the slot "cell-<column name>" replaces a cell, the
  * slot "actions" adds buttons per row, the slot "after-row" (props: row, columns = number of
- * cells of a row) adds more <tr> right below a row. Nothing is rendered as html.
+ * cells of a row) adds more <tr> right below a row, the slot "toolbar" sits between the search and
+ * the rows (filters), the slot "search-actions" right of the search field (sorting); with
+ * "stacked", the slot "stacked-row" (props: row) replaces the cells on phones by a card of the
+ * page. While a reload runs the rows fade and a bar runs below the head. Nothing is rendered as
+ * html.
  */
 const props = defineProps({
   // name of the infinite scroll prop of the page (see app/Support/Table)
@@ -195,6 +236,11 @@ const props = defineProps({
   liveInterval: {
     type: Number,
     default: 2500,
+  },
+  // more props of the page that a reload brings along, e.g. the number of hits
+  alsoReload: {
+    type: Array as PropType<string[]>,
+    default: () => [],
   },
 });
 
@@ -266,6 +312,9 @@ const getQuery = (): Record<string, string> => {
   return query;
 };
 
+// a reload is running: the rows fade at once, so a click on a column head answers right away
+const loading = ref(false);
+
 /**
  * Reload the table from the first page with changed query parameters (sorting, search).
  */
@@ -280,11 +329,13 @@ const reload = (changes: Record<string, string | null> = {}) => {
   }
 
   router.get(window.location.pathname, query, {
-    only: [props.data],
+    only: [props.data, ...props.alsoReload],
     reset: [props.data],
     preserveState: true,
     preserveScroll: true,
     replace: true,
+    onStart: () => (loading.value = true),
+    onFinish: () => (loading.value = false),
     onSuccess: clearLocalChanges,
   });
 };
@@ -377,6 +428,10 @@ let changesSince = Number(
 );
 
 const fetchChanges = async () => {
+  // a reload brings everything new anyway; asking now would only make it wait on the server
+  if (loading.value) {
+    return;
+  }
   const url = new URL(window.location.href);
   url.searchParams.delete("page");
   url.searchParams.set("changes_since", String(changesSince));
@@ -461,3 +516,14 @@ defineExpose({
   reload,
 });
 </script>
+
+<style>
+@keyframes ui-table-loading {
+  from {
+    left: -33%;
+  }
+  to {
+    left: 100%;
+  }
+}
+</style>

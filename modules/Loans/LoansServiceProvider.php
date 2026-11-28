@@ -32,6 +32,7 @@ use Modules\Loans\Support\LoanItemInfo;
 use Modules\Loans\Support\LoanNotifier;
 use Modules\Loans\Support\LoanPage;
 use Modules\Loans\Support\LoansDemo;
+use Modules\Loans\Support\LoanStatusFilter;
 use Modules\Loans\Support\PackPinSection;
 use Modules\Loans\Support\Reminders;
 
@@ -113,6 +114,7 @@ class LoansServiceProvider extends ServiceProvider
         $items->addTab('Verleih', 'Loans::ItemTab', 'loans.view', self::KEY);
         $items->addInfo(LoanItemInfo::class, self::KEY);
         $items->addAway(LoanAwayItems::class, self::KEY);
+        $items->addFilter(LoanStatusFilter::class, self::KEY);
         $items->addPublicBoxSection('Loans::PublicPackPin', PackPinSection::class, self::KEY);
         $demoData->add(LoansDemo::class, self::KEY, order: 50);
 

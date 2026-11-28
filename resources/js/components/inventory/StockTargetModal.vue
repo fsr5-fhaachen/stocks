@@ -31,12 +31,10 @@
         required
         :error="form.errors.code ?? form.errors.item"
       />
-      <UiInput
+      <UiStepper
         v-model="form.target_quantity"
         label="Sollmenge"
-        type="number"
-        inputmode="numeric"
-        min="1"
+        :min="1"
         required
         :error="
           form.errors.target_quantity ??

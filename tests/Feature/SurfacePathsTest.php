@@ -40,6 +40,7 @@ class SurfacePathsTest extends TestCase
         'modules/Loans/resources/js/components/ContactPicker.vue' => 0,
         'modules/Loans/resources/js/components/ContactForm.vue' => 0,
         'modules/Loans/resources/js/components/ScanInput.vue' => 0,
+        'modules/Loans/resources/js/components/ComponentChecks.vue' => 0,
         'modules/Loans/resources/js/components/SignaturePad.vue' => 0,
         'modules/Loans/resources/js/components/StatusBadge.vue' => 0,
     ];

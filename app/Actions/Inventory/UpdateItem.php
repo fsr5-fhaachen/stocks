@@ -8,7 +8,9 @@ use App\Models\ItemStock;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\Extensions\ItemExtensions;
+use App\Support\Inventory\ItemComponents;
 use App\Support\Inventory\Placement;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -35,6 +37,7 @@ class UpdateItem
         $wasBulk = $item->isBulk();
         $oldQuantity = $item->quantity;
         $place = $item->place();
+        $components = Arr::pull($data, 'components');
         $item->fill($data);
 
         // the stock of a bulk item changes through StockBook (Wareneingang, Zählen, Verbraucht),
@@ -54,7 +57,7 @@ class UpdateItem
             throw ValidationException::withMessages(['is_container' => 'In der Box liegen noch Gegenstände. Räume sie erst aus.']);
         }
 
-        return DB::transaction(function () use ($item, $home, $wasBulk, $place) {
+        return DB::transaction(function () use ($item, $home, $wasBulk, $place, $components) {
             $item->setHome($home);
             // single → bulk: the piece becomes the stock at its place; bulk → single: the piece
             // left (if any) gets the place of its stock
@@ -76,6 +79,7 @@ class UpdateItem
             if ($wasBulk && ! $item->isBulk()) {
                 $item->stocks()->delete();
             }
+            ItemComponents::sync($item, $components);
 
             return $item;
         });
