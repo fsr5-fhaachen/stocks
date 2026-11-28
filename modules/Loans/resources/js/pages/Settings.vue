@@ -22,11 +22,13 @@
             :error="form.errors['loans.place']"
           />
           <div class="grid gap-4 sm:grid-cols-2">
-            <UiInput
+            <UiStepper
               v-model="form.loans.buffer_hours"
-              label="Puffer in Stunden"
-              type="number"
-              inputmode="numeric"
+              label="Puffer"
+              unit="Stunden"
+              required
+              :min="0"
+              :max="168"
               hint="Bleibt zwischen der Rückgabe einer Buchung und der Abholung der nächsten frei, z. B. zum Prüfen und Einräumen. 0: direkt anschließend."
               :error="form.errors['loans.buffer_hours']"
             />
@@ -45,12 +47,13 @@
         description="Seite für Entleiher ohne Konto, E-Mails und Push."
       >
         <div class="grid gap-5 sm:grid-cols-2">
-          <UiInput
+          <UiStepper
             v-model="form.loans.page_days_after_close"
-            label="Link gilt nach Abschluss noch (Tage)"
-            type="number"
-            min="1"
-            max="365"
+            label="Link gilt nach Abschluss noch"
+            unit="Tage"
+            required
+            :min="1"
+            :max="365"
             hint="Während der Leihe läuft der Link nie ab."
             :error="form.errors['loans.page_days_after_close']"
           />
@@ -61,21 +64,23 @@
             hint="Ab der zweiten Stufe auch an die Beteiligten im FSR."
             :error="form.errors['loans.overdue_days']"
           />
-          <UiInput
+          <UiStepper
             v-model="form.loans.remind_pickup_hours"
-            label="Erinnerung vor der Abholung (Stunden)"
-            type="number"
-            min="0"
-            max="336"
+            label="Erinnerung vor der Abholung"
+            unit="Stunden"
+            required
+            :min="0"
+            :max="336"
             hint="0 schaltet sie aus."
             :error="form.errors['loans.remind_pickup_hours']"
           />
-          <UiInput
+          <UiStepper
             v-model="form.loans.remind_return_hours"
-            label="Erinnerung vor der Rückgabe (Stunden)"
-            type="number"
-            min="0"
-            max="336"
+            label="Erinnerung vor der Rückgabe"
+            unit="Stunden"
+            required
+            :min="0"
+            :max="336"
             hint="0 schaltet sie aus."
             :error="form.errors['loans.remind_return_hours']"
           />
@@ -163,7 +168,7 @@
           <li
             v-for="council in councils"
             :key="council.id"
-            class="flex items-center justify-between gap-2 px-4 py-2 sm:px-6"
+            class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6"
           >
             <span
               :class="council.is_active ? '' : 'text-ink-muted line-through'"
@@ -196,17 +201,17 @@
           class="flex flex-wrap items-end gap-2 border-t border-line p-4 sm:px-6"
           @submit.prevent="addCouncil"
         >
-          <UiInput
+          <UiStepper
             v-model="councilForm.number"
             label="Nummer"
-            type="number"
-            class="w-24"
+            :min="1"
+            :max="999"
             :error="councilForm.errors.number"
           />
           <UiInput
             v-model="councilForm.name"
             label="Name"
-            class="flex-1"
+            class="min-w-[12rem] flex-1"
             :error="councilForm.errors.name"
           />
           <UiButton type="submit" icon="plus">Anlegen</UiButton>
@@ -283,7 +288,7 @@ const form = useForm({
 });
 const save = () => form.put("/loans/settings", { preserveScroll: true });
 
-const councilForm = useForm({ number: "", name: "" });
+const councilForm = useForm({ number: null as number | null, name: "" });
 const addCouncil = () =>
   councilForm.post("/loans/councils", {
     preserveScroll: true,

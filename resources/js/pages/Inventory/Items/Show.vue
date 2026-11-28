@@ -208,7 +208,26 @@
         </dl>
       </UiCard>
 
+      <!-- components of a box come before its contents -->
+      <InventoryComponentsCard
+        v-if="item.components.length"
+        :item-id="item.id"
+        :components="item.components"
+        :set="item.kind === 'bulk'"
+        :quantity="item.quantity"
+        :complete="item.components_complete"
+        :checked-at="item.components_checked_at"
+        :can-check="can('inventory.move') && !item.retired_at && !isLocked"
+      />
+
       <UiCard v-if="item.is_container" title="Inhalt" flush>
+        <template #help>
+          <UiHelpButton
+            title="Inhalt der Box"
+            intro="Knöpfe, die du nicht nutzen darfst, siehst du nicht."
+            :entries="contentsHelp"
+          />
+        </template>
         <template #actions>
           <UiButton
             v-if="can('labels.print') && item.contents.length"
@@ -561,12 +580,13 @@
           moveForm.errors.mode
         "
       />
-      <UiInput
+      <UiStepper
         v-if="item.kind === 'bulk' && moveForm.mode !== 'home'"
         v-model="moveForm.quantity"
         label="Menge"
-        type="number"
-        inputmode="numeric"
+        :min="1"
+        :max="stockAt(moveForm.from) || null"
+        :unit="item.unit"
         :hint="`Dort liegen ${stockAt(moveForm.from)} ${item.unit ?? ''}.`"
         :error="moveForm.errors.quantity"
       />
@@ -642,7 +662,7 @@
     @close="contentStock = null"
     @done="contentStock = null"
   />
-  <!-- a place of this bulk item: "+" out of "Eingang" (Wareneingang at "Eingang"), target -->
+  <!-- a place of this bulk item: "+" out of "Eingang" (Nachbuchen at "Eingang"), target -->
   <component
     :is="
       editStock.mode === 'add'
@@ -686,11 +706,12 @@
             :placeholder="null"
             :error="retireForm.errors.from"
           />
-          <UiInput
+          <UiStepper
             v-model="retireForm.quantity"
             label="Menge"
-            type="number"
-            inputmode="numeric"
+            :min="1"
+            :max="stockAt(retireForm.from) || null"
+            :unit="item.unit"
             :hint="`Dort liegen ${stockAt(retireForm.from)} ${item.unit ?? ''}.`"
             :error="retireForm.errors.quantity"
           />
@@ -788,6 +809,7 @@ import { Link as InertiaLink, router, useForm, usePage } from "@inertiajs/vue3";
 import InventoryStockAddModal from "../../../components/inventory/StockAddModal.vue";
 import InventoryStockEditModal from "../../../components/inventory/StockEditModal.vue";
 import type { MoveMode } from "../../../components/inventory/MoveTargetSwitch.vue";
+import type { HelpEntry } from "../../../components/ui/HelpButton.vue";
 
 type PhotoCredit = {
   source: string;
@@ -829,6 +851,9 @@ type Props = {
     stocks: StockEntry[];
     away_quantity: number;
     min_quantity: number | null;
+    components: ItemComponentEntry[];
+    components_complete: boolean;
+    components_checked_at: string | null;
     // used up and retired so far
     consumed_total: number;
     retired_total: number;
@@ -1059,6 +1084,76 @@ const hasShort = computed(() =>
   props.item.contents.some((entry) => entry.stock?.short),
 );
 const filling = ref(false);
+// "?" of the card "Inhalt": the buttons above and the symbols at the rows
+const contentsHelp: HelpEntry[] = [
+  {
+    group: "Knöpfe oben",
+    icon: "tag",
+    label: "Etiketten für den Inhalt",
+    text: "Etiketten für alles in der Box drucken.",
+  },
+  {
+    group: "Knöpfe oben",
+    icon: "box-open",
+    label: "Mengenartikel einpacken",
+    text: "Stücke aus dem Eingang oder von einer anderen Stelle in die Box legen.",
+  },
+  {
+    group: "Knöpfe oben",
+    icon: "bullseye",
+    label: "Sollmenge festlegen",
+    text: "Wie viele Stücke eines Artikels in die Box gehören, auch wenn noch keine drin sind.",
+  },
+  {
+    group: "Knöpfe oben",
+    icon: "fill-drip",
+    label: "Auffüllen",
+    text: "Holt fehlende Stücke bis zur Sollmenge aus dem Eingang. Nur wenn etwas fehlt.",
+  },
+  {
+    group: "Knöpfe oben",
+    icon: "file-pdf",
+    label: "Inhaltsliste (PDF)",
+    text: "Liste zum Abhaken beim Packen, mit Bestandteilen.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "chevron-right",
+    label: "Aufklappen",
+    text: "Inhalt einer Box in der Box zeigen.",
+  },
+  {
+    group: "An den Zeilen",
+    mark: "6 / 8",
+    label: "Menge / Sollmenge",
+    text: "Stücke in der Box und wie viele es sein sollen; rot: zu wenig.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "plus",
+    label: "Aus dem Eingang dazutun",
+    text: "Stücke aus dem Eingang in diese Box legen.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "bullseye",
+    label: "Sollmenge",
+    text: "Sollmenge dieses Artikels in der Box ändern.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "minus",
+    label: "Verbraucht",
+    text: "Aufgebrauchtes Verbrauchsmaterial vom Bestand abziehen.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "box-archive",
+    label: "Ausmustern",
+    text: "Kaputt, verloren oder zu viel erfasst: mit Grund aus dem Bestand nehmen.",
+  },
+];
+
 const fill = () =>
   router.post(
     "/inventory/stocks/fill",

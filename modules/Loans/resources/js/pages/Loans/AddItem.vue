@@ -44,24 +44,21 @@
             <LoansStatusBadge :loan="loan" />
           </p>
           <p v-if="loan.contains" class="text-sm">Schon in dieser Buchung.</p>
-          <p
-            v-else-if="loan.check.conflicts.length"
-            class="text-sm text-red-600"
-          >
+          <UiNote v-else-if="loan.check.conflicts.length" tone="danger">
             In dieser Zeit gebucht:
             {{ loan.check.conflicts.map((other) => other.number).join(", ") }}
-          </p>
+          </UiNote>
         </div>
-        <div class="flex items-center gap-2">
-          <input
+        <div class="flex flex-wrap items-center gap-2">
+          <UiStepper
             v-if="item.kind === 'bulk'"
             v-model="quantities[loan.id]"
-            type="number"
-            min="1"
+            label="Menge"
+            hide-label
+            required
+            :min="1"
             :max="item.quantity"
-            inputmode="numeric"
-            aria-label="Menge"
-            class="w-20 rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
+            :unit="item.unit"
           />
           <UiButton
             size="sm"
@@ -120,7 +117,9 @@ const errorMessages = computed(() =>
     .map((key) => page.props.errors?.[key])
     .filter(Boolean),
 );
-const quantities = reactive<Record<number, number>>({});
+const quantities = reactive<Record<number, number | null>>(
+  Object.fromEntries(props.loans.map((loan) => [loan.id, 1])),
+);
 const sourceOptions = computed<Option[]>(() =>
   props.item.stocks.map((stock) => ({
     value: stock.key,

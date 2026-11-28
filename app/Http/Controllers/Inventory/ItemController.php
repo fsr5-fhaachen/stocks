@@ -25,8 +25,10 @@ use App\Models\ItemUnit;
 use App\Models\Location;
 use App\Models\ReservedNumber;
 use App\Support\Extensions\ItemExtensions;
+use App\Support\Extensions\ItemFilterProvider;
 use App\Support\Inventory\BoxContents;
 use App\Support\Inventory\CodeLookup;
+use App\Support\Inventory\ItemComponents;
 use App\Support\Inventory\ItemInput;
 use App\Support\Labels\ShortLink;
 use App\Support\Surface;
@@ -34,7 +36,6 @@ use App\Support\Table\ItemsTable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cookie;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -131,6 +132,10 @@ class ItemController extends Controller
                 'consumed_total' => $item->isBulk() ? (int) $item->movements()->where('type', MovementType::Consume)->sum('quantity') : 0,
                 'retired_total' => $item->isBulk() ? (int) $item->movements()->where('type', MovementType::Retire)->sum('quantity') : 0,
                 'min_quantity' => $item->min_quantity,
+                // components ("Bestandteile"): the list, complete or not
+                'components' => ItemComponents::summary($item),
+                'components_complete' => ItemComponents::complete($item),
+                'components_checked_at' => $item->components_checked_at?->toIso8601String(),
                 'retired_at' => $item->retired_at?->toIso8601String(),
                 'retired_reason' => $item->retired_reason?->label(),
                 'photos' => $item->photos->map(fn (ItemPhoto $photo) => ['id' => $photo->id, 'url' => $photo->url(), 'credit' => $photo->credit()]),
@@ -389,10 +394,7 @@ class ItemController extends Controller
     private function list(Request $request, bool $onlyMisplaced): Response|JsonResponse
     {
         $table = new ItemsTable($request, $onlyMisplaced);
-        // keep the choice of grouping on this device, the next visit of the list starts with it
-        if ($request->has('grouped')) {
-            Cookie::queue($table->groupingCookie(), $table->wantsGrouping() ? '1' : '0', 60 * 24 * 365 * 5);
-        }
+        $items = app(ItemExtensions::class);
         if ($table->wantsChanges()) {
             return $table->changesResponse();
         }
@@ -400,13 +402,20 @@ class ItemController extends Controller
         return Inertia::render('Inventory/Items/Index', [
             'items' => $table->scroll(),
             'misplaced' => $onlyMisplaced,
+            // number of hits with search and filters, also on every reload of the list
+            'total' => fn () => $table->total(),
             'categories' => Category::options(),
             'conditions' => ItemCondition::options(),
             'labelStatuses' => LabelStatus::options(),
+            // filter "Ort": every location by its code
+            'locations' => Location::naturally(Location::all())->map(fn (Location $location) => ['value' => $location->id, 'label' => trim("{$location->full_code} {$location->name}")])->values()->all(),
+            // filters of modules, e.g. "Verleih"
+            'moduleFilters' => array_map(fn (ItemFilterProvider $filter) => ['key' => $filter->key(), 'label' => $filter->label(), 'options' => $filter->options()], $items->filters()),
             'filters' => [
-                ...$request->only(['category', 'condition', 'retired', 'short']),
+                ...$request->only($table->filterKeys()),
                 'label' => $request->boolean('unlabeled') ? LabelStatus::Missing->value : $request->query('label'),
-                'grouped' => $table->wantsGrouping() ? '1' : '0',
+                // the older "short=1" is the filter "stock" now
+                'stock' => $request->boolean('short') ? 'short' : $request->query('stock'),
             ],
         ]);
     }
@@ -423,12 +432,15 @@ class ItemController extends Controller
                 ...$item->only(['id', 'number', 'name', 'description', 'category_id', 'quantity', 'min_quantity', 'unit', 'is_container', 'public_contents', 'notes', 'label_hint', 'ean', 'no_label']),
                 'kind' => $item->kind->value,
                 'home' => Item::placeSummary($item->home()),
+                'components' => $item->components()->get(['name', 'quantity'])->map(fn ($component) => $component->only(['name', 'quantity']))->values(),
             ] : null,
             'place' => $placeCode ? Item::placeSummary($this->codes->findPlace($placeCode)) : null,
             'reservedNumber' => $reserved?->number,
             'categories' => Category::options(),
             'kinds' => ItemKind::options(),
             'units' => ItemUnit::options(),
+            // units whose bulk items are sets with components
+            'componentUnits' => ItemUnit::withComponents(),
             'maxPhotos' => ItemPhoto::MAX_PER_ITEM,
             'conditions' => ItemCondition::options(),
         ]);

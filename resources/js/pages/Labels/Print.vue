@@ -75,18 +75,18 @@
               hint="Gilt nur für diesen Druck; dauerhaft beim Gegenstand unter „Bearbeiten“."
               @update:model-value="hints[current.key] = String($event ?? '')"
             />
-            <UiInput
+            <UiStepper
               v-model="copies"
               label="Anzahl je Etikett"
-              type="number"
-              inputmode="numeric"
+              :min="1"
+              :max="100"
+              required
             />
 
             <!-- browse through a batch -->
             <div v-if="labels.length > 1" class="flex items-center gap-2">
               <UiButton
                 variant="secondary"
-                size="sm"
                 icon="arrow-left"
                 :disabled="index === 0"
                 @click="index--"
@@ -98,7 +98,6 @@
               </span>
               <UiButton
                 variant="secondary"
-                size="sm"
                 icon="arrow-right"
                 :disabled="index === labels.length - 1"
                 @click="index++"
@@ -117,7 +116,7 @@
                   :key="option.value"
                   type="button"
                   :class="[
-                    'rounded px-2 py-1.5 font-medium',
+                    'min-h-[44px] rounded px-2 py-1.5 font-medium [@media(pointer:fine)]:min-h-[32px]',
                     scope === option.value
                       ? 'bg-surface text-ink shadow'
                       : 'text-ink-muted hover:text-ink',
@@ -135,7 +134,7 @@
                   v-for="(label, position) in labels"
                   :key="label.key"
                   :class="[
-                    'flex items-center gap-2 px-2 py-1.5 text-sm',
+                    'flex min-h-[44px] items-center gap-2 px-2 py-1.5 text-sm [@media(pointer:fine)]:min-h-0',
                     position === index ? 'bg-accent/10' : '',
                   ]"
                 >
@@ -143,12 +142,12 @@
                     v-model="chosen"
                     type="checkbox"
                     :value="label.key"
-                    class="h-4 w-4 rounded border-line text-accent focus:ring-accent"
+                    class="h-5 w-5 shrink-0 rounded border-line text-accent focus:ring-accent"
                     :aria-label="`${label.title} drucken`"
                   />
                   <button
                     type="button"
-                    class="min-w-0 flex-1 truncate text-left"
+                    class="min-w-0 flex-1 self-stretch truncate text-left"
                     @click="index = position"
                   >
                     {{ label.title }}
@@ -381,7 +380,7 @@ const current = computed(() => props.labels[index.value] ?? null);
 const currentTarget = computed(() => current.value?.target ?? "item");
 const currentData = computed(() => withHint(current.value));
 
-const copies = ref<number | string>(1);
+const copies = ref<number | null>(1);
 const copyCount = () => Math.max(1, Math.min(100, Number(copies.value) || 1));
 
 // the address must be confirmed once before printing

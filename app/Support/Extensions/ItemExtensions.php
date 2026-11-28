@@ -16,7 +16,8 @@ use Illuminate\Validation\ValidationException;
  * - notices and locks on items (ItemInfoProvider): shown on the item page, in the item list and
  *   on the scan card; a lock stops moving, splitting and retiring, a reservation asks first,
  * - sections on the public page of a box (PublicBoxSection),
- * - items that are away on purpose (ItemAwayProvider), left out of "Ohne Platz".
+ * - items that are away on purpose (ItemAwayProvider), left out of "Ohne Platz",
+ * - filters of the item list (ItemFilterProvider), e.g. the loan status.
  *
  * Entries of a switched off module are left out.
  */
@@ -41,6 +42,11 @@ class ItemExtensions
      * @var list<array{class: class-string<ItemAwayProvider>, module: string|null}>
      */
     private array $awayProviders = [];
+
+    /**
+     * @var list<array{class: class-string<ItemFilterProvider>, module: string|null}>
+     */
+    private array $filters = [];
 
     public function __construct(private readonly ModuleRegistry $modules) {}
 
@@ -84,6 +90,29 @@ class ItemExtensions
     public function addAway(string $class, ?string $module = null): void
     {
         $this->awayProviders[] = compact('class', 'module');
+    }
+
+    /**
+     * Add a filter to the item list.
+     *
+     * @param  class-string<ItemFilterProvider>  $class
+     */
+    public function addFilter(string $class, ?string $module = null): void
+    {
+        $this->filters[] = compact('class', 'module');
+    }
+
+    /**
+     * Filters of active modules for the item list.
+     *
+     * @return list<ItemFilterProvider>
+     */
+    public function filters(): array
+    {
+        return array_values(array_map(
+            fn (array $filter) => app($filter['class']),
+            array_filter($this->filters, fn (array $filter) => $this->isOn($filter['module'])),
+        ));
     }
 
     /**

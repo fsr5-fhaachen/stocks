@@ -95,6 +95,7 @@ public function boot(Navigation $navigation, DashboardTiles $dashboardTiles, Sur
 | Reiter am Gegenstand | `ItemExtensions::addTab()` | Reiter neben „Verlauf“ auf der Seite eines Gegenstands; die Komponente bekommt `item` |
 | Hinweis und Sperre am Gegenstand | `ItemExtensions::addInfo()` | siehe [Gegenstände](#gegenstände) |
 | Gegenstände bewusst unterwegs | `ItemExtensions::addAway()` | fehlen in „Ohne Platz“, siehe [Gegenstände](#gegenstände) |
+| Filter der Gegenstandsliste | `ItemExtensions::addFilter()` | eigene Filtergruppe mit Chips, siehe [Gegenstände](#gegenstände) |
 | Öffentliche Box-Seite | `ItemExtensions::addPublicBoxSection()` | Abschnitt unter der Inhaltsliste auf `/s/{code}` |
 | Demo-Daten | `DemoData::add()` | eigener Teil des Generators, siehe [DEMO.md](DEMO.md#neue-daten-in-einer-phase) |
 | Benachrichtigungen | `NotificationEvents::add()` | Ereignis mit Empfängern (Mitglieder oder Kontakte), Recht, Vorgabe-Kanälen und Pflicht-Mail; erscheint im Profil bzw. auf der Verleihseite; Klassen leiten von `StocksNotification` ab, siehe [NOTIFICATIONS.md](NOTIFICATIONS.md) |
@@ -117,6 +118,8 @@ Ein Modul sagt über eine Klasse mit dem Interface `App\Support\Extensions\ItemI
 Der Kern fragt die Hinweise für eine ganze Seite der Liste auf einmal ab (`Table::prepareRows()`). Für Sperren ruft er `ItemExtensions::lockOf()` mit `$user = null`; der Provider kann dann alles außer der Sperre weglassen. Ein Modul, das einen Gegenstand selbst wegnimmt (Ausgabe), nutzt `MoveItem::takeAway()`, das keine Sperren prüft.
 
 Ein Gegenstand, den ein Modul bewusst wegnimmt, hat keinen Platz, ist aber nicht verloren. Eine Klasse mit `App\Support\Extensions\ItemAwayProvider` liefert mit `awayItemIds()` eine Abfrage auf die Ids dieser Gegenstände (eine Spalte); `ItemExtensions::addAway(Klasse, Modul)` meldet sie an. „Ohne Platz“ und die Zahl auf dem Dashboard nehmen sie heraus (`ItemExtensions::misplaced()`, `withoutAway()`), solange das Modul an ist. Beispiel: `Modules\Loans\Support\LoanAwayItems` (ausgegeben, noch nicht zurück).
+
+**Filter der Gegenstandsliste** (seit 28.11.2026): Eine Klasse mit `App\Support\Extensions\ItemFilterProvider` nennt Parameter (`key()`), Überschrift (`label()`) und Werte (`options()`) und schränkt die Abfrage mit `apply()` ein; `ItemExtensions::addFilter(Klasse, Modul)` meldet sie an. Die Liste zeigt sie als eigene Gruppe mit Chips und als Chip in den aktiven Filtern; ein unbekannter Wert filtert nichts. Beispiel: `Modules\Loans\Support\LoanStatusFilter` (`loan`).
 
 Von Mengenartikeln kann ein Modul Stücke weg haben, während der Gegenstand seinen Ort behält: `awayQuantities(array $itemIds)` liefert je Gegenstand die Anzahl (der Verleih: ausgegebene und vermisste Stücke). Der Kern zieht sie ab, was „hier“ ist (`ItemExtensions::awayQuantity()`, `quantityHere()`), und lässt Umlagern einer Teilmenge, Verbrauchen und Ausmustern nur bis dahin zu.
 

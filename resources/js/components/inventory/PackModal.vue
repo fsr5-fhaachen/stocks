@@ -60,11 +60,12 @@
         <UiAlert v-else-if="!sourceOptions.length" type="warning">
           Von {{ chosen.number }} liegt gerade nichts an einem Platz.
         </UiAlert>
-        <UiInput
+        <UiStepper
           v-model="form.quantity"
           label="Menge"
-          type="number"
-          inputmode="numeric"
+          :min="1"
+          :max="there || null"
+          :unit="chosen.unit"
           required
           :hint="`${placeName(form.from)} liegen ${there} ${chosen.unit ?? ''}.`"
           :error="form.errors.quantity"
@@ -131,7 +132,7 @@ type PackItem = {
 /**
  * "Einpacken": pieces of a bulk item from one of its places ("Eingang" first) into a box or to a
  * location. Opened on the item page (target free), on a box or location page (target given, the
- * item is scanned) and on the page "Wareneingang". The move itself is POST /inventory/move.
+ * item is scanned) and on the page "Mengenartikel". The move itself is POST /inventory/move.
  */
 const props = withDefaults(
   defineProps<{

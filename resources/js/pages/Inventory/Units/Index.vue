@@ -21,6 +21,9 @@
         <UiBadge v-if="unit.is_consumable" variant="accent">
           Verbrauchsmaterial
         </UiBadge>
+        <UiBadge v-if="unit.has_components" variant="accent">
+          Hat Bestandteile
+        </UiBadge>
         <span class="text-sm text-ink-muted">
           {{ unit.items_count }}
           {{ unit.items_count === 1 ? "Gegenstand" : "Gegenstände" }}
@@ -55,6 +58,11 @@
         label="Verbrauchsmaterial"
         description="Gegenstände mit dieser Einheit bekommen den Knopf „Verbraucht“, z. B. Klebeband oder Kabelbinder."
       />
+      <UiCheckbox
+        v-model="form.has_components"
+        label="Hat Bestandteile"
+        description="Mengenartikel mit dieser Einheit sind Sets mit einer Liste von Bestandteilen, z. B. Besteck-Sets (Messer, Gabel, Löffel). Fehlende Teile werden über alle Sets zusammengezählt."
+      />
       <div class="flex flex-col gap-3 sm:flex-row">
         <UiButton type="submit" class="flex-1" :disabled="form.processing">
           Speichern
@@ -80,6 +88,7 @@ type Unit = {
   id: number;
   name: string;
   is_consumable: boolean;
+  has_components: boolean;
   items_count: number;
 };
 
@@ -91,12 +100,13 @@ defineProps<{ units: Unit[] }>();
 const page = usePage<SharedProps>();
 
 const editing = ref<{ id: number | null } | null>(null);
-const form = useForm({ name: "", is_consumable: false });
+const form = useForm({ name: "", is_consumable: false, has_components: false });
 
 const open = (unit: Unit | null) => {
   form.defaults({
     name: unit?.name ?? "",
     is_consumable: unit?.is_consumable ?? false,
+    has_components: unit?.has_components ?? false,
   });
   form.reset();
   form.clearErrors();

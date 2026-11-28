@@ -16,6 +16,7 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property int $id
  * @property string $name
  * @property bool $is_consumable items with this unit are consumables and can be marked as used up
+ * @property bool $has_components bulk items with this unit are sets with components ("Bestandteile")
  */
 class ItemUnit extends Model implements Auditable, AuditSubject
 {
@@ -29,6 +30,7 @@ class ItemUnit extends Model implements Auditable, AuditSubject
     protected $fillable = [
         'name',
         'is_consumable',
+        'has_components',
     ];
 
     /**
@@ -40,6 +42,7 @@ class ItemUnit extends Model implements Auditable, AuditSubject
     {
         return [
             'is_consumable' => 'boolean',
+            'has_components' => 'boolean',
         ];
     }
 
@@ -49,6 +52,24 @@ class ItemUnit extends Model implements Auditable, AuditSubject
     public static function isConsumable(?string $name): bool
     {
         return $name !== null && self::where('name', $name)->where('is_consumable', true)->exists();
+    }
+
+    /**
+     * Check if a unit (by its name) makes bulk items sets with components ("Bestandteile").
+     */
+    public static function hasComponents(?string $name): bool
+    {
+        return $name !== null && self::where('name', $name)->where('has_components', true)->exists();
+    }
+
+    /**
+     * Names of the units whose bulk items are sets with components.
+     *
+     * @return list<string>
+     */
+    public static function withComponents(): array
+    {
+        return self::where('has_components', true)->orderBy('id')->pluck('name')->all();
     }
 
     /**
@@ -93,6 +114,7 @@ class ItemUnit extends Model implements Auditable, AuditSubject
         return [
             'name' => 'Name',
             'is_consumable' => 'Verbrauchsmaterial',
+            'has_components' => 'Hat Bestandteile',
         ];
     }
 }

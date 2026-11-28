@@ -21,8 +21,8 @@
           <UiInput
             v-model="form.port"
             label="Port"
-            type="number"
             inputmode="numeric"
+            autocomplete="off"
             placeholder="587"
             :error="form.errors.port"
           />

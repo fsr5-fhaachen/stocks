@@ -2,6 +2,27 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-11-28 · Boxen immer zum Aufklappen, kein Schalter „Nach Boxen“
+
+**Der Schalter „Nach Boxen gruppieren“ entfällt** (Entscheidung von Maurice): Boxen sind in der Liste immer zugeklappt und laden ihren Inhalt beim Aufklappen, auch mit Suche und Filtern (vorher war die Liste dann flach und „Art: Boxen“ zeigte keinen Inhalt). Ohne Suche und Filter steht der Inhalt nur unter seiner Box. Ersetzt die Einträge vom 23.11. und 26.11. (Schalter, Cookie).
+
+## 2026-11-28 · Nachbuchen in „Erfassen“, Seite „Mengenartikel“
+
+**„Wareneingang“ gibt es nicht mehr** (Entscheidung von Maurice): Der Name klang nach allem, was ankommt, galt aber nur für Mengenartikel. Neue Stücke eines vorhandenen Mengenartikels bucht man jetzt in „Erfassen“ („Mengenartikel nachbuchen“, Suche auch nach Name); die Seite heißt „Mengenartikel“ und zeigt, was im Eingang liegt und was unter Mindest- oder Sollmenge ist. Legt man einen Mengenartikel neu an, den es nach Barcode oder Name schon gibt, bietet „Erfassen“ das Nachbuchen an. Verworfen: umbenennen in „Mengen einbuchen“ (zwei Orte zum Erfassen), „Wareneingang für alles“ (zweiter Weg für Einzelstücke neben „Erfassen“).
+
+## 2026-11-28 · Zahlenfelder und Abhaken für Finger
+
+**Zahlen werden mit „−“ und „+“ eingegeben, überall** (Entscheidungen von Maurice): Kleine Zahlenfelder mit Browser-Pfeilen, rechts an den Rand gedrückt, sind am Handy und Tablet kaum zu treffen. Dafür gibt es wiederverwendbare Bausteine in `resources/js/components/ui`:
+
+- **`UiStepper`**: Zahl mit „−“ und „+“ (mindestens 44 Pixel, mit der Maus kleiner: `[@media(pointer:fine)]`, nicht nach Bildschirmbreite, damit Tablets groß bleiben), tippen geht auch (Ziffernblock), gedrückt halten wiederholt. `v-model` folgt jedem Schritt, `@commit` kommt erst, wenn die Zahl ruht: Seiten, die jede Änderung an den Server schicken, senden so eine Anfrage für mehrere Tipper.
+- **`UiCheckRow`**: Zeile zum Abhaken von Unterpunkten, der ganze Text ist die Tippfläche; Aktionen (Slot `actions`) rutschen am Handy unter den Text statt ihn zu quetschen.
+- **`UiToggleButton`**: Knopf, der gedrückt bleibt (z. B. „fehlt“).
+- **`UiHelpButton`**: „?“ oben rechts in einer Karte (Slot `help` von `UiCard`), öffnet ein Fenster mit Symbol, Name und Zweck jedes Knopfs und Symbols (zuerst: Inhalt einer Box). Symbol-Knöpfe ohne Text tragen dazu `title` für den Mauszeiger.
+
+**Eine Bedeutung je Farbe** (Entscheidungen von Maurice): `UiNote` (Symbol und Text) mit `tone`, im Verleih überall gleich. **Rot** (`danger`): Mangel, Schaden, Verlust oder etwas, das nicht geht (Kollision); auch ein Mangel, der schon bei der Ausgabe vermerkt wurde („Mangel ist Mangel“, der Text sagt „bei der Ausgabe“). **Gelb** (`warning`): Hinweis ohne Schaden (ungeprüft, bleibt hier, Kontrolle per Pack-PIN, fehlte schon bei der Ausgabe). **Grün** (`success`): erledigt. Abzeichen „fehlt“ an Bestandteilen sind rot. Formularfehler bleiben am Feld. Verworfen: Farbe nach Haftung (Ausgabe gelb, Rückgabe rot), weil dieselbe Sache sonst zwei Farben hat.
+
+Gilt auch für Verwaltung und Etiketten (Entscheidung von Maurice), nicht nur für Zählstellen. Bestandteile mit Menge 1 bekommen nur den Schalter „fehlt“, mehrere „fehlt etwas“ mit Stepper. Verworfen: Zahlenfelder behalten und nur vergrößern (Pfeile bleiben winzig, am Handy fehlen sie ganz).
+
 ## 2026-11-28 · Bestand von Mengenartikeln je Stelle
 
 **Ein Mengenartikel hat keinen Ort mehr, sein Bestand liegt je Stelle** (Entscheidungen von Maurice, Testrunde 27.11.2026 Punkt 1). Tabelle `item_stocks`: je Gegenstand und Stelle (Standort `L<id>`, Box `B<id>` oder virtuelles Fach „Eingang“ `IN`) eine Menge und eine optionale Sollmenge. `items.quantity` ist der ganze Bestand: Summe der Stellen plus ausgegeben, vermisst und zurück, aber noch nicht eingeräumt. Alle Mengenänderungen laufen durch `StockBook` (sperrt die Zeile des Gegenstands, schreibt den Bewegungsverlauf). Grund: Kabel in drei Kisten waren drei Gegenstände mit drei Nummern; jetzt ist es einer mit einer Nummer, der an drei Stellen liegt. Verworfen: Abteilen behalten.

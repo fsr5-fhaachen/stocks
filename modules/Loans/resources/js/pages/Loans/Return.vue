@@ -68,17 +68,25 @@
                   {{ row.checked_by_scan ? "gescannt" : "von Hand" }}</template
                 >
               </p>
-              <p v-if="row.note" class="text-sm">{{ row.note }}</p>
+              <UiNote v-if="row.note" :tone="row.state ? 'danger' : 'info'">{{
+                row.note
+              }}</UiNote>
               <!-- documented when it left: nobody answers for it now -->
-              <p v-if="row.issue_defect" class="text-xs text-yellow-700">
-                Schon bei der Ausgabe: {{ row.issue_defect }}
-              </p>
-              <p
-                v-if="row.is_container && row.single_check"
-                class="text-xs text-yellow-700"
+              <UiNote v-if="row.issue_defect" tone="danger" size="xs"
+                >Mangel schon bei der Ausgabe: {{ row.issue_defect }}</UiNote
               >
-                Kam ungeprüft zurück: den Inhalt einzeln abhaken.
-              </p>
+              <LoansComponentChecks
+                v-if="row.components && row.state !== 'missing'"
+                :components="row.components"
+                phase="return"
+                @save="saveComponents(row, $event)"
+              />
+              <UiNote
+                v-if="row.is_container && row.single_check"
+                tone="warning"
+                size="xs"
+                >Kam ungeprüft zurück: den Inhalt einzeln abhaken.</UiNote
+              >
               <p
                 v-else-if="row.is_container && !inspect"
                 class="text-xs text-ink-muted"
@@ -86,49 +94,36 @@
                 Abhaken hakt den Inhalt mit ab.
               </p>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
-                <label
+                <UiStepper
                   v-if="row.kind === 'bulk'"
-                  class="flex items-center gap-2 text-sm"
-                >
-                  <input
-                    v-model="counts[row.id]"
-                    type="number"
-                    min="0"
-                    :max="row.quantity"
-                    inputmode="numeric"
-                    :aria-label="`Gezählt von ${row.quantity}`"
-                    @change="row.checked_at && check(row)"
-                    class="w-20 rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
-                  />
-                  <span class="whitespace-nowrap"
-                    >{{ row.consumable ? "zurück" : "" }} von {{ row.quantity }}
-                    {{ row.unit }}</span
-                  >
-                </label>
+                  v-model="counts[row.id]"
+                  :label="`Gezählt von ${row.quantity}`"
+                  hide-label
+                  :min="0"
+                  :max="row.quantity"
+                  :unit="`${row.consumable ? 'zurück ' : ''}von ${row.quantity} ${row.unit ?? ''}`"
+                  :size="kiosk ? 'lg' : 'md'"
+                  @commit="row.checked_at && check(row)"
+                />
                 <!-- consumables: used up is counted on its own, the rest is missing -->
-                <label
+                <UiStepper
                   v-if="row.kind === 'bulk' && row.consumable"
-                  class="flex items-center gap-2 text-sm"
-                >
-                  <input
-                    v-model="used[row.id]"
-                    type="number"
-                    min="0"
-                    :max="row.quantity"
-                    inputmode="numeric"
-                    aria-label="Verbraucht"
-                    @input="usedChanged(row)"
-                    @change="row.checked_at && check(row)"
-                    class="w-20 rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
-                  />
-                  <span>verbraucht</span>
-                </label>
-                <span
+                  v-model="used[row.id]"
+                  label="Verbraucht"
+                  hide-label
+                  :min="0"
+                  :max="row.quantity"
+                  unit="verbraucht"
+                  :size="kiosk ? 'lg' : 'md'"
+                  @update:model-value="usedChanged(row)"
+                  @commit="row.checked_at && check(row)"
+                />
+                <UiBadge
                   v-if="row.kind === 'bulk' && missingOf(row) > 0"
-                  class="text-sm font-semibold text-red-600"
+                  variant="danger"
                 >
                   {{ missingOf(row) }} {{ row.unit }} fehlen
-                </span>
+                </UiBadge>
                 <UiButton
                   variant="secondary"
                   size="sm"
@@ -199,6 +194,11 @@
           >
         </li>
       </ul>
+      <UiNote v-if="incompleteRows.length" tone="danger" class="mt-4">
+        Bestandteile fehlen oder sind nicht abgehakt bei:
+        {{ incompleteRows.map((row) => row.number).join(", ") }}. Das wird beim
+        Buchen als „unvollständig“ vermerkt.
+      </UiNote>
       <p v-if="openRows.length" class="mt-4 text-sm text-ink-muted">
         Teilrückgabe: Was nicht abgehakt ist, bleibt ausgegeben; jede
         Teilrückgabe bekommt einen eigenen Beleg.
@@ -279,7 +279,10 @@
       Zurück
     </UiButton>
     <span v-else />
-    <div v-if="step < steps.length - 1" class="flex items-center gap-3">
+    <div
+      v-if="step < steps.length - 1"
+      class="flex flex-wrap items-center justify-end gap-3"
+    >
       <span
         v-if="step === 0 && handledCount < rows.length"
         class="text-sm text-ink-muted"
@@ -344,6 +347,9 @@ import { router, useForm, usePage } from "@inertiajs/vue3";
 import type { LoanSummary } from "../../http";
 import LoansScanInput from "../../components/ScanInput.vue";
 import LoansSignaturePad from "../../components/SignaturePad.vue";
+import LoansComponentChecks, {
+  type RowComponents,
+} from "../../components/ComponentChecks.vue";
 
 const { kiosk, url } = useSurface();
 
@@ -366,6 +372,8 @@ type Row = {
   consumable: boolean;
   single_check: boolean;
   issue_defect: string | null;
+  // components ("Bestandteile"), null without
+  components: RowComponents | null;
 };
 
 /**
@@ -386,7 +394,7 @@ const page = usePage<SharedProps>();
 const inspect = computed(() => props.mode === "inspect");
 const receiver = computed(() => page.props.auth?.user.name ?? "");
 const errorMessages = computed(() =>
-  ["loan", "code", "quantity", "consumed", "photos"]
+  ["loan", "code", "quantity", "consumed", "photos", "components"]
     .map((key) => page.props.errors?.[key])
     .filter(Boolean),
 );
@@ -398,6 +406,19 @@ const okRows = computed(() =>
 );
 const defectRows = computed(() => props.rows.filter((row) => row.state));
 const openRows = computed(() => props.rows.filter((row) => !handled(row)));
+// handled rows whose components are not all there: they become "unvollständig" when booked
+const incompleteRows = computed(() =>
+  props.rows.filter(
+    (row) =>
+      handled(row) &&
+      row.state !== "missing" &&
+      row.components?.list.some((component) =>
+        row.components!.set
+          ? (component.missing ?? 0) > 0
+          : component.missing === null || component.missing > component.before,
+      ),
+  ),
+);
 
 // the steps: count, look at the result, sign; the inspection only checks and closes
 const steps = computed(() =>
@@ -446,7 +467,7 @@ const rowClass = (row: Row) =>
       ? "bg-green-50 dark:bg-green-950/40"
       : "";
 
-const counts = reactive<Record<number, number>>(
+const counts = reactive<Record<number, number | null>>(
   Object.fromEntries(
     props.rows.map((row) => [row.id, row.returned_quantity ?? row.quantity]),
   ),
@@ -462,7 +483,7 @@ watch(
     }),
 );
 // consumables: how many were used up; until changed by hand all that did not come back
-const used = reactive<Record<number, number>>(
+const used = reactive<Record<number, number | null>>(
   Object.fromEntries(
     props.rows
       .filter((row) => row.consumable)
@@ -511,9 +532,10 @@ watch(
 );
 const usedOf = (row: Row | undefined) =>
   row?.consumable ? Number(used[row.id] ?? 0) : null;
+// an emptied field counts as nothing back
 const missingOf = (row: Row) =>
   row.quantity -
-  Number(counts[row.id] ?? row.quantity) -
+  (counts[row.id] === undefined ? row.quantity : Number(counts[row.id] ?? 0)) -
   (row.consumable ? Number(used[row.id] ?? 0) : 0);
 // the counts of all bulk rows go along: a ticked box takes those of its contents
 const bulkCounts = () =>
@@ -523,7 +545,7 @@ const bulkCounts = () =>
         (row) =>
           row.kind === "bulk" &&
           !row.checked_at &&
-          String(counts[row.id]) !== "",
+          typeof counts[row.id] === "number",
       )
       .map((row) => [row.id, Number(counts[row.id])]),
   );
@@ -557,6 +579,9 @@ const check = (row: Row) =>
     },
     options,
   );
+// components of a row: what is missing per component, null takes it back
+const saveComponents = (row: Row, missing: Record<number, number | null>) =>
+  router.post(`${base.value}/rows/${row.id}/components`, { missing }, options);
 const reset = (row: Row) =>
   router.post(`${base.value}/rows/${row.id}/reset`, {}, options);
 

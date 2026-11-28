@@ -1,12 +1,11 @@
 <template>
   <UiModal :title="`Sollmenge in ${placeName}`" @close="$emit('close')">
     <form class="space-y-5" @submit.prevent="submit">
-      <UiInput
+      <UiStepper
         v-model="form.target_quantity"
         label="Sollmenge"
-        type="number"
-        inputmode="numeric"
-        min="1"
+        :min="1"
+        :unit="unit"
         :hint="`Dort liegen ${stock.quantity} ${unit ?? ''}. Liegt weniger als die Sollmenge dort, ist die Stelle ein Mangel; „Auffüllen“ holt die Differenz aus dem Eingang. Leer: keine Sollmenge.`"
         :error="form.errors.target_quantity ?? form.errors.place"
       />

@@ -16,7 +16,7 @@
         <span class="ml-auto flex items-center gap-1">
           <button
             type="button"
-            class="rounded-md p-2 text-ink-muted hover:bg-surface-muted hover:text-ink"
+            class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink [@media(pointer:fine)]:min-h-[36px] [@media(pointer:fine)]:min-w-[36px]"
             aria-label="Verkleinern"
             @click="zoomBy(1 / 1.25)"
           >
@@ -27,7 +27,7 @@
           </span>
           <button
             type="button"
-            class="rounded-md p-2 text-ink-muted hover:bg-surface-muted hover:text-ink"
+            class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink [@media(pointer:fine)]:min-h-[36px] [@media(pointer:fine)]:min-w-[36px]"
             aria-label="Vergrößern"
             @click="zoomBy(1.25)"
           >
@@ -125,14 +125,17 @@
     <aside class="space-y-4">
       <UiCard v-if="selected" :title="elementName(selected)">
         <div class="space-y-4">
-          <div class="grid grid-cols-2 gap-3">
-            <UiInput
+          <div
+            class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3"
+          >
+            <UiStepper
               v-for="field in ['x', 'y', 'w', 'h'] as const"
               :key="field"
               :model-value="selected[field]"
               :label="geometryLabels[field]"
-              type="number"
-              step="0.5"
+              unit="mm"
+              :min="field === 'w' || field === 'h' ? 0.5 : null"
+              :step="0.5"
               @update:model-value="setNumber(field, $event)"
             />
           </div>
@@ -155,12 +158,15 @@
                 {{ "{" + variable + "}" }}
               </button>
             </div>
-            <div class="grid grid-cols-2 gap-3">
-              <UiInput
+            <div
+              class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3"
+            >
+              <UiStepper
                 :model-value="selected.font_size ?? 8"
-                label="Schriftgröße (pt)"
-                type="number"
-                step="0.5"
+                label="Schriftgröße"
+                unit="pt"
+                :min="1"
+                :step="0.5"
                 @update:model-value="setNumber('font_size', $event)"
               />
               <UiSelect
@@ -170,28 +176,28 @@
                 :placeholder="null"
               />
             </div>
-            <div class="flex flex-wrap gap-1">
-              <button
-                type="button"
-                :class="toggleClass(!!selected.bold)"
-                aria-label="Fett"
-                @click="selected.bold = !selected.bold"
+            <div class="flex flex-wrap items-center gap-2">
+              <UiToggleButton
+                :model-value="!!selected.bold"
+                icon="bold"
+                @update:model-value="selected.bold = $event"
               >
-                <FontAwesomeIcon :icon="['fas', 'bold']" />
-              </button>
-              <button
-                v-for="align in ['left', 'center', 'right'] as const"
-                :key="align"
-                type="button"
-                :class="toggleClass((selected.align ?? 'left') === align)"
-                :aria-label="alignLabels[align]"
-                @click="selected.align = align"
-              >
-                <FontAwesomeIcon :icon="['fas', `align-${align}`]" />
-              </button>
+                <span class="sr-only">Fett</span>
+              </UiToggleButton>
+              <div class="flex gap-1">
+                <UiToggleButton
+                  v-for="align in ['left', 'center', 'right'] as const"
+                  :key="align"
+                  :model-value="(selected.align ?? 'left') === align"
+                  :icon="`align-${align}`"
+                  @update:model-value="selected.align = align"
+                >
+                  <span class="sr-only">{{ alignLabels[align] }}</span>
+                </UiToggleButton>
+              </div>
               <UiSelect
                 v-model="selected.valign"
-                class="ml-auto"
+                class="min-w-[7rem] flex-1"
                 aria-label="Senkrecht"
                 :options="valignOptions"
                 :placeholder="null"
@@ -229,12 +235,13 @@
             erkennbar.
           </p>
 
-          <UiInput
+          <UiStepper
             v-if="selected.type === 'line' || selected.type === 'rect'"
             :model-value="selected.stroke ?? 0.3"
-            label="Strichstärke (mm)"
-            type="number"
-            step="0.1"
+            label="Strichstärke"
+            unit="mm"
+            :min="0.1"
+            :step="0.1"
             @update:model-value="setNumber('stroke', $event)"
           />
 
@@ -326,10 +333,10 @@ const tools = computed(
 );
 const corners = ["nw", "ne", "sw", "se"] as const;
 const geometryLabels = {
-  x: "Links (mm)",
-  y: "Oben (mm)",
-  w: "Breite (mm)",
-  h: "Höhe (mm)",
+  x: "Links",
+  y: "Oben",
+  w: "Breite",
+  h: "Höhe",
 };
 const alignLabels = { left: "Links", center: "Mitte", right: "Rechts" };
 const overflowOptions = [
@@ -344,13 +351,6 @@ const valignOptions = [
 const symbologyOptions = [
   { value: "qrcode", label: "QR-Code" },
   { value: "datamatrix", label: "Data Matrix" },
-];
-
-const toggleClass = (active: boolean) => [
-  "flex h-9 w-9 items-center justify-center rounded-md",
-  active
-    ? "bg-accent text-white"
-    : "bg-surface-muted text-ink-muted hover:text-ink",
 ];
 
 // selection

@@ -17,11 +17,11 @@
   <div class="grid gap-6 lg:grid-cols-3">
     <UiCard title="Auf Vorrat drucken">
       <form class="space-y-5" @submit.prevent="reserve">
-        <UiInput
+        <UiStepper
           v-model="form.count"
           label="Anzahl"
-          type="number"
-          inputmode="numeric"
+          :min="1"
+          :max="max"
           required
           :hint="`Höchstens ${max} auf einmal. Danach öffnet sich die Druckvorschau mit der Vorlage „Vorrat“.`"
           :error="form.errors.count"
@@ -58,25 +58,29 @@
         </UiButton>
       </template>
       <ul v-if="reserved.length" class="divide-y divide-line">
-        <li
-          v-for="entry in reserved"
-          :key="entry.id"
-          class="flex items-center gap-3 px-4 py-2 sm:px-6"
-        >
-          <input
-            v-model="selected"
-            type="checkbox"
-            :value="entry.id"
-            class="h-4 w-4 rounded border-line text-accent focus:ring-accent"
-            :aria-label="entry.number"
-          />
-          <span class="font-mono">{{ entry.number }}</span>
-          <span class="ml-auto text-sm text-ink-muted">
-            <UiDateTime :value="entry.created_at" :with-time="false" />
-            <template v-if="entry.created_by">
-              · {{ entry.created_by }}</template
+        <li v-for="entry in reserved" :key="entry.id">
+          <label
+            class="flex min-h-[44px] cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-muted sm:px-6"
+          >
+            <input
+              v-model="selected"
+              type="checkbox"
+              :value="entry.id"
+              class="h-5 w-5 shrink-0 rounded border-line text-accent focus:ring-accent"
+              :aria-label="entry.number"
+            />
+            <span
+              class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5"
             >
-          </span>
+              <span class="font-mono">{{ entry.number }}</span>
+              <span class="text-sm text-ink-muted sm:ml-auto">
+                <UiDateTime :value="entry.created_at" :with-time="false" />
+                <template v-if="entry.created_by">
+                  · {{ entry.created_by }}</template
+                >
+              </span>
+            </span>
+          </label>
         </li>
       </ul>
       <UiEmptyState
@@ -115,7 +119,7 @@ defineProps<{
   demoSheet: boolean;
 }>();
 
-const form = useForm({ count: 10 as number | string });
+const form = useForm({ count: 10 as number | null });
 const reserve = () => form.post("/labels/reserved");
 
 const selected = ref<number[]>([]);

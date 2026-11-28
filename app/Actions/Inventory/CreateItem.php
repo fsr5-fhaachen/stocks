@@ -12,9 +12,11 @@ use App\Models\ItemStock;
 use App\Models\Location;
 use App\Models\ReservedNumber;
 use App\Models\User;
+use App\Support\Inventory\ItemComponents;
 use App\Support\Inventory\ItemNumbers;
 use App\Support\Inventory\Placement;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -35,11 +37,12 @@ class CreateItem
      */
     public function handle(User $actor, array $data, ItemCondition $condition, Location|Item|null $place, Location|Item|null $home, array $photos = [], ?ReservedNumber $reserved = null, array $photoSources = []): Item
     {
+        $components = Arr::pull($data, 'components');
         $item = new Item($data);
         Placement::check($item, $place, 'place');
         Placement::check($item, $home, 'home');
 
-        return DB::transaction(function () use ($actor, $item, $condition, $place, $home, $photos, $reserved, $photoSources) {
+        return DB::transaction(function () use ($actor, $item, $condition, $place, $home, $photos, $reserved, $photoSources, $components) {
             // single pieces always have the quantity 1
             if ($item->kind === ItemKind::Single) {
                 $item->quantity = 1;
@@ -58,6 +61,7 @@ class CreateItem
             }
 
             ItemMovement::record($item, MovementType::Create, null, $place, $actor);
+            ItemComponents::sync($item, $components);
 
             // throws if S3 can not store the photos; the transaction then also drops the item
             ItemPhoto::uploadAll($item, $photos, null, $photoSources);

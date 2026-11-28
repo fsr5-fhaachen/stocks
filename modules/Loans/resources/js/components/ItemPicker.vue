@@ -33,15 +33,15 @@
             >
             <template v-if="item.place"> · {{ item.place.code }}</template>
           </p>
-          <p
+          <UiNote
             v-if="item.check.problem || item.check.conflicts.length"
-            class="text-sm text-red-600"
+            tone="danger"
           >
             {{
               item.check.problem ??
               `Gebucht in ${item.check.conflicts.map((loan) => loan.number).join(", ")}`
             }}
-          </p>
+          </UiNote>
           <p
             v-else-if="item.check.drafts.length"
             class="text-sm text-ink-muted"
@@ -50,16 +50,16 @@
             {{ item.check.drafts.map((loan) => loan.number).join(", ") }}
           </p>
         </div>
-        <div class="flex items-center gap-2">
-          <input
+        <div class="flex flex-wrap items-center gap-2">
+          <UiStepper
             v-if="item.kind === 'bulk'"
             v-model="quantities[item.id]"
-            type="number"
-            min="1"
+            label="Menge"
+            hide-label
+            required
+            :min="1"
             :max="item.quantity"
-            inputmode="numeric"
-            aria-label="Menge"
-            class="w-20 rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
+            :unit="item.unit"
           />
           <UiButton
             size="sm"
@@ -114,7 +114,7 @@ const props = defineProps<{ loanId: number }>();
 
 const search = ref("");
 const results = ref<Result[]>([]);
-const quantities = reactive<Record<number, number>>({});
+const quantities = reactive<Record<number, number | null>>({});
 
 let timeout: ReturnType<typeof setTimeout> | null = null;
 const find = () => {
@@ -130,6 +130,10 @@ const find = () => {
           ),
         )) ?? [])
       : [];
+    // a count of one to start, kept for items found again
+    results.value.forEach((item) => {
+      quantities[item.id] ??= 1;
+    });
   }, 250);
 };
 

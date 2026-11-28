@@ -532,6 +532,7 @@ class LoanController extends Controller
             'returned_at' => $position->returned_at?->toIso8601String(),
             'return_state' => $position->returned_at ? ($position->return_state ?? ReturnState::Ok)->label() : $position->return_state?->label(),
             'return_note' => $position->return_note,
+            'return_defect' => $position->return_state !== null && $position->return_state !== ReturnState::Ok,
             // consumables used up during the loan, counted at the return
             'consumed_quantity' => $position->consumed_quantity,
             'stowed_at' => $position->stowed_at?->toIso8601String(),

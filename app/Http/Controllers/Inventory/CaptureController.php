@@ -25,6 +25,7 @@ use App\Support\Surface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -55,6 +56,7 @@ class CaptureController extends Controller
             'categories' => Category::options(),
             'kinds' => ItemKind::options(),
             'units' => ItemUnit::options(),
+            'componentUnits' => ItemUnit::withComponents(),
             'conditions' => ItemCondition::options(),
             'maxPhotos' => ItemPhoto::MAX_PER_ITEM,
             'maxCount' => CreateItems::MAX_COUNT,
@@ -84,7 +86,7 @@ class CaptureController extends Controller
             ...array_diff_key($this->input->createRules(), array_flip(['photos', 'photos.*'])),
         ]);
 
-        $item = new Item($this->input->data($validated));
+        $item = new Item(Arr::except($this->input->data($validated), ['components']));
         $place = $this->input->place($validated['place_code'] ?? null, 'place_code');
         $home = $this->input->place($validated['home_code'] ?? null, 'home_code');
         Placement::check($item, $place, 'place');

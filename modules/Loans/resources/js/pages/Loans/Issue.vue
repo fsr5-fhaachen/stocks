@@ -108,24 +108,25 @@
                   >bleibt hier</UiBadge
                 >
               </p>
-              <p
+              <UiNote
                 v-for="note in [...row.box_checks, ...row.hints]"
                 :key="note"
-                class="text-xs text-yellow-700"
+                tone="warning"
+                size="xs"
+                >{{ note }}</UiNote
               >
-                {{ note }}
-              </p>
-              <p v-if="row.early" class="text-sm text-red-700">
-                <FontAwesomeIcon :icon="['fas', 'clock']" class="mr-1" />{{
-                  row.early
-                }}
-              </p>
-              <p v-if="row.issue_defect" class="text-sm text-red-700">
-                <FontAwesomeIcon
-                  :icon="['fas', 'triangle-exclamation']"
-                  class="mr-1"
-                />Mangel: {{ row.issue_defect }}
-              </p>
+              <UiNote v-if="row.early" tone="danger" icon="clock">{{
+                row.early
+              }}</UiNote>
+              <UiNote v-if="row.issue_defect" tone="danger"
+                >Mangel bei der Ausgabe: {{ row.issue_defect }}</UiNote
+              >
+              <LoansComponentChecks
+                v-if="row.components"
+                :components="row.components"
+                phase="issue"
+                @save="saveComponents(row, $event)"
+              />
               <p
                 v-if="row.is_container && !row.hints.length"
                 class="text-xs text-ink-muted"
@@ -135,49 +136,37 @@
               </p>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
                 <!-- bulk items: the scan asks for the quantity -->
-                <label
+                <UiStepper
                   v-if="row.kind === 'bulk' && row.depth === 0"
-                  class="flex items-center gap-2 text-sm"
-                >
-                  <input
-                    v-model="quantities[row.id]"
-                    type="number"
-                    min="1"
-                    :max="row.stock"
-                    inputmode="numeric"
-                    aria-label="Anzahl"
-                    @change="row.checked_at && toggleCount(row)"
-                    class="w-20 rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
-                  />
-                  {{ row.unit }}
-                </label>
+                  v-model="quantities[row.id]"
+                  label="Anzahl"
+                  hide-label
+                  required
+                  :min="1"
+                  :max="row.stock"
+                  :unit="row.unit"
+                  :size="kiosk ? 'lg' : 'md'"
+                  @commit="row.checked_at && toggleCount(row)"
+                />
                 <!-- bulk items at several places: where the pieces are taken from -->
-                <label
+                <div
                   v-if="
                     row.kind === 'bulk' &&
                     row.depth === 0 &&
                     row.sources.length > 1
                   "
-                  class="flex items-center gap-2 text-sm"
+                  class="flex min-w-0 items-center gap-2 text-sm"
                 >
-                  von
-                  <select
+                  <span aria-hidden="true">von</span>
+                  <UiSelect
                     v-model="sources[row.id]"
                     aria-label="Von"
-                    class="rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
-                    @change="row.checked_at && toggleCount(row)"
-                  >
-                    <option
-                      v-for="source in row.sources"
-                      :key="source.key"
-                      :value="source.key"
-                    >
-                      {{ source.place?.code ?? "Eingang" }} ({{
-                        source.quantity
-                      }})
-                    </option>
-                  </select>
-                </label>
+                    :options="sourceOptions(row)"
+                    :placeholder="null"
+                    class="min-w-0"
+                    @update:model-value="row.checked_at && toggleCount(row)"
+                  />
+                </div>
                 <UiButton
                   variant="secondary"
                   size="sm"
@@ -191,14 +180,25 @@
           </div>
         </li>
       </ul>
-      <p
+      <UiNote
         v-if="leftBehind.length"
-        class="border-t border-line px-4 py-3 text-sm text-yellow-800 dark:text-yellow-200 sm:px-6"
+        tone="warning"
+        class="border-t border-line px-4 py-3 sm:px-6"
       >
         Bleibt hier und kommt aus der Box:
         {{ leftBehind.map((row) => `${row.number} ${row.name}`).join(", ") }}.
         Es steht danach am Platz der Box und nicht auf der Materialliste.
-      </p>
+      </UiNote>
+      <UiNote
+        v-if="incomplete.length"
+        tone="danger"
+        class="border-t border-line px-4 py-3 sm:px-6"
+      >
+        Unvollständig ausgegeben:
+        {{ incomplete.map((row) => row.number).join(", ") }}. Was an
+        Bestandteilen fehlt oder nicht abgehakt ist, steht als fehlend auf der
+        Materialliste.
+      </UiNote>
       <p
         v-if="missing.length"
         class="border-t border-line px-4 py-3 text-sm text-ink-muted sm:px-6"
@@ -234,7 +234,7 @@
             >
           </span>
         </span>
-        <span class="flex items-center gap-2">
+        <span class="flex flex-wrap items-center gap-2">
           <UiBadge variant="accent">Später ausgeben</UiBadge>
           <UiButton
             variant="ghost"
@@ -256,9 +256,9 @@
       {{ loan.responsible?.email }} · {{ loan.responsible?.phone }}<br />
       {{ loan.responsible?.address }}
     </p>
-    <p v-if="loan.responsible?.missing?.length" class="text-sm text-red-600">
-      Es fehlen: {{ loan.responsible.missing.join(", ") }}
-    </p>
+    <UiNote v-if="loan.responsible?.missing?.length" tone="danger"
+      >Es fehlen: {{ loan.responsible.missing.join(", ") }}</UiNote
+    >
     <LoansContactPicker
       v-if="changingResponsible"
       v-model="newResponsible"
@@ -388,7 +388,10 @@
       Zurück
     </UiButton>
     <span v-else />
-    <div v-if="step < steps.length - 1" class="flex items-center gap-3">
+    <div
+      v-if="step < steps.length - 1"
+      class="flex flex-wrap items-center justify-end gap-3"
+    >
       <span v-if="step === 0 && missing.length" class="text-sm text-ink-muted">
         {{ missing.length }} bleiben als Rest
       </span>
@@ -475,6 +478,9 @@ import { formatDateTime, type Contact, type LoanSummary } from "../../http";
 import LoansScanInput from "../../components/ScanInput.vue";
 import LoansSignaturePad from "../../components/SignaturePad.vue";
 import LoansContactPicker from "../../components/ContactPicker.vue";
+import LoansComponentChecks, {
+  type RowComponents,
+} from "../../components/ComponentChecks.vue";
 
 const { kiosk, url } = useSurface();
 
@@ -500,6 +506,8 @@ type Row = {
   issue_defect: string | null;
   // picked up early: why the row can not leave yet
   early: string | null;
+  // components ("Bestandteile"), null without
+  components: RowComponents | null;
 };
 
 /**
@@ -545,6 +553,7 @@ const errorMessages = computed(() =>
     "item",
     "responsible_contact_id",
     "state",
+    "components",
   ]
     .map((key) => page.props.errors?.[key])
     .filter(Boolean),
@@ -564,6 +573,18 @@ const staysHere = (row: Row) =>
   !row.checked_at &&
   !!props.rows.find((other) => other.id === row.parent_id)?.checked_at;
 const leftBehind = computed(() => props.rows.filter(staysHere));
+// rows that leave with components missing or not ticked (sets are not ticked at the issue)
+const incomplete = computed(() =>
+  props.rows.filter(
+    (row) =>
+      row.checked_at &&
+      row.components &&
+      !row.components.set &&
+      row.components.list.some(
+        (component) => component.missing === null || component.missing > 0,
+      ),
+  ),
+);
 
 // the steps of the issue: the rest only when something stays here, the person only the first
 // time (a supplement is signed by the same person); after the material once something is ticked
@@ -604,12 +625,17 @@ watch(reachable, (value) => {
   }
 });
 
-const quantities = reactive<Record<number, number>>(
+const quantities = reactive<Record<number, number | null>>(
   Object.fromEntries(props.rows.map((row) => [row.id, row.quantity])),
 );
 // bulk positions: chosen place, else the first with pieces
 const sourceOf = (row: Row) => row.source_key ?? row.sources?.[0]?.key ?? null;
-const sources = reactive<Record<number, string | null>>(
+const sourceOptions = (row: Row): Option[] =>
+  row.sources.map((source) => ({
+    value: source.key,
+    label: `${source.place?.code ?? "Eingang"} (${source.quantity})`,
+  }));
+const sources = reactive<Record<number, string | number | null>>(
   Object.fromEntries(props.rows.map((row) => [row.id, sourceOf(row)])),
 );
 // after every answer the fields show what was stored
@@ -665,6 +691,13 @@ const toggleCount = (row: Row) =>
   router.post(
     url(`/loans/${props.loan.id}/issue/check`),
     { row_id: row.id, quantity: quantities[row.id], from: fromOf(row) },
+    options,
+  );
+// components of a row: what is missing per component, null takes the tick back
+const saveComponents = (row: Row, missing: Record<number, number | null>) =>
+  router.post(
+    url(`/loans/${props.loan.id}/issue/rows/${row.id}/components`),
+    { missing },
     options,
   );
 // rest: dropped from the loan for good

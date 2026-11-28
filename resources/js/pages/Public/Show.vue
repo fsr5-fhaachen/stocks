@@ -30,6 +30,45 @@
             >{{ contact }}</a>.
         </p>
       </div>
+      <!-- components ("Bestandteile"), before the contents of a box -->
+      <div v-if="item.components?.length" class="border-t border-line p-5">
+        <h2 class="font-semibold">
+          {{ item.is_set ? "Bestandteile je Set" : "Bestandteile" }}
+        </h2>
+        <ul class="mt-2 space-y-1">
+          <li v-for="(component, index) in item.components" :key="index">
+            <!-- components of a box are ticked while packing, before its contents -->
+            <label
+              v-if="kind === 'box' && !item.is_set"
+              class="flex cursor-pointer items-center gap-3"
+            >
+              <input
+                type="checkbox"
+                class="h-6 w-6 shrink-0 rounded border-line text-accent focus:ring-accent"
+                :checked="checked.includes(`${item.number}#${index}`)"
+                @change="toggle(`${item.number}#${index}`)"
+              />
+              <span
+                :class="
+                  checked.includes(`${item.number}#${index}`)
+                    ? 'text-ink-muted line-through'
+                    : ''
+                "
+                ><span class="tabular-nums text-ink-muted"
+                  >{{ component.quantity }} ×</span
+                >
+                {{ component.name }}</span
+              >
+            </label>
+            <template v-else>
+              <span class="tabular-nums text-ink-muted"
+                >{{ component.quantity }} ×</span
+              >
+              {{ component.name }}
+            </template>
+          </li>
+        </ul>
+      </div>
     </section>
 
     <!-- contents of a box to tick off while packing -->
@@ -144,7 +183,13 @@ const props = defineProps<{
   owner: string;
   contact: string | null;
   loggedIn: boolean;
-  item?: { number: string; name?: string; photo_url?: string | null };
+  item?: {
+    number: string;
+    name?: string;
+    photo_url?: string | null;
+    is_set?: boolean;
+    components?: { name: string; quantity: number }[];
+  };
   location?: { code: string; name: string | null };
   contents?: PublicItem[];
   message?: string;
@@ -167,9 +212,18 @@ const title = computed(
     props.code,
 );
 
+// rows to tick: every item, the components of single items, and those of the box itself
+const parts = (item: { kind?: string; components?: unknown[] }) =>
+  item.kind === "bulk" ? 0 : (item.components?.length ?? 0);
 const count = (items: PublicItem[]): number =>
-  items.reduce((sum, item) => sum + 1 + count(item.contents), 0);
-const total = computed(() => count(contents.value));
+  items.reduce((sum, item) => sum + 1 + parts(item) + count(item.contents), 0);
+const total = computed(
+  () =>
+    count(contents.value) +
+    (props.kind === "box" && props.item && !props.item.is_set
+      ? (props.item.components?.length ?? 0)
+      : 0),
+);
 
 // ticked rows are kept in this browser per box
 const storageKey = `stocks.checklist.${props.item?.number ?? props.code}`;

@@ -26,11 +26,12 @@
         :categories="categories"
         :kinds="kinds"
         :units="units"
+        :component-units="componentUnits"
         :conditions="item ? null : conditions"
         :quantity-locked="item?.kind === 'bulk'"
         :quantity-hint="
           item?.kind === 'bulk'
-            ? 'Die Menge folgt den Stellen: Wareneingang, Verbraucht, Ausmustern.'
+            ? 'Die Menge folgt den Stellen: Nachbuchen (Erfassen), Verbraucht, Ausmustern.'
             : null
         "
       >
@@ -141,6 +142,7 @@ const props = defineProps<{
     no_label: boolean;
     ean: string | null;
     home: Place | null;
+    components: { name: string; quantity: number }[];
   } | null;
   // number of a scanned stock label the new item gets
   reservedNumber?: string | null;
@@ -150,6 +152,8 @@ const props = defineProps<{
   kinds: Option[];
   conditions: Option[];
   units: Option[];
+  // units whose bulk items are sets with components
+  componentUnits: string[];
   maxPhotos: number;
 }>();
 
@@ -178,7 +182,16 @@ const form = useForm({
   place_code: props.place?.code ?? "",
   home_code: props.item?.home?.code ?? "",
   photos: [] as File[],
+  has_components: (props.item?.components.length ?? 0) > 0,
+  components: (props.item?.components ?? []).map((row) => ({
+    ...row,
+  })) as { name: string; quantity: number | string }[],
 });
+// only the list that is shown counts; "has_components" is not a field of the server
+form.transform(({ has_components: _shown, ...data }) => ({
+  ...data,
+  components: sentComponents(form, props.componentUnits),
+}));
 
 // photos of a new item (scaled down by UiPhotoPicker); existing items get photos on their page
 const photoError = computed(

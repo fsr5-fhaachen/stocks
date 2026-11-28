@@ -24,6 +24,7 @@ use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Enums\SignatureRole;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Loan;
+use Modules\Loans\Models\LoanComponentCheck;
 use Modules\Loans\Models\LoanDocument;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Notifications\LoanIssued;
@@ -42,10 +43,12 @@ use Modules\Loans\Support\Snapshot;
  * 2. check() / uncheck(): every scan ticks a row off, by hand as well; fewer pieces of a bulk
  *    item than booked split the position, the rest stays a position of its own; a row of the
  *    contents of a ticked box that is taken back stays here (leaveBehind()),
- * 3. defect(): a defect found now is documented (and may keep the row back),
+ * 3. defect(): a defect found now is documented (and may keep the row back); components(): the
+ *    components of a row are ticked (CheckComponents),
  * 4. complete(): signatures (or "auf Papier"), the contract and the material list are frozen with
  *    their SHA-256 hash, the ticked items leave their place ("ausgegeben") and the time runs. A
- *    bulk item is not split: it keeps its place and stock, the row holds how many left.
+ *    bulk item is not split: it keeps its place and stock, the row holds how many left. Components
+ *    not ticked leave as missing.
  *
  * What is not ticked off is the rest (partial issue, no defect): it stays booked and leaves later
  * with the same steps and a material list of its own ("Nachtrag"; the contract is signed only the
@@ -63,6 +66,7 @@ class IssueLoan
         private readonly ReturnLoan $returnLoan,
         private readonly LoanNotifier $notifier,
         private readonly StockBook $stock,
+        private readonly CheckComponents $components,
     ) {}
 
     /**
@@ -145,6 +149,23 @@ class IssueLoan
         $this->tick($row, ['checked_at' => now(), 'checked_by' => $actor->id, 'checked_by_scan' => $rowId === null]);
 
         return ['row' => $row, 'foreign' => null];
+    }
+
+    /**
+     * Tick the components ("Bestandteile") of a row: what is missing per component id, null takes
+     * the tick back. Not for sets, they are counted at the return.
+     *
+     * @param  array<int|string, int|string|null>  $missing
+     *
+     * @throws ValidationException
+     */
+    public function components(User $actor, Loan $loan, LoanItem $row, array $missing): void
+    {
+        $this->ensureIssuable($loan, leaving: false);
+        if ($row->issued_at !== null) {
+            throw ValidationException::withMessages(['components' => 'Das ist schon ausgegeben.']);
+        }
+        $this->components->tick($actor, $row, LoanComponentCheck::ISSUE, $missing);
     }
 
     /**
@@ -332,6 +353,8 @@ class IssueLoan
             foreach (LoanItem::whereIn('id', $rowIds)->with('item.condition')->get() as $row) {
                 $row->condition_at_issue = $row->item->condition->name;
                 $row->save();
+                // components not ticked leave as missing
+                $this->components->settleIssue($row);
             }
 
             $snapshot = $this->documents->issueSnapshot($loan, $issuer, $leaving, ! $first);

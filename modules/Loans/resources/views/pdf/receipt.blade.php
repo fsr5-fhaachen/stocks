@@ -25,7 +25,12 @@
                         @endif
                     </td>
                     <td>{{ $row['state'] }}</td>
-                    <td>{{ $row['note'] }}@if ($row['manual']) <span class="muted">(von Hand abgehakt)</span>@endif</td>
+                    <td>
+                        {{ $row['note'] }}@if ($row['manual']) <span class="muted">(von Hand abgehakt)</span>@endif
+                        @if (! empty($row['components']))
+                            <div>Bestandteile, es fehlen: {{ implode(', ', $row['components']) }}</div>
+                        @endif
+                    </td>
                 </tr>
             @endforeach
         </tbody>

@@ -26,6 +26,7 @@ use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanBoxCheck;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Support\Availability;
+use Modules\Loans\Support\LoanComponents;
 use Modules\Loans\Support\LoanDocuments;
 use Modules\Loans\Support\RowTree;
 use Modules\Loans\Support\SignatureInput;
@@ -46,7 +47,7 @@ class IssueController extends Controller
         $this->issueLoan->prepare($loan);
         $loan->load(['responsible.council', 'borrower', 'event']);
         // what left before (partial issue) is not part of the page
-        $rows = $loan->loanItems()->whereNull('issued_at')->with(['item', 'boxChecks'])->get();
+        $rows = $loan->loanItems()->whereNull('issued_at')->with(['item.components', 'boxChecks', 'componentChecks'])->get();
         $snapshot = $documents->issueSnapshot($loan, $request->user());
 
         return Inertia::render('Loans::Loans/Issue', [
@@ -76,6 +77,7 @@ class IssueController extends Controller
                 'issue_state' => $row->issue_state?->value,
                 'issue_defect' => $row->issueDefect(),
                 'early' => $this->earlyConflict($loan, $row, $availability),
+                'components' => LoanComponents::forIssue($row),
             ]),
             'states' => array_values(array_filter(ReturnState::options(), fn (array $state) => in_array($state['value'], [ReturnState::Damaged->value, ReturnState::Dirty->value, ReturnState::Incomplete->value], true))),
             'conditions' => ItemCondition::options(),
@@ -114,6 +116,18 @@ class IssueController extends Controller
         }
 
         return back()->with('success', "{$result['row']->item->number} abgehakt.");
+    }
+
+    /**
+     * Tick the components of a row: what is missing per component id, null takes the tick back.
+     */
+    public function components(Request $request, Loan $loan, LoanItem $row): RedirectResponse
+    {
+        abort_unless($row->loan_id === $loan->id, 404);
+        $validated = $request->validate(LoanComponents::rules());
+        $this->issueLoan->components($request->user(), $loan, $row, $validated['missing']);
+
+        return back();
     }
 
     /**

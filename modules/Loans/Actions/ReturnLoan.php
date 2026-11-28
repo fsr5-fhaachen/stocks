@@ -22,6 +22,7 @@ use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Enums\SignatureRole;
 use Modules\Loans\Models\Loan;
+use Modules\Loans\Models\LoanComponentCheck;
 use Modules\Loans\Models\LoanExtensionRequest;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Models\LoanMessage;
@@ -37,7 +38,9 @@ use Modules\Loans\Support\Snapshot;
  * issue, the state is kept on the server until it is booked:
  *
  * 1. check() ticks a row off (scan or by hand), a box with its contents (not for boxes that came
- *    back unchecked before); defect() marks a row as missing, damaged, dirty or incomplete,
+ *    back unchecked before); defect() marks a row as missing, damaged, dirty or incomplete;
+ *    components() ticks the components of a row (CheckComponents: what is not ticked is missing,
+ *    something missing makes the row "unvollständig" when it is booked),
  * 2. complete() books the handled rows with a receipt and the signatures; what is not back yet keeps
  *    the loan issued (partial return, every part gets its own receipt),
  * 3. acceptUnchecked() books everything at once without checking: the time stops, the loan waits
@@ -57,6 +60,7 @@ class ReturnLoan
         private readonly RecordDefect $recordDefect,
         private readonly LoanDocuments $documents,
         private readonly LoanNotifier $notifier,
+        private readonly CheckComponents $components,
     ) {}
 
     /**
@@ -67,7 +71,7 @@ class ReturnLoan
      */
     public function rows(Loan $loan, bool $inspect): Collection
     {
-        $query = $loan->loanItems()->with(['item.condition', 'parent']);
+        $query = $loan->loanItems()->with(['item.condition', 'item.components', 'parent', 'componentChecks']);
 
         return $inspect
             ? $query->whereNotNull('returned_at')->whereNull('inspected_at')->get()
@@ -176,6 +180,21 @@ class ReturnLoan
     }
 
     /**
+     * Tick the components ("Bestandteile") of a row: at a single item or box what of a component is
+     * missing, at a set what is missing in the sets that came back; null takes it back.
+     *
+     * @param  array<int|string, int|string|null>  $missing
+     *
+     * @throws ValidationException
+     */
+    public function components(User $actor, Loan $loan, bool $inspect, LoanItem $row, array $missing): void
+    {
+        $this->ensureMode($loan, $inspect);
+        $this->ensureInScope($loan, $inspect, $row);
+        $this->components->tick($actor, $row, LoanComponentCheck::RETURN, $missing);
+    }
+
+    /**
      * Take the tick and the marks of a row back. A changed condition stays changed.
      *
      * @throws ValidationException
@@ -274,6 +293,7 @@ class ReturnLoan
             }
 
             foreach ($rows as $row) {
+                $this->components->settleReturn($actor, $loan, $row);
                 $row->forceFill(['inspected_at' => now(), 'inspected_by' => $actor->id])->save();
                 $this->bookItem($actor, $loan, $row, false);
             }
@@ -337,6 +357,10 @@ class ReturnLoan
                 throw ValidationException::withMessages(['loan' => 'Das ist schon als zurück gebucht.']);
             }
 
+            // components not ticked are missing; what was there at the issue makes a defect
+            foreach ($rows->filter(fn (LoanItem $row) => $row->isReturnHandled()) as $row) {
+                $this->components->settleReturn($actor, $loan, $row);
+            }
             $snapshot = $this->documents->returnSnapshot($loan, $rows, $returner, $actor);
             $document = $loan->documents()->create(['type' => DocumentType::ReturnReceipt, 'snapshot' => $snapshot, 'hash' => Snapshot::hash($snapshot), 'created_by' => $actor->id]);
             if (! $loan->isInternal()) {

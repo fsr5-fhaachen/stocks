@@ -10,11 +10,11 @@
         :placeholder="null"
         :error="form.errors.from"
       />
-      <UiInput
+      <UiStepper
         v-model="form.quantity"
         label="Wie viel wurde verbraucht?"
-        type="number"
-        inputmode="numeric"
+        :min="1"
+        :unit="item.unit"
         required
         :hint="hint"
         :error="form.errors.quantity"

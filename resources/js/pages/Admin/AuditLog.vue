@@ -13,10 +13,15 @@
         :options="subjectTypes"
       />
       <UiSelect v-model="form.action" label="Aktion" :options="actions" />
-      <UiInput v-model="form.subject_id" label="ID" type="number" />
+      <UiInput
+        v-model="form.subject_id"
+        label="ID"
+        inputmode="numeric"
+        autocomplete="off"
+      />
       <UiInput v-model="form.from" label="Von" type="date" />
       <UiInput v-model="form.to" label="Bis" type="date" />
-      <div class="flex gap-2 sm:col-span-3 lg:col-span-6">
+      <div class="flex flex-wrap gap-2 sm:col-span-3 lg:col-span-6">
         <UiButton type="submit">Filtern</UiButton>
         <UiButton variant="ghost" href="/admin/audit-log"
           >Zurücksetzen</UiButton

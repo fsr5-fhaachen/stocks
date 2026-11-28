@@ -11,6 +11,8 @@ declare global {
   const deviceKind: typeof import('../composables/usePush').deviceKind
   const isAppleMobile: typeof import('../composables/useFileViewer').isAppleMobile
   const isHomeScreenApp: typeof import('../composables/useFileViewer').isHomeScreenApp
+  const sentComponents: typeof import('../composables/useItemComponents').sentComponents
+  const showComponents: typeof import('../composables/useItemComponents').showComponents
   const useActiveEntry: typeof import('../composables/useActiveEntry').default
   const useCapture: typeof import('../composables/useCapture').default
   const useColorMode: typeof import('../composables/useColorMode').default

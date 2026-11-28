@@ -9,6 +9,7 @@ use App\Models\Item;
 use App\Models\ItemStock;
 use App\Support\Inventory\CodeLookup;
 use App\Support\Products\Gtin;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -16,15 +17,17 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Stock of bulk items per place: "Wareneingang" (new pieces into "Eingang"), "+" at a place (out of
- * "Eingang"), the target quantity of a place ("Sollmenge"), and filling a box or location up to its
- * targets ("Auffüllen").
+ * Stock of bulk items per place: the page "Mengenartikel" (what lies in "Eingang", what is below
+ * its minimum or target), booking new pieces into "Eingang" ("Nachbuchen", from "Erfassen"), the
+ * search of bulk items for it, "+" at a place (out of "Eingang"), the target quantity of a place
+ * ("Sollmenge"), and filling a box or location up to its targets ("Auffüllen").
  * Moving pieces ("Einpacken", "Einräumen") is a move (MoveController). See documentation/INVENTORY.md.
  */
 class StockController extends Controller
 {
     /**
-     * The page "Wareneingang": booking in, and what lies in "Eingang".
+     * The page "Mengenartikel": what lies in "Eingang" to be put away, and what is below its minimum
+     * stock or a place below its target. New pieces are booked in at "Erfassen" ("Nachbuchen").
      */
     public function index(): Response
     {
@@ -46,22 +49,81 @@ class StockController extends Controller
                 'stocks' => $stock->item->stocks()->get()->map(fn (ItemStock $entry) => $entry->summary())->values(),
             ]);
 
-        return Inertia::render('Inventory/StockIn', ['incoming' => $incoming]);
+        // below the minimum stock, or places below their target, with what "Auffüllen" can bring
+        $short = Item::query()->short()->with(['stocks' => fn ($query) => $query->with(['location', 'container'])])
+            ->orderBy('name')->limit(200)->get()
+            ->map(fn (Item $item) => [
+                'id' => $item->id,
+                'number' => $item->number,
+                'name' => $item->name,
+                'unit' => $item->unit,
+                'quantity' => $item->quantity,
+                'min_quantity' => $item->min_quantity,
+                'below_minimum' => $item->isShort(),
+                'incoming' => (int) $item->stocks->firstWhere('place_key', ItemStock::INCOMING)?->quantity,
+                'places' => $item->stocks->filter(fn (ItemStock $stock) => $stock->isShort())->map(fn (ItemStock $stock) => $stock->summary())->values(),
+            ]);
+
+        return Inertia::render('Inventory/BulkItems', ['incoming' => $incoming, 'short' => $short]);
     }
 
     /**
-     * Book new pieces of a bulk item into "Eingang". The item is found by its number (scan of the
-     * label) or the barcode of the packaging (EAN).
+     * Old address of the page ("Wareneingang"): to "Mengenartikel".
+     */
+    public function legacy(): RedirectResponse
+    {
+        return to_route('inventory.bulk-items');
+    }
+
+    /**
+     * Bulk items for "Nachbuchen" by name, number or barcode of the packaging, at most 8 (json).
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('q', ''));
+        if (mb_strlen($search) < 2) {
+            return response()->json([]);
+        }
+        $ean = Gtin::normalize($search);
+
+        $items = Item::active()->where('kind', ItemKind::Bulk)
+            ->where(fn ($query) => $query
+                ->where('name', 'like', '%'.addcslashes($search, '%_\\').'%')
+                ->orWhere('number', $search)
+                ->when($ean !== null, fn ($query) => $query->orWhere('ean', $ean)))
+            // exact number or barcode first, then by name
+            ->orderByRaw('case when number = ? or ean = ? then 0 else 1 end', [$search, $ean ?? ''])
+            ->orderBy('name')
+            ->limit(8)
+            ->get();
+
+        return response()->json($items->map(fn (Item $item) => [
+            'id' => $item->id,
+            'number' => $item->number,
+            'name' => $item->name,
+            'unit' => $item->unit,
+            'quantity' => $item->quantity,
+            'ean' => $item->ean,
+        ])->values());
+    }
+
+    /**
+     * Book new pieces of a bulk item into "Eingang" ("Nachbuchen" at "Erfassen"). The item is the
+     * one chosen in the search (item_id), or found by its number (scan of the label) or the barcode
+     * of the packaging (EAN).
      */
     public function receive(Request $request, CodeLookup $codes, StockBook $stock): RedirectResponse
     {
         $validated = $request->validate([
-            'code' => ['required', 'string', 'max:200'],
+            'item_id' => ['nullable', 'integer'],
+            'code' => ['nullable', 'required_without:item_id', 'string', 'max:200'],
             'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $item = $this->bulkItemOf($codes, $validated['code']);
+        $item = isset($validated['item_id'])
+            ? $this->bulkItemOf($codes, (string) Item::findOrFail($validated['item_id'])->number)
+            : $this->bulkItemOf($codes, $validated['code']);
         $stock->receive($request->user(), $item, $validated['quantity'], null, $validated['note'] ?? null);
 
         return back()->with('success', "{$validated['quantity']} {$item->unit} von {$item->number} {$item->name} liegen im Eingang.");
@@ -80,7 +142,7 @@ class StockController extends Controller
         ]);
         $place = StockBook::sourceOf($item, $validated['place'], 'place');
         if ($place === null) {
-            throw ValidationException::withMessages(['target_quantity' => 'Das Eingang hat keine Sollmenge, es wird geleert, nicht gefüllt.']);
+            throw ValidationException::withMessages(['target_quantity' => 'Der Eingang hat keine Sollmenge, er wird geleert, nicht gefüllt.']);
         }
         $stock->setTarget($item, $place, $validated['target_quantity'] ?? null);
         $code = Item::placeSummary($place)['code'];
@@ -114,7 +176,7 @@ class StockController extends Controller
         $incoming = ItemStock::for($item, null)->quantity;
         if ($incoming < $quantity) {
             throw ValidationException::withMessages(['quantity' => $incoming === 0
-                ? "Im Eingang liegt nichts von {$item->number}. Erst einbuchen (Wareneingang)."
+                ? "Im Eingang liegt nichts von {$item->number}. Erst nachbuchen (Erfassen › Mengenartikel nachbuchen)."
                 : "Im Eingang liegen nur {$incoming} {$item->unit}."]);
         }
         $stock->transfer($request->user(), $item, null, $place, $quantity, $validated['note'] ?? 'Aus dem Eingang.');

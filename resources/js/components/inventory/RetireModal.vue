@@ -6,13 +6,13 @@
         <span v-if="placeName" class="text-ink-muted">{{ placeName }}</span>
       </p>
       <!-- bulk items: pieces from the given place; single items and boxes as a whole -->
-      <UiInput
+      <UiStepper
         v-if="item.kind === 'bulk'"
         v-model="form.quantity"
         label="Menge"
-        type="number"
-        inputmode="numeric"
-        min="1"
+        :min="1"
+        :max="there || null"
+        :unit="item.unit"
         required
         :hint="
           there !== null

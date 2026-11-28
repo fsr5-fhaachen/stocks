@@ -28,7 +28,7 @@
               leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
             >
               <DialogPanel
-                :class="size === 'lg' ? 'sm:max-w-lg' : 'sm:max-w-sm'"
+                :class="widths[size as keyof typeof widths] ?? widths.sm"
                 class="relative w-full transform overflow-hidden rounded-lg bg-surface px-4 pb-4 pt-5 text-left text-ink shadow-xl transition-all sm:my-8 sm:w-full sm:p-6"
               >
                 <div class="mb-6 flex items-start justify-between gap-4">
@@ -72,9 +72,16 @@ defineProps({
   size: {
     type: String,
     default: "sm",
-    validator: (value: string) => ["sm", "lg"].includes(value),
+    // "xl": wide windows with two columns, e.g. the help of UiHelpButton
+    validator: (value: string) => ["sm", "lg", "xl"].includes(value),
   },
 });
+
+const widths = {
+  sm: "sm:max-w-sm",
+  lg: "sm:max-w-lg",
+  xl: "sm:max-w-3xl",
+};
 
 const emits = defineEmits<{
   close: [];

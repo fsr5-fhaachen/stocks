@@ -20,15 +20,15 @@
       :placeholder="null"
     />
     <template v-if="form.kind === 'bulk'">
-      <UiInput
-        v-model="form.quantity"
+      <UiStepper
+        :model-value="asNumber(form.quantity)"
         label="Menge"
-        type="number"
-        inputmode="numeric"
         required
         :disabled="quantityLocked"
+        :unit="unitLabel"
         :hint="quantityHint"
         :error="errors.quantity"
+        @update:model-value="form.quantity = $event"
       />
       <div>
         <UiSelect
@@ -41,16 +41,38 @@
           {{ errors.unit }}
         </p>
       </div>
-      <UiInput
-        v-model="form.min_quantity"
+      <UiStepper
+        :model-value="asNumber(form.min_quantity)"
         label="Mindestbestand (optional)"
-        type="number"
-        inputmode="numeric"
-        min="1"
-        hint="Fällt der Gesamtbestand darunter, gilt der Artikel als Mangel."
+        :min="1"
+        :unit="unitLabel"
+        hint="Fällt der Gesamtbestand darunter, gilt der Artikel als Mangel. Leer: kein Mindestbestand."
         :error="errors.min_quantity"
+        @update:model-value="form.min_quantity = $event"
       />
     </template>
+    <!-- components ("Bestandteile"): single items and boxes with the switch, sets by their unit -->
+    <div v-if="form.components" class="space-y-3 sm:col-span-2">
+      <UiCheckbox
+        v-if="form.kind !== 'bulk'"
+        v-model="form.has_components"
+        label="Hat Bestandteile"
+        description="Eine Liste der Teile, die dazugehören, z. B. Werkzeugkoffer oder Kamera mit Akku und Ladegerät. Beim Ausgeben und Zurücknehmen werden sie abgehakt."
+      />
+      <InventoryComponentsEditor
+        v-if="showComponents(form, componentUnits)"
+        :rows="form.components"
+        :errors="errors"
+        :label="
+          form.kind === 'bulk' ? 'Bestandteile eines Sets' : 'Bestandteile'
+        "
+        :hint="
+          form.kind === 'bulk'
+            ? 'Was zu einem Set gehört. Fehlende Teile werden über alle Sets zusammengezählt.'
+            : null
+        "
+      />
+    </div>
     <!-- e.g. "Anzahl gleicher Stücke" of the guided capture -->
     <slot name="kind" />
     <UiSelect
@@ -96,7 +118,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import { showComponents } from "../../composables/useItemComponents";
 
 /**
  * Fields of an item shared by the item form and the guided capture: name, category, kind with
@@ -113,6 +136,9 @@ export type ItemFieldsForm = {
   condition_id: number | string | null;
   description: string;
   notes: string;
+  // components ("Bestandteile"); without the list the fields show none
+  has_components?: boolean;
+  components?: { name: string; quantity: number | string }[];
 };
 
 const props = withDefaults(
@@ -128,8 +154,11 @@ const props = withDefaults(
     quantityLocked?: boolean;
     // description and notes behind "Mehr"
     collapsible?: boolean;
+    // units whose bulk items are sets with components
+    componentUnits?: string[];
   }>(),
   {
+    componentUnits: () => [],
     conditions: null,
     quantityHint: null,
     quantityLocked: false,
@@ -139,6 +168,17 @@ const props = withDefaults(
 
 // the form object of the page; the fields change it in place (the page passes it with :form)
 const form = defineModel<ItemFieldsForm>("form", { required: true });
+
+// the steppers take numbers; older forms (sessionStorage, server) may still hold text
+const asNumber = (value: number | string | null | undefined) =>
+  value === null || value === undefined || value === "" ? null : Number(value);
+// the chosen unit beside the numbers ("Stück", "m")
+const unitLabel = computed(
+  () =>
+    props.units.find(
+      (option) => String(option.value) === String(form.value.unit),
+    )?.label ?? null,
+);
 
 // open from the start if something hidden is already filled in or wrong
 const moreOpen = ref(

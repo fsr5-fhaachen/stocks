@@ -17,6 +17,7 @@ Das Modul `modules/Loans` (Schlüssel `loans`) verwaltet, wer was von wann bis w
 - [Nachrichten an Entleiher und FSR](#nachrichten-an-entleiher-und-fsr)
 - [Rückgabe](#rückgabe)
 - [Prüfung und Einräumen](#prüfung-und-einräumen)
+- [Bestandteile](#bestandteile)
 - [Am Gegenstand](#am-gegenstand)
 - [Archiv](#archiv)
 - [Einstellungen](#einstellungen)
@@ -228,6 +229,16 @@ Schritte: **Material → Übersicht → Unterschriften**. Die Übersicht zeigt, 
 
 **Einräumen** (Verleih › Rückgaben, `StowItem`): Liste „Noch nicht eingeräumt“ mit Stammplatz. Gegenstand scannen, dann das Regal: Der Gegenstand wird dorthin umgelagert (der Stammplatz wird bestätigt, ein anderer Ort wird genannt). Bei einem Mengenartikel nennt die Liste einen Vorschlag („Vorschlag R03.4“: die Stelle, von der die Stücke kamen, sonst der Stammplatz); die zurückgekommenen Stücke kommen an die gescannte Stelle, welche es auch ist (`StockBook::putBack`, seit 28.11.2026). Stücke im Inhalt einer Box kommen schon bei der Prüfung zurück in die Box. Zurückgekommene Stücke zählen schon vor dem Einräumen als frei und dürfen gleich wieder raus. Ein Gegenstand, der auf anderem Weg einen Ort bekommt, gilt als eingeräumt. Die Seite zeigt außerdem „Prüfung offen“ und „Mängel offen“.
 
+## Bestandteile
+
+Seit 28.11.2026 (Entscheidungen von Maurice). Gegenstände mit Bestandteilen ([INVENTORY.md](INVENTORY.md#bestandteile)) zeigen sie bei Ausgabe, Rückgabe und Prüfung als Unterpunkte der Zeile (`ComponentChecks.vue`); gespeichert wird je Zeile, Bestandteil und Phase in `loan_component_checks` (`Actions\CheckComponents`, Daten für Seiten und Dokumente `Support\LoanComponents`).
+
+- **Einzelstücke und Boxen, Ausgabe:** Jeder Bestandteil wird abgehakt, mit „fehlt“ (vorbelegt mit dem, was am Gegenstand schon fehlt; „Alle abhaken“ hakt den Rest so ab). Ein Bestandteil ohne Haken **gilt beim Abschluss als ganz fehlend**. Das Ergebnis wird zu `item_components.missing`; fehlt nichts, ist der Gegenstand vollständig geprüft (`components_checked_at`), sonst nicht. Die Materialliste nennt es („Unvollständig ausgegeben, es fehlt: 1 × Hammer“), die Seite zeigt es unter der Liste; ein Mangel ist es nicht.
+- **Einzelstücke und Boxen, Rückgabe und Prüfung:** dieselben Unterpunkte, „fehlt“ vorbelegt mit dem Stand der Ausgabe. Beim Buchen gilt wieder: ohne Haken fehlt der Bestandteil. Fehlt mehr als bei der Ausgabe, wird die Zeile automatisch **„unvollständig“** („Es fehlen 1 × Hammer.“, Eintrag im Verlauf über `RecordDefect`), die Buchung schließt mit Mängeln, der Entleiher bekommt die Mangelmeldung. Was bei der Ausgabe schon fehlte, zählt nicht gegen ihn. „Ungeprüft annehmen“ lässt die Bestandteile bis zur Prüfung offen. Eine fehlende Zeile bringt keine Bestandteile zurück.
+- **Sets** (Mengenartikel mit Einheit „Hat Bestandteile“): bei der Ausgabe nur zur Info („je Set“, „fehlt insgesamt“), bei der Rückgabe je Bestandteil „Es fehlen“ für die zurückgekommenen Sets (höchstens Anzahl × Sets). Das kommt zu `missing` dazu und macht die Zeile „unvollständig“. Aufgefüllt wird auf der Gegenstandsseite („Fehlende eintragen“, 0).
+- **Dokumente:** Materialliste mit den Bestandteilen unter dem Namen (Kästchen; Sets „je Set“), Fehlendes mit „(fehlt n)“; Rückgabebeleg mit „Bestandteile, es fehlen: …“ und „fehlte schon bei der Ausgabe“. Bestandteile einer Box stehen vor ihrem Inhalt.
+- **Packen und Verleihseite:** Die öffentliche Box-Seite hat die Bestandteile von Einzelstücken und der Box selbst als Unterpunkte zum Abhaken; sie zählen bei der Pack-PIN-Kontrolle mit (Schlüssel `Nummer#Index`). Die Verleihseite zeigt Bestandteile als Unterpunkte der Checkliste, abgehakt nur im Browser (`localStorage`), ohne Fehlzahlen am Gegenstand; nur was bei der Ausgabe fehlte, steht dort („Fehlte schon bei der Ausgabe“).
+
 ## Am Gegenstand
 
 Ausgegebene Gegenstände stehen nicht unter „Ohne Platz“ (`LoanAwayItems`, siehe [INVENTORY.md](INVENTORY.md)); zurück, aber nicht eingeräumt, und vermisst stehen dort wieder.
@@ -293,6 +304,7 @@ Die Vorgaben stehen unter `start_roles` in `module.json` und gelten bei der Einr
 | `loan_documents` | `loan_id`, `type` (confirmation, contract, list, return_receipt, paper_scan), `snapshot` (JSON), `hash`, `path` (nur Papier-Scan), `created_by` |
 | `loan_signatures` | `loan_id`, `loan_document_id`, `role` (responsible, issuer, returner, receiver), `name`, `image`, `signed_at`, `user_id`, `device`, `document_hash`, `on_paper` |
 | `loan_box_checks` | `loan_item_id`, `name`, `ticks` (JSON), `total`, `checked_at` |
+| `loan_component_checks` (28.11.2026) | `loan_item_id`, `item_component_id` (leer: Bestandteil gelöscht), `phase` (issue, return), `name`, `quantity`, `missing` (Einzelstück: was fehlte; Set: was in den zurückgekommenen Sets fehlt), `checked_by`, `checked_at` (leer: nicht abgehakt, beim Abschluss als fehlend gebucht) |
 | `loans` (Phase 5) | `access_version` (Version des Schlüssels), `access_blocked_at`, `notification_preferences` (JSON, Einstellungen der Verleihseite, nur Abweichungen) |
 | `loan_items` (Phase 5) | `borrower_checked_at` (Checkliste der Verleihseite) |
 | `loans` (Review Phase 5) | `archived_at`, `archived_by`; `borrower_name`, `responsible_name` (Name eines gelöschten Kontakts); Kontakt-Verweise jetzt `nullOnDelete` |
@@ -313,8 +325,8 @@ Alle unter `/loans` hinter `auth` und `module:loans`; ausgeschaltet antworten si
 | Buchungen | `/loans`, `/loans/create`, `/loans/{id}`, `/loans/{id}/edit`, `confirm` (mit `notify`), `extend`, `cancel`, `pin`, `close-defects`, `positions`, `/loans/search-items`, `/loans/add-item/{item}` |
 | Archiv (`loans.archive`) | `POST`/`DELETE /loans/{id}/archive`, `POST /loans/archive` (`ids`) |
 | Chat, Verleihseite, Nachrichten (`loans.manage`) | `GET`/`POST /loans/{id}/messages`, `page/block`, `page/reissue`, `extension-requests/{id}/accept`, `extension-requests/{id}/decline`, `remind` |
-| Ausgabe | `/loans/{id}/issue`, `issue/check`, `issue/rows/{row}/uncheck`, `issue/rows/{row}/defect`, `issue/rows/{row}/reset-defect`, `issue/rows/{row}/drop`, `issue/responsible`, `issue/complete`, `/loans/{id}/preview/{contract,list}.pdf` |
-| Rückgabe, Prüfung | `/loans/{id}/return`, `/loans/{id}/inspect`, je `check`, `rows/{row}/defect`, `rows/{row}/reset`; `return/complete`, `return/unchecked`, `inspect/complete` |
+| Ausgabe | `/loans/{id}/issue`, `issue/check`, `issue/rows/{row}/uncheck`, `issue/rows/{row}/defect`, `issue/rows/{row}/reset-defect`, `issue/rows/{row}/drop`, `issue/rows/{row}/components`, `issue/responsible`, `issue/complete`, `/loans/{id}/preview/{contract,list}.pdf` |
+| Rückgabe, Prüfung | `/loans/{id}/return`, `/loans/{id}/inspect`, je `check`, `rows/{row}/defect`, `rows/{row}/reset`, `rows/{row}/components`; `return/complete`, `return/unchecked`, `inspect/complete` |
 | Rückgaben, Einräumen | `/loans/returns`, `/loans/returns/stow` |
 | Kurzinfo (JSON, Fenster am Kiosk) | `/loans/{id}/details` |
 | Dokumente | `/loans/{id}/confirmation.pdf`, `/loans/{id}/documents/{document}` |

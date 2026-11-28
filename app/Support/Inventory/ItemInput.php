@@ -43,6 +43,8 @@ class ItemInput
             // "Kein Etikett nötig", see App\Enums\LabelStatus
             'no_label' => ['boolean'],
             'home_code' => ['nullable', 'string', 'max:50'],
+            // components ("Bestandteile"); missing: left as they are
+            ...ItemComponents::rules(),
             // barcode of the packaging; stored in one form, see Gtin::normalize()
             'ean' => ['nullable', 'string', 'max:20', function (string $attribute, mixed $value, Closure $fail): void {
                 if (Gtin::normalize((string) $value) === null) {
@@ -84,6 +86,8 @@ class ItemInput
             'public_contents' => $validated['public_contents'] ?? true,
             'no_label' => $validated['no_label'] ?? false,
             'ean' => isset($validated['ean']) ? Gtin::normalize($validated['ean']) : null,
+            // not a column: the actions store it with ItemComponents::sync()
+            'components' => array_key_exists('components', $validated) ? ($validated['components'] ?? []) : null,
         ];
     }
 

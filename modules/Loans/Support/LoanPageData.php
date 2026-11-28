@@ -2,6 +2,7 @@
 
 namespace Modules\Loans\Support;
 
+use App\Models\ItemComponent;
 use App\Support\Notifications\NotificationEvents;
 use App\Support\Notifications\WebPush;
 use App\Support\Settings;
@@ -100,7 +101,7 @@ class LoanPageData
      */
     public function rows(Loan $loan): array
     {
-        $left = $loan->loanItems()->whereNotNull('issued_at')->with(['item'])->get();
+        $left = $loan->loanItems()->whereNotNull('issued_at')->with(['item.components'])->get();
         if ($left->isEmpty()) {
             return array_map(fn (array $row) => [
                 'id' => null,
@@ -111,6 +112,10 @@ class LoanPageData
                 'amount' => $row['bulk'] ? "{$row['quantity']} {$row['unit']}" : null,
                 'is_container' => false,
                 'checked' => false,
+                'components' => array_map(fn (array $component) => ['name' => $component['name'], 'quantity' => $component['quantity']], $row['components']),
+                'set' => $row['set'],
+                'incomplete' => [],
+                'issue_defect' => null,
             ], $this->documents->positions($loan));
         }
 
@@ -123,7 +128,20 @@ class LoanPageData
             'amount' => $row['kind'] === 'bulk' ? "{$row['quantity']} {$row['unit']}".($row['consumed'] ? ", davon {$row['consumed']} verbraucht" : '') : null,
             'is_container' => $row['is_container'],
             'checked' => $row['checked'],
-        ], RowTree::flatten($left, fn (LoanItem $row) => ['checked' => $row->borrower_checked_at !== null, 'consumed' => $row->consumed_quantity ?: null]));
+            'components' => $row['components'],
+            'set' => $row['kind'] === 'bulk',
+            'incomplete' => $row['incomplete'],
+            'issue_defect' => $row['issue_defect'],
+        ], RowTree::flatten($left, fn (LoanItem $row) => [
+            'checked' => $row->borrower_checked_at !== null,
+            'consumed' => $row->consumed_quantity ?: null,
+            // components as sub points of the checklist (ticked only in the browser), without what
+            // is missing at the item; what was missing when it left, so nobody answers for it
+            'components' => $row->item->components->map(fn (ItemComponent $component) => ['name' => $component->name, 'quantity' => $component->quantity])->values()->all(),
+            'incomplete' => LoanComponents::missingAtIssue($row),
+            // documented when it left, so nobody answers for it
+            'issue_defect' => $row->issueDefect(),
+        ]));
     }
 
     /**

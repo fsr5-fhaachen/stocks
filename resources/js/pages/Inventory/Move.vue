@@ -63,11 +63,12 @@
             :error="form.errors.from"
             @update:model-value="quantity = stockAt(from)"
           />
-          <UiInput
+          <UiStepper
             v-model="quantity"
             label="Menge"
-            type="number"
-            inputmode="numeric"
+            :min="1"
+            :max="stockAt(from) || null"
+            :unit="item.unit"
             :hint="`Dort liegen ${stockAt(from)} ${item.unit ?? ''}.`"
             :error="form.errors.quantity"
           />

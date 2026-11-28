@@ -28,6 +28,14 @@ declare global {
    * Stock of a bulk item at one place (App\Models\ItemStock::summary); place null is the virtual
    * compartment "Eingang".
    */
+  /** Component ("Bestandteil") of an item: quantity × name, missing now. */
+  interface ItemComponentEntry {
+    id: number;
+    name: string;
+    quantity: number;
+    missing: number;
+  }
+
   interface StockEntry {
     id: number;
     // item_stocks.place_key, sent back as "from"

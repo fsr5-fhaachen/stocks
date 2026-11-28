@@ -1,12 +1,11 @@
 <template>
   <UiModal :title="title" @close="$emit('close')">
     <form class="space-y-5" @submit.prevent="submit">
-      <UiInput
+      <UiStepper
         v-model="form.quantity"
         label="Menge"
-        type="number"
-        inputmode="numeric"
-        min="1"
+        :min="1"
+        :unit="unit"
         required
         :hint="hint"
         :error="form.errors.quantity ?? form.errors.place"
@@ -30,7 +29,7 @@ import { computed } from "vue";
 
 /**
  * "+" at a place of a bulk item: pieces out of "Eingang" to this place; at "Eingang" itself new
- * pieces ("Wareneingang").
+ * pieces ("Nachbuchen").
  */
 const props = withDefaults(
   defineProps<{
@@ -47,12 +46,12 @@ const emit = defineEmits<{ close: []; done: [] }>();
 const incoming = computed(() => props.stock.key === "IN");
 const title = computed(() =>
   incoming.value
-    ? "Wareneingang"
+    ? "Nachbuchen"
     : `Aus dem Eingang in ${props.stock.place?.code ?? ""}`,
 );
 const hint = computed(() => {
   if (incoming.value) {
-    return "Neue Stücke kommen ins Eingang, der Bestand steigt.";
+    return "Neue Stücke kommen in den Eingang, der Bestand steigt.";
   }
   const missing =
     props.stock.target_quantity !== null
