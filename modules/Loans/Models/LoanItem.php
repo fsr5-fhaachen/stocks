@@ -26,6 +26,7 @@ use Modules\Loans\Enums\ReturnState;
  * @property int|null $parent_id
  * @property int $item_id
  * @property int $quantity
+ * @property int|null $issue_quantity bulk row of the contents of a box: pieces chosen to leave at the issue, null all
  * @property string|null $condition_at_issue
  * @property Carbon|null $checked_at
  * @property int|null $checked_by
@@ -66,6 +67,7 @@ class LoanItem extends Model
     {
         return [
             'quantity' => 'integer',
+            'issue_quantity' => 'integer',
             'returned_quantity' => 'integer',
             'consumed_quantity' => 'integer',
             'missing_quantity' => 'integer',

@@ -75,6 +75,8 @@ class IssueController extends Controller
                 'checked_at' => $row->checked_at?->toIso8601String(),
                 'checked_by_scan' => $row->checked_by_scan,
                 'stock' => $row->item->quantity,
+                // bulk row of the contents of a box: pieces chosen to leave, null all in the box
+                'issue_quantity' => $row->parent_id !== null && $row->isBulk() ? $row->issue_quantity : null,
                 // bulk position: places with pieces to take them from, and the chosen one
                 'sources' => $row->parent_id === null && $row->isBulk()
                     ? $row->item->stocks

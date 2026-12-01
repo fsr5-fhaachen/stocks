@@ -92,6 +92,111 @@ class IssueTest extends LoansTestCase
         $this->assertFalse(app(Availability::class)->check($stays, 1, now(), now()->addDay())['blocked']);
     }
 
+    public function test_a_bulk_row_in_a_box_leaves_with_the_chosen_quantity_the_others_stay_at_the_place_of_the_box(): void
+    {
+        $box = $this->item(['is_container' => true, 'name' => 'Werkzeugkiste']);
+        $screws = $this->item(['kind' => 'bulk', 'quantity' => 200, 'unit' => 'Stück', 'name' => 'Schrauben', 'location_id' => null, 'container_id' => $box->id]);
+        $loan = $this->confirmed([$box], now()->subHour());
+        $admin = $this->admin();
+        $this->actingAs($admin)->get("/loans/{$loan->id}/issue");
+        $this->post("/loans/{$loan->id}/issue/check", ['code' => $box->number])->assertSessionHasNoErrors();
+        $row = $loan->loanItems()->where('item_id', $screws->id)->firstOrFail();
+
+        // at most what is in the box; the row stays ticked with the chosen quantity
+        $this->post("/loans/{$loan->id}/issue/check", ['row_id' => $row->id, 'quantity' => 201])->assertSessionHasErrors('quantity');
+        $this->post("/loans/{$loan->id}/issue/check", ['row_id' => $row->id, 'quantity' => 150])->assertSessionHasNoErrors();
+        $this->assertSame(150, $row->refresh()->issue_quantity);
+        $this->assertNotNull($row->checked_at);
+        $this->get("/loans/{$loan->id}/issue")->assertInertia(fn ($page) => $page->where('rows', fn ($rows) => collect($rows)->firstWhere('id', $row->id)['issue_quantity'] === 150));
+
+        $this->post("/loans/{$loan->id}/issue/complete", ['signatures' => ['responsible' => self::SIGNATURE, 'issuer' => self::SIGNATURE]])->assertSessionHasNoErrors();
+
+        // 150 left with the box, 50 stand where the box stood
+        $this->assertSame(150, $row->refresh()->quantity);
+        $this->assertNull($row->issue_quantity);
+        $this->assertSame(0, ItemStock::for($screws, $box)->quantity);
+        $this->assertSame(50, ItemStock::for($screws, $this->shelf)->quantity);
+        $this->assertSame(200, $screws->refresh()->quantity);
+        $this->assertSame(150, app(ItemExtensions::class)->awayQuantity($screws));
+        $listed = collect($loan->documents()->firstWhere('type', 'list')->snapshot['positions'])->firstWhere('name', 'Schrauben');
+        $this->assertSame(150, $listed['quantity']);
+    }
+
+    public function test_a_chosen_quantity_follows_the_box_and_a_scan_ticks_the_position_first(): void
+    {
+        $box = $this->item(['is_container' => true]);
+        $cups = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück']);
+        app(StockBook::class)->transfer($this->admin(), $cups, $this->shelf, $box, 20);
+        $loan = $this->confirmed([$box, [$cups->refresh(), 5]], now()->subHour());
+        $admin = $this->admin();
+        $this->actingAs($admin)->get("/loans/{$loan->id}/issue");
+        $position = $loan->positions()->where('item_id', $cups->id)->sole();
+        $inBox = $loan->loanItems()->where('item_id', $cups->id)->whereNotNull('parent_id')->sole();
+
+        // the scan ticks the position (as the page assumes when it sends the quantity), not the row in the box
+        $this->post("/loans/{$loan->id}/issue/check", ['code' => $cups->number, 'quantity' => 5, 'from' => ItemStock::keyOf($this->shelf)])->assertSessionHasNoErrors();
+        $this->assertNotNull($position->refresh()->checked_at);
+        $this->assertNull($inBox->refresh()->checked_at);
+
+        // all pieces in the box chosen: stored as "all"; fewer pieces than chosen in the box later: all of them
+        $this->post("/loans/{$loan->id}/issue/check", ['code' => $box->number])->assertSessionHasNoErrors();
+        $this->post("/loans/{$loan->id}/issue/check", ['row_id' => $inBox->id, 'quantity' => 20])->assertSessionHasNoErrors();
+        $this->assertNull($inBox->refresh()->issue_quantity);
+        $this->post("/loans/{$loan->id}/issue/check", ['row_id' => $inBox->id, 'quantity' => 15])->assertSessionHasNoErrors();
+        app(StockBook::class)->transfer($admin, $cups, $box, $this->shelf, 8);
+        $this->get("/loans/{$loan->id}/issue");
+        $this->assertSame(12, $inBox->refresh()->quantity);
+        $this->assertNull($inBox->issue_quantity);
+    }
+
+    public function test_what_stays_in_a_box_in_a_box_goes_where_the_outer_box_stood(): void
+    {
+        $outer = $this->item(['is_container' => true]);
+        $inner = $this->item(['is_container' => true, 'location_id' => null, 'container_id' => $outer->id]);
+        $cups = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück', 'name' => 'Becher', 'location_id' => null, 'container_id' => $inner->id]);
+        $cable = $this->item(['location_id' => null, 'container_id' => $inner->id, 'name' => 'Ersatzkabel']);
+        $loan = $this->confirmed([$outer], now()->subHour());
+        $admin = $this->admin();
+        $this->actingAs($admin)->get("/loans/{$loan->id}/issue");
+        $this->post("/loans/{$loan->id}/issue/check", ['code' => $outer->number])->assertSessionHasNoErrors();
+        $cupsRow = $loan->loanItems()->where('item_id', $cups->id)->firstOrFail();
+        $cableRow = $loan->loanItems()->where('item_id', $cable->id)->firstOrFail();
+        $this->post("/loans/{$loan->id}/issue/check", ['row_id' => $cupsRow->id, 'quantity' => 20])->assertSessionHasNoErrors();
+        $this->post("/loans/{$loan->id}/issue/rows/{$cableRow->id}/uncheck")->assertSessionHasNoErrors();
+
+        $this->post("/loans/{$loan->id}/issue/complete", ['signatures' => ['responsible' => self::SIGNATURE, 'issuer' => self::SIGNATURE]])->assertSessionHasNoErrors();
+
+        // not into the outer box, which left as well
+        $this->assertSame(10, ItemStock::for($cups, $this->shelf)->quantity);
+        $this->assertSame(0, ItemStock::for($cups, $outer)->quantity);
+        $this->assertSame(20, $cupsRow->refresh()->quantity);
+        $cable->refresh();
+        $this->assertNull($cable->container_id);
+        $this->assertSame($this->shelf->id, $cable->location_id);
+        $this->assertFalse($loan->loanItems()->where('item_id', $cable->id)->exists());
+        $this->assertSame($outer->id, $inner->refresh()->container_id);
+    }
+
+    public function test_a_box_that_stays_takes_its_contents_along(): void
+    {
+        $outer = $this->item(['is_container' => true]);
+        $inner = $this->item(['is_container' => true, 'location_id' => null, 'container_id' => $outer->id]);
+        $cups = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück', 'location_id' => null, 'container_id' => $inner->id]);
+        $loan = $this->confirmed([$outer], now()->subHour());
+        $admin = $this->admin();
+        $this->actingAs($admin)->get("/loans/{$loan->id}/issue");
+        $this->post("/loans/{$loan->id}/issue/check", ['code' => $outer->number]);
+        $this->post("/loans/{$loan->id}/issue/check", ['row_id' => $loan->loanItems()->where('item_id', $cups->id)->value('id'), 'quantity' => 5])->assertSessionHasNoErrors();
+        $this->post("/loans/{$loan->id}/issue/rows/{$loan->loanItems()->where('item_id', $inner->id)->value('id')}/uncheck");
+
+        $this->post("/loans/{$loan->id}/issue/complete", ['signatures' => ['responsible' => self::SIGNATURE, 'issuer' => self::SIGNATURE]])->assertSessionHasNoErrors();
+
+        // the inner box stays with all its cups, none were split off
+        $this->assertSame($this->shelf->id, $inner->refresh()->location_id);
+        $this->assertSame(30, ItemStock::for($cups, $inner)->quantity);
+        $this->assertFalse($loan->loanItems()->where('item_id', $cups->id)->exists());
+    }
+
     public function test_the_issue_freezes_boxes_moves_items_out_and_locks_them(): void
     {
         $box = $this->item(['is_container' => true, 'name' => 'Partybox']);

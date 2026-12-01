@@ -42,7 +42,8 @@ use Modules\Loans\Support\Snapshot;
  * 1. prepare(): the contents of every box become rows below it (refreshed until the end),
  * 2. check() / uncheck(): every scan ticks a row off, by hand as well; fewer pieces of a bulk
  *    item than booked split the position, the rest stays a position of its own; a row of the
- *    contents of a ticked box that is taken back stays here (leaveBehind()),
+ *    contents of a ticked box that is taken back stays here, and so do the pieces of a bulk row of
+ *    the contents beyond the quantity chosen for it (leaveBehind()),
  * 3. defect(): a defect found now is documented (and may keep the row back); components(): the
  *    components of a row are ticked (CheckComponents),
  * 4. complete(): signatures (or "auf Papier"), the contract and the material list are frozen with
@@ -146,6 +147,13 @@ class IssueLoan
                 $row->save();
             }));
         }
+        // a bulk row of the contents of a box: fewer pieces than in the box, the others stay here
+        if ($quantity !== null && $row->isBulk() && $row->parent_id !== null) {
+            if ($quantity < 1 || $quantity > $row->quantity) {
+                throw ValidationException::withMessages(['quantity' => "Die Menge muss zwischen 1 und {$row->quantity} liegen, mehr ist nicht in der Box."]);
+            }
+            $row->forceFill(['issue_quantity' => $quantity < $row->quantity ? $quantity : null])->save();
+        }
         if ($from !== null && $row->isBulk() && $row->parent_id === null) {
             $row->forceFill(['source_key' => $from])->save();
         }
@@ -183,6 +191,10 @@ class IssueLoan
 
         DB::transaction(function () use ($loan, $row) {
             $this->tick($row, ['checked_at' => null, 'checked_by' => null, 'checked_by_scan' => false]);
+            // a row of the contents taken back stays here whole; ticked again, all its pieces go
+            if ($row->parent_id !== null && $row->issue_quantity !== null) {
+                $row->forceFill(['issue_quantity' => null])->save();
+            }
             // a split bulk position becomes one again
             if ($row->parent_id === null && $row->isBulk()) {
                 $this->joinRests($loan, $row);
@@ -493,10 +505,12 @@ class IssueLoan
     }
 
     /**
-     * Rows of the contents of leaving boxes that are not ticked: they do not leave. The item is
-     * taken out of its box and put where the box stands (without place if the box has none); its
-     * row and the rows of its own contents leave the loan, so neither the material list nor the
-     * return expects them. Ticked rows inside an unticked one stay with it.
+     * Rows of the contents of leaving boxes that do not leave: rows without tick, and the pieces of
+     * a bulk row beyond the quantity chosen at the issue (issue_quantity). They are taken out of
+     * their box and put where the outermost leaving box stands (without place if it has none; bulk
+     * pieces then go to "Eingang"); a row that stays leaves the loan with the rows of its own
+     * contents, so neither the material list nor the return expects them. Rows inside a row that
+     * stays go along with it and are not moved on their own.
      *
      * @param  Collection<int, LoanItem>  $leaving
      *
@@ -505,19 +519,37 @@ class IssueLoan
     private function leaveBehind(User $actor, Loan $loan, Collection $leaving): void
     {
         foreach ($leaving as $position) {
-            $rows = LoanItem::whereIn('id', $position->descendantIds())->with(['item', 'parent.item'])->get();
-            $stay = $rows->filter(fn (LoanItem $row) => $row->checked_at === null && $row->parent->checked_at !== null);
-            foreach ($stay as $row) {
+            $rows = LoanItem::whereIn('id', $position->descendantIds())->with(['item', 'parent.item'])->get()->keyBy('id');
+            // a row leaves when it is ticked and every box above it leaves
+            $leaves = [$position->id => true];
+            $isLeaving = function (LoanItem $row) use (&$isLeaving, &$leaves, $rows): bool {
+                return $leaves[$row->id] ??= $row->checked_at !== null && ($leaves[$row->parent_id] ?? $isLeaving($rows[$row->parent_id]));
+            };
+            $target = $position->item->place();
+
+            foreach ($rows as $row) {
+                if (! ($leaves[$row->parent_id] ?? $isLeaving($rows[$row->parent_id]))) {
+                    continue;
+                }
                 $box = $row->parent->item;
-                $target = $box->place();
-                $note = "Bleibt bei der Ausgabe von {$loan->number} hier, aus {$box->number} genommen.";
-                // pieces of a bulk item go where the box stands, without place into "Eingang"
-                match (true) {
-                    $row->isBulk() => $this->stock->transfer($actor, $row->item, $box, $target, $row->quantity, $note),
-                    $target !== null => $this->moveItem->handle($actor, $row->item, $target, note: $note),
-                    default => $this->moveItem->takeAway($actor, $row->item, MovementType::Move, note: $note),
-                };
-                LoanItem::whereIn('id', [$row->id, ...$row->descendantIds()])->delete();
+                if (! $isLeaving($row)) {
+                    $note = "Bleibt bei der Ausgabe von {$loan->number} hier, aus {$box->number} genommen.";
+                    // pieces of a bulk item go where the box stands, without place into "Eingang"
+                    match (true) {
+                        $row->isBulk() => $this->stock->transfer($actor, $row->item, $box, $target, $row->quantity, $note),
+                        $target !== null => $this->moveItem->handle($actor, $row->item, $target, note: $note),
+                        default => $this->moveItem->takeAway($actor, $row->item, MovementType::Move, note: $note),
+                    };
+                    LoanItem::whereIn('id', [$row->id, ...$row->descendantIds()])->delete();
+
+                    continue;
+                }
+                // fewer pieces than in the box: the others stay here
+                if ($row->isBulk() && $row->issue_quantity !== null && $row->issue_quantity < $row->quantity) {
+                    $staying = $row->quantity - $row->issue_quantity;
+                    $this->stock->transfer($actor, $row->item, $box, $target, $staying, "{$staying} {$row->item->unit} bleiben bei der Ausgabe von {$loan->number} hier, aus {$box->number} genommen.");
+                    $row->forceFill(['quantity' => $row->issue_quantity, 'issue_quantity' => null])->save();
+                }
             }
         }
     }
@@ -542,9 +574,11 @@ class IssueLoan
     {
         $item = $this->codes->find($code);
 
-        // a split bulk item: the part that is not ticked yet first
+        // a split bulk item: the part that is not ticked yet first, then positions before the contents
+        // of boxes (the issue page picks the same row for the quantity it sends)
         return $item instanceof Item
-            ? $loan->loanItems()->where('item_id', $item->id)->whereNull('issued_at')->orderByRaw('checked_at is not null')->first()
+            ? $loan->loanItems()->where('item_id', $item->id)->whereNull('issued_at')
+                ->orderByRaw('checked_at is not null')->orderByRaw('parent_id is not null')->orderBy('id')->first()
             : null;
     }
 
@@ -563,7 +597,9 @@ class IssueLoan
         foreach ($contents as $entry) {
             $item = $entry['item'];
             $row = $parent->children()->firstOrCreate(['item_id' => $item->id], ['loan_id' => $loan->id, 'quantity' => $entry['quantity']]);
-            $row->update(['quantity' => $entry['quantity'], 'source_key' => $entry['stock']?->place_key]);
+            // a chosen quantity of pieces that the box no longer exceeds means all of them
+            $chosen = $row->issue_quantity !== null && $row->issue_quantity < $entry['quantity'] ? $row->issue_quantity : null;
+            $row->forceFill(['quantity' => $entry['quantity'], 'issue_quantity' => $chosen, 'source_key' => $entry['stock']?->place_key])->save();
             if ($entry['stock'] === null) {
                 $this->syncContents($loan, $row, $item, $depth + 1);
             }
