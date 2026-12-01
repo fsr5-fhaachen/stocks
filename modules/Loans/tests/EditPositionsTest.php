@@ -105,6 +105,22 @@ class EditPositionsTest extends LoansTestCase
         $this->assertNotSame(LoanStatus::Issued, $loan->refresh()->status);
     }
 
+    public function test_using_up_the_last_rest_of_a_loan_that_is_back_closes_it(): void
+    {
+        $item = $this->item();
+        $tape = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen', 'name' => 'Gaffa-Tape']);
+        $loan = $this->issued([$item]);
+        $admin = $this->admin();
+        $this->actingAs($admin)->post("/loans/{$loan->id}/positions", ['item_id' => $tape->id, 'quantity' => 2])->assertSessionHasNoErrors();
+        $this->post("/loans/{$loan->id}/return/check", ['code' => $item->number]);
+        $this->post("/loans/{$loan->id}/return/complete", ['returner' => 'Erika Muster', 'signatures' => ['returner' => self::SIGNATURE, 'receiver' => self::SIGNATURE]])->assertSessionHasNoErrors();
+
+        $rest = $loan->positions()->whereNull('issued_at')->sole();
+        $this->post("/loans/{$loan->id}/positions/{$rest->id}/take-off", ['quantity' => 2, 'reason' => 'consumed'])->assertSessionHasNoErrors();
+        $this->assertNotSame(LoanStatus::Issued, $loan->refresh()->status);
+        $this->assertSame(8, $tape->refresh()->quantity);
+    }
+
     public function test_an_issued_loan_takes_nothing_after_its_return_time_or_what_is_not_free(): void
     {
         $item = $this->item();
@@ -115,8 +131,13 @@ class EditPositionsTest extends LoansTestCase
 
         $this->actingAs($admin)->post("/loans/{$loan->id}/positions", ['item_id' => $busy->id])->assertSessionHasErrors('item');
 
+        $rest = $this->item();
+        $this->post("/loans/{$loan->id}/positions", ['item_id' => $rest->id])->assertSessionHasNoErrors();
+
         $this->travel(3)->days();
         $this->post("/loans/{$loan->id}/positions", ['item_id' => $this->item()->id])->assertSessionHasErrors(['item' => 'Der Rückgabetermin ist vorbei. Verlängere erst die Buchung.']);
+        // removing reserves nothing: the rest still goes
+        $this->delete("/loans/{$loan->id}/positions/{$loan->positions()->where('item_id', $rest->id)->value('id')}")->assertSessionHasNoErrors();
         $this->assertSame(1, $loan->positions()->count());
     }
 

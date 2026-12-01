@@ -261,22 +261,17 @@ const props = defineProps<{
   loan: LoanSummary;
   positions: Position[];
   takeOffReasons: Option[];
+  // loans.manage and the positions can still change (LoanController::positionsEditable())
+  editable: boolean;
 }>();
 
 const { can } = usePermissions();
-const editable = computed(
-  () =>
-    can("loans.manage") &&
-    (["draft", "confirmed"].includes(props.loan.status) ||
-      (props.loan.status === "issued" &&
-        new Date(props.loan.return_at).getTime() > Date.now())),
-);
 
 // the form of the loan keeps what was typed while positions change
 const options = { preserveScroll: true, preserveState: true };
 const remove = (id: number) =>
   router.delete(`/loans/${props.loan.id}/positions/${id}`, options);
-// "Verbraucht" / "Ausmustern" of pieces of a bulk position (not issued yet)
+// "Verbraucht" / "Ausmustern" of pieces of a bulk position not issued yet (also a rest)
 const takingOff = ref<Position | null>(null);
 const takeOffForm = useForm({
   quantity: 1 as number | null,
@@ -302,7 +297,12 @@ const openTakeOff = (position: Position) => {
 const takeOff = () =>
   takeOffForm.post(
     `/loans/${props.loan.id}/positions/${takingOff.value!.id}/take-off`,
-    { ...options, onSuccess: () => (takingOff.value = null) },
+    {
+      ...options,
+      // its errors stay in the dialog, not in the alerts of the page
+      errorBag: "takeOff",
+      onSuccess: () => (takingOff.value = null),
+    },
   );
 // quantities of the bulk positions, after every answer what was stored
 const quantities = reactive<Record<number, number | null>>({});

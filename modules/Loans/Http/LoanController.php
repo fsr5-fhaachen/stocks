@@ -126,6 +126,7 @@ class LoanController extends Controller
         return Inertia::render('Loans::Loans/Show', [
             // "Verbraucht" or "Ausmustern" of pieces of a bulk position before the issue
             'takeOffReasons' => $this->takeOffReasons(),
+            'positionsEditable' => $this->positionsEditable($request, $loan),
             'loan' => [
                 ...$loan->summary(),
                 ...$loan->only(['purpose', 'notes', 'cancelled_reason', 'defects_note']),
@@ -271,7 +272,7 @@ class LoanController extends Controller
     /**
      * Display the form of a loan, with its positions (they change at once, apart from the form).
      */
-    public function edit(Loan $loan, Availability $availability): Response
+    public function edit(Request $request, Loan $loan, Availability $availability): Response
     {
         $loan->load(['borrower.council', 'responsible.council', 'responsible.faculty.council', 'borrower.faculty.council']);
 
@@ -288,6 +289,7 @@ class LoanController extends Controller
             'summary' => $loan->summary(),
             'positions' => $this->positions($loan, $this->checks($loan, $availability)),
             'takeOffReasons' => $this->takeOffReasons(),
+            'positionsEditable' => $this->positionsEditable($request, $loan),
         ]);
     }
 
@@ -529,8 +531,24 @@ class LoanController extends Controller
      */
     private function checks(Loan $loan, Availability $availability): array
     {
-        // what can still change: all positions until the issue, then the rest until the return time
-        return $loan->status->isOpen() || ($loan->status === LoanStatus::Issued && ! $loan->return_at->isPast()) ? $availability->forLoan($loan) : [];
+        return $this->positionsChange($loan) ? $availability->forLoan($loan) : [];
+    }
+
+    /**
+     * Check if the positions of a loan can still change: all of them until the issue, then the rest
+     * until the return time (ChangePositions).
+     */
+    private function positionsChange(Loan $loan): bool
+    {
+        return $loan->status->isOpen() || ($loan->status === LoanStatus::Issued && ! $loan->return_at->isPast());
+    }
+
+    /**
+     * Check if the person may change the positions of the loan now.
+     */
+    private function positionsEditable(Request $request, Loan $loan): bool
+    {
+        return $request->user()->can('loans.manage') && $this->positionsChange($loan);
     }
 
     /**

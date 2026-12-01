@@ -237,6 +237,7 @@
         :loan="loan"
         :positions="positions"
         :take-off-reasons="takeOffReasons"
+        :editable="positionsEditable"
       />
 
       <UiCard
@@ -645,6 +646,7 @@ import type { ChatMessage } from "../../components/ChatThread.vue";
  */
 const props = defineProps<{
   takeOffReasons: Option[];
+  positionsEditable: boolean;
   // where the loan came from, e.g. a request of the public page (LoanOrigins)
   origins?: { label: string; text: string; href: string }[];
   loan: LoanSummary & {

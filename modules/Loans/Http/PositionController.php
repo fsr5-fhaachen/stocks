@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\Loans\Actions\ChangePositions;
+use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Support\Availability;
@@ -113,7 +114,8 @@ class PositionController extends Controller
             ...$item->only(['id', 'number', 'name', 'quantity', 'unit', 'is_container']),
             'kind' => $item->kind->value,
             'place' => Item::placeSummary($item->place()),
-            'check' => $availability->check($item, 1, $loan->pickup_at, $loan->return_at, $loan),
+            // an issued loan takes more as rest from now on (Availability::forLoan())
+            'check' => $availability->check($item, 1, $loan->status === LoanStatus::Issued ? now()->max($loan->pickup_at) : $loan->pickup_at, $loan->return_at, $loan),
         ]));
     }
 }

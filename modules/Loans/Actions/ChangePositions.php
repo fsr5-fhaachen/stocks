@@ -46,25 +46,27 @@ class ChangePositions
         }
         $quantity = $item->kind === ItemKind::Bulk ? $quantity : 1;
 
-        $positions = $loan->positions()->with('item')->get();
-        foreach ($positions as $position) {
-            if ($position->item->is_container && $item->isInside($position->item)) {
-                throw ValidationException::withMessages(['item' => "{$item->number} liegt in {$position->item->number}, die Box ist schon in der Buchung."]);
+        return $this->reserving($loan, fn () => DB::transaction(function () use ($loan, $item, $quantity, $source) {
+            // under the lock of the loan: a "Nachausgabe" or return running meanwhile is seen
+            $this->lockLoan($loan);
+            $positions = $loan->positions()->with('item')->get();
+            foreach ($positions as $position) {
+                if ($position->item->is_container && $item->isInside($position->item)) {
+                    throw ValidationException::withMessages(['item' => "{$item->number} liegt in {$position->item->number}, die Box ist schon in der Buchung."]);
+                }
+                // the other way round: the box would bring a position along a second time
+                if ($item->is_container && $position->item->isInside($item)) {
+                    throw ValidationException::withMessages(['item' => "In {$item->number} liegt {$position->item->number}, das schon in der Buchung ist. Nimm es erst heraus, dann kommt es mit der Box."]);
+                }
             }
-            // the other way round: the box would bring a position along a second time
-            if ($item->is_container && $position->item->isInside($item)) {
-                throw ValidationException::withMessages(['item' => "In {$item->number} liegt {$position->item->number}, das schon in der Buchung ist. Nimm es erst heraus, dann kommt es mit der Box."]);
-            }
-        }
-
-        return $this->reserving($loan, fn () => DB::transaction(function () use ($loan, $item, $quantity, $positions, $source) {
-            if ($item->kind !== ItemKind::Bulk && $positions->contains('item_id', $item->id)) {
+            // a single piece that came back (partial return) may come again
+            if ($item->kind !== ItemKind::Bulk && $positions->contains(fn (LoanItem $position) => $position->item_id === $item->id && $position->returned_at === null)) {
                 throw ValidationException::withMessages(['item' => "{$item->number} ist schon in der Buchung."]);
             }
 
-            // more pieces of a bulk item: the position grows; on an issued loan only a rest, what
-            // is out stays as it left and the new pieces become a rest of their own
-            $position = $positions->first(fn (LoanItem $position) => $position->item_id === $item->id && $position->issued_at === null)
+            // more pieces of a bulk item: a position not ticked at an issue grows; what is out or
+            // ticked stays as it is and the new pieces become a position (rest) of their own
+            $position = $positions->first(fn (LoanItem $position) => $position->item_id === $item->id && $position->issued_at === null && $position->checked_at === null)
                 ?? $loan->loanItems()->make(['item_id' => $item->id, 'quantity' => 0]);
             $before = $position->exists ? self::describe($loan, $position) : null;
             $position->quantity += $quantity;
@@ -91,7 +93,7 @@ class ChangePositions
         $this->ensureQuantity($position->item, $quantity);
 
         $this->reserving($loan, fn () => DB::transaction(function () use ($loan, $position, $quantity) {
-            $this->lockRest($loan, $position);
+            $this->lockPosition($loan, $position);
             $before = self::describe($loan, $position);
             $position->update(['quantity' => $quantity]);
             $this->ensureFree($loan, $position);
@@ -137,6 +139,8 @@ class ChangePositions
             $position->quantity -= $quantity;
             $position->quantity === 0 ? $position->delete() : $position->save();
             self::log($loan, $before, $position->quantity === 0 ? null : self::describe($loan, $position), "{$quantity} {$item->unit} als {$reason->label()} ausgebucht");
+            // the last rest of a loan that is back otherwise
+            $this->returnLoan->finishIfBack($loan);
         });
     }
 
@@ -162,10 +166,11 @@ class ChangePositions
      */
     public function remove(Loan $loan, LoanItem $position): void
     {
-        $this->ensureChangeable($loan, $position);
+        // removing reserves nothing: a rest goes after the return time as well
+        $this->ensureChangeable($loan, $position, reserving: false);
 
         DB::transaction(function () use ($loan, $position) {
-            $this->lockRest($loan, $position);
+            $this->lockPosition($loan, $position, reserving: false);
             $before = self::describe($loan, $position);
             $position->delete();
             self::log($loan, $before, null);
@@ -174,11 +179,12 @@ class ChangePositions
     }
 
     /**
-     * A draft and a confirmed loan change freely; an issued one only its rest, until its return time.
+     * A draft and a confirmed loan change freely; an issued one only its rest, what reserves only
+     * until its return time.
      *
      * @throws ValidationException
      */
-    private function ensureChangeable(Loan $loan, ?LoanItem $position = null): void
+    private function ensureChangeable(Loan $loan, ?LoanItem $position = null, bool $reserving = true): void
     {
         if ($loan->status->isOpen()) {
             return;
@@ -186,7 +192,7 @@ class ChangePositions
         if ($loan->status !== LoanStatus::Issued) {
             throw ValidationException::withMessages(['item' => 'Die Positionen lassen sich nur bis zur Rückgabe ändern.']);
         }
-        if ($loan->return_at->isPast()) {
+        if ($reserving && $loan->return_at->isPast()) {
             throw ValidationException::withMessages(['item' => 'Der Rückgabetermin ist vorbei. Verlängere erst die Buchung.']);
         }
         if ($position !== null && ($position->issued_at !== null || $position->parent_id !== null)) {
@@ -195,22 +201,36 @@ class ChangePositions
     }
 
     /**
-     * Lock the loan and read the position again: a rest that left with a "Nachausgabe" meanwhile
-     * is no longer changed here.
+     * Lock a loan that may be issued meanwhile and check it again. A draft is never issued.
      *
      * @throws ValidationException
      */
-    private function lockRest(Loan $loan, LoanItem $position): void
+    private function lockLoan(Loan $loan, bool $reserving = true): void
     {
-        if ($loan->status !== LoanStatus::Issued) {
+        if ($loan->status === LoanStatus::Draft) {
             return;
         }
         $loan->lockForTask();
+        $this->ensureChangeable($loan, reserving: $reserving);
+    }
+
+    /**
+     * Lock the loan and read the position again: a position that left with an issue meanwhile is
+     * no longer changed here.
+     *
+     * @throws ValidationException
+     */
+    private function lockPosition(Loan $loan, LoanItem $position, bool $reserving = true): void
+    {
+        $this->lockLoan($loan, $reserving);
+        if ($loan->status === LoanStatus::Draft) {
+            return;
+        }
         $current = LoanItem::whereKey($position->id)->lockForUpdate()->first();
         if ($current === null || $current->issued_at !== null) {
             throw ValidationException::withMessages(['item' => 'Die Position wurde inzwischen ausgegeben. Lade die Seite neu.']);
         }
-        $this->ensureChangeable($loan, $current);
+        $this->ensureChangeable($loan, $current, $reserving);
         $position->setRawAttributes($current->getAttributes(), true);
     }
 
@@ -258,7 +278,10 @@ class ChangePositions
 
         // the rest of an issued loan reserves from now on (its time has begun)
         $from = $loan->status === LoanStatus::Issued ? now()->max($loan->pickup_at) : $loan->pickup_at;
-        $check = $this->availability->check($position->item, $position->quantity, $from, $loan->return_at, $loan);
+        // the loan itself is left out of the check: on an issued loan its pieces that are out (and
+        // its other rests) still count
+        $held = $loan->status === LoanStatus::Issued ? $this->availability->heldBy($loan, $position->item, $position->id) : 0;
+        $check = $this->availability->check($position->item, $position->quantity + $held, $from, $loan->return_at, $loan);
         if ($check['blocked']) {
             throw ValidationException::withMessages(['item' => $this->availability->message($position->item, $check)]);
         }

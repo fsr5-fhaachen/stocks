@@ -120,6 +120,7 @@
     :loan="summary"
     :positions="positions"
     :take-off-reasons="takeOffReasons ?? []"
+    :editable="positionsEditable ?? false"
   />
 </template>
 
@@ -161,18 +162,23 @@ const props = defineProps<{
   summary?: LoanSummary;
   positions?: Position[];
   takeOffReasons?: Option[];
+  positionsEditable?: boolean;
 }>();
 
-// after the issue kind, time and persons are fixed (the contract names them)
-const fixed =
-  !props.isNew && !["draft", "confirmed"].includes(props.loan.status ?? "");
+// after the issue kind, time and persons are fixed (the contract names them); removing the last
+// rest may close the loan while the form stays open
+const fixed = computed(
+  () =>
+    !props.isNew &&
+    !["draft", "confirmed"].includes(
+      props.summary?.status ?? props.loan.status ?? "",
+    ),
+);
 
 // refused changes of positions (ChangePositions)
 const page = usePage<SharedProps>();
 const positionErrors = computed(() =>
-  ["item", "quantity", "reason"]
-    .map((key) => page.props.errors?.[key])
-    .filter(Boolean),
+  ["item", "quantity"].map((key) => page.props.errors?.[key]).filter(Boolean),
 );
 
 const responsible = ref<Contact | null>(props.loan.responsible);
