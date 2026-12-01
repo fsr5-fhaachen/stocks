@@ -305,7 +305,7 @@
                 <UiButton
                   v-if="
                     position.item.kind === 'bulk' &&
-                    (can('inventory.move') || can('inventory.retire'))
+                    takeOffReasonsOf(position).length > 0
                   "
                   variant="ghost"
                   size="sm"
@@ -873,6 +873,7 @@ const props = defineProps<{
       kind: string;
       is_container: boolean;
       stock: number;
+      consumable: boolean;
     };
     quantity: number;
     condition: string;
@@ -992,19 +993,20 @@ const takeOffForm = useForm({
   reason: "consumed",
   note: "",
 });
-const takeOffReasonOptions = computed(() =>
+// "verbraucht" only for consumables and with inventory.move, the others with inventory.retire
+const takeOffReasonsOf = (position: Position) =>
   props.takeOffReasons.filter((option) =>
     option.value === "consumed"
-      ? can("inventory.move")
+      ? position.item.consumable && can("inventory.move")
       : can("inventory.retire"),
-  ),
+  );
+const takeOffReasonOptions = computed(() =>
+  takingOff.value ? takeOffReasonsOf(takingOff.value) : [],
 );
 const openTakeOff = (position: Position) => {
   takeOffForm.reset();
   takeOffForm.clearErrors();
-  takeOffForm.reason = String(
-    takeOffReasonOptions.value[0]?.value ?? "consumed",
-  );
+  takeOffForm.reason = String(takeOffReasonsOf(position)[0]?.value ?? "");
   takingOff.value = position;
 };
 const takeOff = () =>

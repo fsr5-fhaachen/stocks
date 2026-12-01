@@ -67,6 +67,40 @@ class TakeOffTest extends LoansTestCase
         $this->actingAs($manager)->post("/loans/{$loan->id}/positions/{$position->id}/take-off", ['quantity' => 1, 'reason' => 'consumed'])->assertSessionHasNoErrors();
     }
 
+    public function test_only_consumables_can_be_used_up(): void
+    {
+        $cable = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Meter']);
+        $tape = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen']);
+        $loan = $this->confirmed([[$cable, 4], [$tape, 4]]);
+        $cableRow = $loan->positions()->where('item_id', $cable->id)->sole();
+        $tapeRow = $loan->positions()->where('item_id', $tape->id)->sole();
+        $mover = $this->userWithPermissions('loans.view', 'loans.manage', 'inventory.view', 'inventory.move');
+
+        // the page offers "verbraucht" only for consumables
+        $this->actingAs($mover)->get("/loans/{$loan->id}")->assertInertia(fn ($page) => $page
+            ->where('positions.0.item.consumable', false)
+            ->where('positions.1.item.consumable', true));
+
+        $this->actingAs($mover)->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'consumed'])
+            ->assertSessionHasErrors('reason');
+        $this->actingAs($this->admin())->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'consumed'])
+            ->assertSessionHasErrors('reason');
+        $this->assertSame(4, $cableRow->refresh()->quantity);
+        $this->assertSame(10, $cable->refresh()->quantity);
+        $this->assertSame(10, ItemStock::for($cable, $this->shelf)->quantity);
+
+        // a consumable only needs inventory.move; retiring a non-consumable still works
+        $this->actingAs($mover)->post("/loans/{$loan->id}/positions/{$tapeRow->id}/take-off", ['quantity' => 1, 'reason' => 'consumed'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(3, $tapeRow->refresh()->quantity);
+        $this->assertSame(9, $tape->refresh()->quantity);
+        $this->actingAs($mover)->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'defective'])
+            ->assertForbidden();
+        $this->actingAs($this->admin())->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'defective'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(3, $cableRow->refresh()->quantity);
+    }
+
     private function stock(): StockBook
     {
         return app(StockBook::class);
