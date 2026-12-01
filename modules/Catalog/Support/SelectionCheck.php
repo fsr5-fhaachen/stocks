@@ -84,7 +84,11 @@ class SelectionCheck
      * in a box, then taken ones). "notes" are what cannot be booked, "info" how a position is
      * split or that it comes along; both are for the members and may name numbers.
      *
-     * @return array<int, array{items: list<array{0: Item, 1: int}>, notes: list<string>, info: list<string>}> by position id, boxes first
+     * Pieces of a bulk item carry the place they leave from at the issue (third value, a place key)
+     * when it matters: a part from its box, the rest beside booked boxes from outside of them (the
+     * "Eingang" first), so the issue never takes them out of a box that leaves whole.
+     *
+     * @return array<int, array{items: list<array{0: Item, 1: int, 2?: string|null}>, notes: list<string>, info: list<string>}> by position id, boxes first
      */
     public function allocate(CatalogRequest $request): array
     {
@@ -139,7 +143,7 @@ class SelectionCheck
                 $handled[] = $position->id;
                 $result[$position->id] = $position->is($first)
                     ? [
-                        'items' => [...array_map(fn (array $whole) => [$whole[0], 1], $wholeBoxes), ...$wanted > 0 ? [[$item, $wanted]] : []],
+                        'items' => [...array_map(fn (array $whole) => [$whole[0], 1], $wholeBoxes), ...$wanted > 0 ? [[$item, $wanted, $this->looseSource($item, $wanted, $cover)]] : []],
                         'notes' => [],
                         'info' => ["{$position->name}: ganze Box {$named} genommen, {$wanted} {$item->unit} aus dem übrigen Bestand, insgesamt ".$ofItem->sum('quantity').'.'],
                     ]
@@ -149,9 +153,11 @@ class SelectionCheck
         $parts = $parts->reject(fn (CatalogRequestItem $position) => in_array($position->id, $handled, true));
         $rest = $rest->reject(fn (CatalogRequestItem $position) => in_array($position->id, $handled, true));
 
+        // a bulk item asked as part and as entry ends in one position: one place for all of it
+        $withEntry = $rest->filter(fn (CatalogRequestItem $position) => $entries[$position->id]?->kind() === 'bulk')->pluck('item_id')->all();
         $partItems = [];
         foreach ($parts as $position) {
-            $result[$position->id] = $this->allocatePosition($request, $position, null, $cover, []);
+            $result[$position->id] = $this->allocatePosition($request, $position, null, $cover, [], $withEntry);
             if ($result[$position->id]['items'] !== []) {
                 $item = $position->item;
                 $partItems[] = $item->id;
@@ -201,8 +207,10 @@ class SelectionCheck
             $max = max(0, $entry->total() - $bringing);
             if ($from && $to) {
                 $freePieces = $this->entries->freePieces($entry, $from, $to);
+                // pieces of a box taken elsewhere are not in "free" already
+                $bringingFree = array_sum(array_map(fn (array $of) => ($box = Item::find($of['id'])) && $this->availability->check($box->loadMissing('condition'), 1, $from, $to)['blocked'] ? 0 : $of['quantity'], $brought));
                 $free = $entry->kind() === 'bulk'
-                    ? max(0, $freePieces['free'] - $bringing)
+                    ? max(0, $freePieces['free'] - $bringingFree)
                     : count(array_filter($freePieces['pieces'], fn (int $id) => ! isset($cover['items'][$id]) && ! isset($cover['parts'][$id])));
             }
         }
@@ -365,9 +373,10 @@ class SelectionCheck
      *
      * @param  array{items: array<int, array{id: int, name: string, number: string}>, stock: array<int, list<array{id: int, name: string, number: string, quantity: int}>>, parts: array<int, list<array{id: int, name: string, number: string, quantity: int}>>}  $cover
      * @param  list<int>  $partItems  items already booked as parts
+     * @param  list<int>  $withEntry  bulk items also asked as an entry (their part gets no place)
      * @return array{items: list<array{0: Item, 1: int}>, notes: list<string>, info: list<string>}
      */
-    private function allocatePosition(CatalogRequest $request, CatalogRequestItem $position, ?CatalogEntry $entry, array $cover, array $partItems): array
+    private function allocatePosition(CatalogRequest $request, CatalogRequestItem $position, ?CatalogEntry $entry, array $cover, array $partItems, array $withEntry = []): array
     {
         $item = $position->item;
         if ($item === null) {
@@ -384,7 +393,9 @@ class SelectionCheck
                 return ['items' => [], 'notes' => [], 'info' => ["{$position->name}: kommt mit {$box->number} {$box->name} mit."]];
             }
 
-            return ['items' => [[$item, $item->isBulk() ? $position->quantity : 1]], 'notes' => [], 'info' => []];
+            $source = $box && ! in_array($item->id, $withEntry, true) ? ItemStock::where('item_id', $item->id)->where('container_id', $box->id)->where('quantity', '>=', $position->quantity)->value('place_key') : null;
+
+            return ['items' => [[$item, $item->isBulk() ? $position->quantity : 1, $source]], 'notes' => [], 'info' => []];
         }
 
         // the quantity comes on top of what boxes and parts bring
@@ -392,7 +403,11 @@ class SelectionCheck
         $needed = $position->quantity;
         $info = $brought === [] ? [] : ["{$position->name}: ".$this->splitText($brought, $needed, 'number')];
         if ($entry->kind() === 'bulk') {
-            return ['items' => [[$entry->first(), $needed]], 'notes' => [], 'info' => $info];
+            // beside booked boxes or parts: a place outside the boxes for all of the position
+            $partsQuantity = array_sum(array_column($cover['parts'][$item->id] ?? [], 'quantity'));
+            $source = ($cover['stock'][$item->id] ?? []) !== [] || $partsQuantity > 0 ? $this->looseSource($item, $needed + $partsQuantity, $cover) : null;
+
+            return ['items' => [[$entry->first(), $needed, $source]], 'notes' => [], 'info' => $info];
         }
 
         $notes = [];
@@ -436,6 +451,26 @@ class SelectionCheck
         }
 
         return $whole;
+    }
+
+    /**
+     * Where pieces of a bulk item booked beside boxes leave from: not a booked box or a box in one
+     * (their pieces leave with the box); the "Eingang" if it holds enough, else the place outside
+     * with the most pieces that holds enough; null leaves the choice to the issue.
+     *
+     * @param  array{boxes: array<int, true>}  $cover
+     */
+    private function looseSource(Item $item, int $quantity, array $cover): ?string
+    {
+        $boxIds = array_keys($cover['boxes']);
+        foreach (Item::whereIn('id', $boxIds)->get() as $box) {
+            $boxIds = [...$boxIds, ...$this->availability->contentsOf($box)];
+        }
+        $stocks = ItemStock::where('item_id', $item->id)->where('quantity', '>=', $quantity)
+            ->where(fn ($query) => $query->whereNull('container_id')->orWhereNotIn('container_id', $boxIds))
+            ->orderByDesc('quantity')->orderBy('id')->get(['place_key', 'quantity']);
+
+        return ($stocks->firstWhere('place_key', ItemStock::INCOMING) ?? $stocks->first())?->place_key;
     }
 
     /**

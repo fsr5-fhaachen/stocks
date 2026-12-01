@@ -4,6 +4,7 @@ namespace Modules\Catalog\Tests;
 
 use App\Actions\Inventory\StockBook;
 use App\Models\Item;
+use App\Models\ItemStock;
 use Inertia\Testing\AssertableInertia as Assert;
 use Modules\Catalog\Actions\SubmitRequest;
 use Modules\Catalog\Enums\Portal;
@@ -326,6 +327,40 @@ class BoxSelectionTest extends CatalogTestCase
         $rows = $request->refresh()->loan->loanItems()->whereNull('parent_id')->get();
         $this->assertSame([$cups->id], $rows->pluck('item_id')->unique()->values()->all());
         $this->assertSame(306, (int) $rows->sum('quantity'));
+    }
+
+    public function test_pieces_beside_a_booked_box_leave_from_outside_of_it(): void
+    {
+        [$box, $cups] = $this->partyBox(cupsInBox: 12, cupsOnShelf: 20);
+        $partBox = $this->released(['name' => 'Becherkiste', 'is_container' => true, 'public_contents' => true]);
+        app(StockBook::class)->receive($this->admin(), $cups, 8, $partBox);
+        $sourceOf = function (array $items) use ($cups): ?string {
+            $request = $this->submit($items, open: true);
+            $this->actingAs($this->admin())->post("/catalog/requests/{$request->id}/accept")->assertSessionMissing('warning');
+
+            return $request->refresh()->loan->loanItems()->where('item_id', $cups->id)->whereNull('parent_id')->value('source_key');
+        };
+
+        // the shelf, not the chosen box; with enough in the "Eingang" from there
+        $this->assertSame("L{$this->shelf->id}", $sourceOf([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 5]]));
+        app(StockBook::class)->receive($this->admin(), $cups, 10);
+        $this->assertSame(ItemStock::INCOMING, $sourceOf([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 5]]));
+
+        // a part alone from its box; part and line together from one place outside the boxes
+        $this->assertSame("B{$partBox->id}", $sourceOf([['id' => $cups->id, 'quantity' => 3, 'box' => $partBox->id]]));
+        $this->assertSame(ItemStock::INCOMING, $sourceOf([['id' => $cups->id, 'quantity' => 3, 'box' => $partBox->id], ['id' => $cups->id, 'quantity' => 4]]));
+        // 3 + 10 is more than the 8 in that box: the whole box, the rest 5 from the "Eingang"
+        $this->assertSame(ItemStock::INCOMING, $sourceOf([['id' => $cups->id, 'quantity' => 3, 'box' => $partBox->id], ['id' => $cups->id, 'quantity' => 10]]));
+    }
+
+    public function test_the_free_pieces_beside_a_box_taken_elsewhere_are_not_reduced_twice(): void
+    {
+        [$box, $cups] = $this->partyBox(cupsInBox: 12, cupsOnShelf: 20);
+        $this->confirmed([$box], now()->addDays(2), now()->addDays(4));
+        $period = ['from' => now()->addDays(3)->toIso8601String(), 'to' => now()->addDays(5)->toIso8601String()];
+
+        $line = $this->check([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 5]], $period)[1];
+        $this->assertSame(20, $line['free']);
     }
 
     /**
