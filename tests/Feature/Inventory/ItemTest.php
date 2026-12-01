@@ -133,11 +133,11 @@ class ItemTest extends TestCase
     {
         $actor = $this->userWithPermissions('inventory.view', 'inventory.retire');
         $room = Location::factory()->create();
-        $ties = Item::factory()->bulk(100)->stockedAt($room)->create();
+        $ties = Item::factory()->bulk(100, 'Rollen')->stockedAt($room)->create();
 
         $this->actingAs($actor)->post("/inventory/items/{$ties->id}/retire", ['reason' => 'consumed', 'quantity' => 30, 'note' => 'Party'])
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('success', "30 Stück von {$ties->number} als verbraucht ausgebucht.");
+            ->assertSessionHas('success', "30 Rollen von {$ties->number} als verbraucht ausgebucht.");
 
         $ties->refresh();
         $this->assertSame(70, $ties->quantity);
@@ -149,7 +149,7 @@ class ItemTest extends TestCase
     public function test_a_bulk_item_used_up_stays_to_be_filled_up_again(): void
     {
         $actor = $this->userWithPermissions('inventory.view', 'inventory.retire');
-        $ties = Item::factory()->bulk(10)->stockedAt()->create();
+        $ties = Item::factory()->bulk(10, 'Rollen')->stockedAt()->create();
 
         $this->actingAs($actor)->post("/inventory/items/{$ties->id}/retire", ['reason' => 'consumed', 'quantity' => 11])->assertSessionHasErrors('quantity');
         $this->actingAs($actor)->post("/inventory/items/{$ties->id}/retire", ['reason' => 'consumed', 'quantity' => 10])->assertSessionHasNoErrors();

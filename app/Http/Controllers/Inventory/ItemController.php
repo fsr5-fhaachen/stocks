@@ -231,7 +231,8 @@ class ItemController extends Controller
     public function retire(Request $request, Item $item, RetireItem $retireItem): RedirectResponse
     {
         $validated = $request->validate([
-            'reason' => ['required', Rule::enum(RetireReason::class)],
+            // "zurückgebucht" is internal; "verbraucht" only for consumables, like consume()
+            'reason' => ['required', Rule::in($this->retireReasonsFor($item))],
             'note' => ['nullable', 'string', 'max:2000'],
             'quantity' => ['nullable', 'integer', 'min:1'],
             // bulk item: the place the pieces come from (item_stocks.place_key)
@@ -386,6 +387,21 @@ class ItemController extends Controller
             // bulk items below their minimum stock or with a place below its target
             'short' => Item::short()->count(),
         ]);
+    }
+
+    /**
+     * Values of the reasons an item can be retired with.
+     *
+     * @return list<string>
+     */
+    private function retireReasonsFor(Item $item): array
+    {
+        $reasons = array_column(RetireReason::choices(), 'value');
+        if ($item->kind === ItemKind::Bulk && ItemUnit::isConsumable($item->unit)) {
+            $reasons[] = RetireReason::Consumed->value;
+        }
+
+        return $reasons;
     }
 
     /**

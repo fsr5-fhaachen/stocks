@@ -3,7 +3,7 @@
     title="Erfassen"
     description="Neue Gegenstände Schritt für Schritt anlegen und gleich das Etikett drucken, oder neue Stücke eines vorhandenen Mengenartikels einbuchen."
   >
-    <UiButton variant="ghost" icon="arrow-left" href="/inventory/items">
+    <UiButton variant="ghost" icon="arrow-left" :href="url('/inventory/items')">
       Zur Liste
     </UiButton>
   </UiPageHeader>
@@ -55,7 +55,7 @@
         v-if="can('labels.print') && unprintedInRound.length"
         variant="secondary"
         icon="print"
-        :href="`/labels/print?items=${unprintedInRound.join(',')}`"
+        :href="url(`/labels/print?items=${unprintedInRound.join(',')}`)"
       >
         {{ unprintedInRound.length }} Etiketten drucken
       </UiButton>
@@ -183,7 +183,7 @@
         <UiButton
           variant="secondary"
           icon="print"
-          :href="`/labels/print?items=${unprintedResult.join(',')}`"
+          :href="url(`/labels/print?items=${unprintedResult.join(',')}`)"
         >
           Etikett drucken
         </UiButton>
@@ -197,7 +197,9 @@
       <UiButton
         variant="secondary"
         :href="
-          resultItems.length === 1 ? resultItems[0].href : '/inventory/items'
+          resultItems.length === 1
+            ? resultItems[0].href
+            : url('/inventory/items')
         "
       >
         {{ resultItems.length === 1 ? "Zum Gegenstand" : "Zur Liste" }}
@@ -415,7 +417,9 @@
               />
               <p v-else class="text-sm text-ink-muted">
                 Es ist kein Drucker angelegt.
-                <UiLink v-if="can('labels.manage')" href="/labels/printers"
+                <UiLink
+                  v-if="can('labels.manage')"
+                  :href="url('/labels/printers')"
                   >Drucker anlegen</UiLink
                 >
               </p>
@@ -763,7 +767,7 @@ const duplicate = ref<BulkMatch | null>(null);
 let duplicateTimer: ReturnType<typeof setTimeout> | undefined;
 const findBulk = async (query: string): Promise<BulkMatch[]> => {
   const response = await fetch(
-    `/inventory/stock-in/search?q=${encodeURIComponent(query)}`,
+    url(`/inventory/stock-in/search?q=${encodeURIComponent(query)}`),
     { headers: { Accept: "application/json" } },
   );
   return response.ok ? response.json() : [];

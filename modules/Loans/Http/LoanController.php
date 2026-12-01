@@ -6,6 +6,7 @@ use App\Enums\RetireReason;
 use App\Http\Controllers\Controller;
 use App\Models\Item;
 use App\Models\ItemStock;
+use App\Models\ItemUnit;
 use App\Models\User;
 use App\Support\QrCode;
 use App\Support\Settings;
@@ -522,7 +523,7 @@ class LoanController extends Controller
     {
         return $loan->positions()->with(['item.condition', 'boxChecks'])->get()->map(fn (LoanItem $position) => [
             'id' => $position->id,
-            'item' => [...$position->item->only(['id', 'number']), 'name' => $position->item->name, 'unit' => $position->item->unit, 'kind' => $position->item->kind->value, 'is_container' => $position->item->is_container, 'stock' => $position->item->quantity],
+            'item' => [...$position->item->only(['id', 'number']), 'name' => $position->item->name, 'unit' => $position->item->unit, 'kind' => $position->item->kind->value, 'is_container' => $position->item->is_container, 'stock' => $position->item->quantity, 'consumable' => $position->item->isBulk() && ItemUnit::isConsumable($position->item->unit)],
             'quantity' => $position->quantity,
             'condition' => $position->condition_at_issue ?? $position->item->condition->name,
             'check' => $checks[$position->id] ?? null,

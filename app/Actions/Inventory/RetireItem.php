@@ -43,14 +43,23 @@ class RetireItem
             return;
         }
 
-        if ($item->contents()->exists() || $item->stocksInside()->where('quantity', '>', 0)->exists()) {
-            throw ValidationException::withMessages(['item' => 'In der Box liegen noch Gegenstände. Räume sie erst aus.']);
-        }
-        if ($item->isBulk() && ($away = $this->extensions->awayQuantity($item)) > 0) {
-            throw ValidationException::withMessages(['item' => "{$away} {$item->unit} von {$item->number} sind gerade weg (verliehen oder vermisst). Ganz ausmustern geht erst danach."]);
-        }
-
         DB::transaction(function () use ($actor, $item, $reason, $note) {
+            // checked under a lock of the row, so nothing is lent or packed in between
+            $locked = Item::lockForUpdate()->findOrFail($item->id);
+            if ($locked->isRetired()) {
+                throw ValidationException::withMessages(['item' => "{$item->number} ist schon ausgemustert."]);
+            }
+            if ($lock = $this->extensions->lockOf($locked)) {
+                throw ValidationException::withMessages(['item' => $lock]);
+            }
+            if ($locked->contents()->exists() || $locked->stocksInside()->where('quantity', '>', 0)->exists()) {
+                throw ValidationException::withMessages(['item' => 'In der Box liegen noch Gegenstände. Räume sie erst aus.']);
+            }
+            if ($locked->isBulk() && ($away = $this->extensions->awayQuantity($locked)) > 0) {
+                throw ValidationException::withMessages(['item' => "{$away} {$locked->unit} von {$locked->number} sind gerade weg (verliehen oder vermisst). Ganz ausmustern geht erst danach."]);
+            }
+            $item->setRawAttributes($locked->getAttributes(), true);
+
             $from = $item->place();
             $quantity = $item->quantity;
             // used up consumables get their own kind of row, other reasons go into the note

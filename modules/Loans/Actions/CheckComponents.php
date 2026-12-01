@@ -107,12 +107,16 @@ class CheckComponents
         }
         $item = $row->item;
         $lines = [];
+        // returns of two loans of the same item (a set lent twice) must not overwrite what the other
+        // added: lock the item before reading what is missing at it (call inside DB::transaction())
+        Item::whereKey($item->id)->lockForUpdate()->first();
+        $components = $item->components()->get();
 
         if ($row->isBulk()) {
             // sets: only what is entered counts, added to what was missing over all sets
             $checks = $row->componentChecks()->where('phase', LoanComponentCheck::RETURN)->where('missing', '>', 0)->get()->keyBy('item_component_id');
             $missing = [];
-            foreach ($item->components()->get() as $component) {
+            foreach ($components as $component) {
                 if ($check = $checks->get($component->id)) {
                     $missing[$component->id] = min($component->missing + $check->missing, ItemComponents::maxMissing($item, $component));
                     $lines[] = "{$check->missing} × {$component->name}";
@@ -122,10 +126,14 @@ class CheckComponents
                 $this->apply($item, $missing);
             }
         } else {
+            // a row without a check at the issue (issued before components were checked, or the
+            // component added since) compares with what was known missing at the item, as the
+            // return page shows it (LoanComponents::forReturn())
             $atIssue = $row->componentChecks()->where('phase', LoanComponentCheck::ISSUE)->pluck('missing', 'item_component_id');
+            $known = $components->pluck('missing', 'id');
             $checks = $this->settle($row, LoanComponentCheck::RETURN);
             foreach ($checks as $check) {
-                $more = $check->missing - (int) ($atIssue[$check->item_component_id] ?? 0);
+                $more = $check->missing - (int) ($atIssue[$check->item_component_id] ?? $known[$check->item_component_id] ?? 0);
                 if ($more > 0) {
                     $lines[] = "{$more} × {$check->name}";
                 }

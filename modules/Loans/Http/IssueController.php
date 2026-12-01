@@ -47,7 +47,13 @@ class IssueController extends Controller
         $this->issueLoan->prepare($loan);
         $loan->load(['responsible.council', 'responsible.faculty.council', 'borrower', 'event']);
         // what left before (partial issue) is not part of the page
-        $rows = $loan->loanItems()->whereNull('issued_at')->with(['item.components', 'boxChecks', 'componentChecks'])->get();
+        $rows = $loan->loanItems()->whereNull('issued_at')->with([
+            'item.components',
+            // places of bulk positions to take the pieces from: "Eingang" first, then by code
+            'item.stocks' => fn ($query) => $query->where('quantity', '>', 0)->with(['location', 'container']),
+            'boxChecks',
+            'componentChecks',
+        ])->get();
         $snapshot = $documents->issueSnapshot($loan, $request->user());
 
         return Inertia::render('Loans::Loans/Issue', [
@@ -69,7 +75,9 @@ class IssueController extends Controller
                 'stock' => $row->item->quantity,
                 // bulk position: places with pieces to take them from, and the chosen one
                 'sources' => $row->parent_id === null && $row->isBulk()
-                    ? $row->item->stocks()->where('quantity', '>', 0)->with(['location', 'container'])->get()->map(fn (ItemStock $stock) => $stock->summary())->values()->all()
+                    ? $row->item->stocks
+                        ->sortBy(fn (ItemStock $stock) => ($stock->place_key === ItemStock::INCOMING ? '0' : '1').($stock->location?->full_code ?? $stock->container?->number), SORT_NATURAL)
+                        ->map(fn (ItemStock $stock) => $stock->summary())->values()->all()
                     : [],
                 'source_key' => $row->source_key,
                 'box_checks' => $row->boxChecks->map(fn (LoanBoxCheck $check) => "kontrolliert von {$check->name} am {$check->checked_at->format('d.m. H:i')} (".count($check->ticks)." von {$check->total})")->all(),

@@ -232,6 +232,45 @@ class ComponentChecksTest extends LoansTestCase
         $this->assertSame(1, LoanComponentCheck::count());
     }
 
+    public function test_a_row_issued_without_component_checks_compares_with_the_item(): void
+    {
+        // issued before components were checked: the row has no checks of the issue, the item
+        // already missed a screwdriver
+        $case = $this->toolCase();
+        $ids = $this->componentIds($case);
+        $loan = $this->issued([$case]);
+        $row = $loan->positions()->firstOrFail();
+        $row->componentChecks()->delete();
+        $case->components()->update(['missing' => 0]);
+        $case->components()->whereKey($ids['Schraubendreher'])->update(['missing' => 1]);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->get("/loans/{$loan->id}/return")->assertInertia(fn ($page) => $page->where('rows.0.components.list.1.before', 1));
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['row_id' => $row->id]);
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/rows/{$row->id}/components", ['missing' => [$ids['Hammer'] => 0, $ids['Schraubendreher'] => 1]])->assertSessionHasNoErrors();
+        $this->returnSigned($loan);
+
+        $this->assertNull($row->refresh()->return_state);
+        $this->assertSame(LoanStatus::Closed, $loan->refresh()->status);
+        $this->assertSame(['Hammer' => 0, 'Schraubendreher' => 1], $case->components()->pluck('missing', 'name')->all());
+    }
+
+    public function test_returns_of_the_same_set_add_up(): void
+    {
+        $sets = $this->cutlery();
+        $ids = $this->componentIds($sets);
+        $admin = $this->admin();
+        foreach ([[1, 2], [3, 4]] as [$from, $to]) {
+            $loan = $this->issued([[$sets, 2]], now()->addDays($from), now()->addDays($to));
+            $row = $loan->positions()->firstOrFail();
+            $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['row_id' => $row->id, 'quantity' => 2]);
+            $this->actingAs($admin)->post("/loans/{$loan->id}/return/rows/{$row->id}/components", ['missing' => [$ids['Messer'] => 2]])->assertSessionHasNoErrors();
+            $this->returnSigned($loan);
+        }
+
+        $this->assertSame(['Messer' => 4, 'Gabel' => 0], $sets->components()->pluck('missing', 'name')->all());
+    }
+
     public function test_a_tick_can_be_taken_back_and_only_open_rows_take_ticks(): void
     {
         $case = $this->toolCase();

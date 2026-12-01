@@ -28,6 +28,22 @@ Alle Annahmen der Übergabe hat Maurice am 01.12. bestätigt; Einzelheiten in [C
 
 **Unbestätigte und abgelehnte Anfragen werden nach 30 Tagen gelöscht** (`catalog:prune`, einstellbar), angenommene bleiben bei ihrer Buchung.
 
+## 2026-12-01 · Offene Fragen geklärt, Aufräumen
+
+**„Erinnerung senden“ von Hand erzwingt die E-Mail** (Entscheidung von Maurice): Schickt ein Mitglied eine Nachricht von Hand, geht die E-Mail an den Entleiher, auch wenn er sie auf der Verleihseite abgeschaltet hat (`LoanEventNotification::forcesMail()`). Push folgt weiter seinen Einstellungen. Das Fenster sagt das ausdrücklich; ohne E-Mail-Adresse warnt es, dass nur Push rausgeht. Automatische Erinnerungen folgen weiter den Einstellungen. Grund: Wer von Hand schickt, will, dass es ankommt. Verworfen: auch Push erzwingen; Einstellung immer beachten (dann käme beim Knopfdruck nichts an).
+
+**Abholort:** Es gilt, was in den Einstellungen unter `loans.pickup_place` steht (leer: Anschrift der Organisation). Keine weitere Logik.
+
+**Tabellen-Import gestrichen** (Entscheidung von Maurice): Der Import aus einer Tabelle (Phase 1) kommt nicht. Gegenstände kommen über „Erfassen“ ins System.
+
+**Push-Test auf echten Geräten bleibt auf der Warteliste.** Push ist gebaut und automatisch getestet; der Test am iPhone, Android und PC folgt später.
+
+**Keine SMS, vorerst** (Entscheidung von Maurice): Nachrichten gehen per E-Mail und Push. SMS ist Future Work und kommt vielleicht irgendwann; der Kern (`NotificationEvents`, `StocksNotification`) ist darauf vorbereitet, einen weiteren Kanal aufzunehmen.
+
+**Neue Dev-Adresse `dev.stocks.fsr5.de`** statt `stocks-dev.proxy.sntg.eu` (Workflow `deploy-dev.yml`, `DEPLOY.md`). Runner-Gruppe und Label `stocks-dev` bleiben.
+
+**Paketnamen `fsr5-fhaachen/stocks`** (Composer) und `@fsr5-fhaachen/stocks` (npm) statt eines persönlichen Namens.
+
 ## 2026-11-28 · Boxen immer zum Aufklappen, kein Schalter „Nach Boxen“
 
 **Der Schalter „Nach Boxen gruppieren“ entfällt** (Entscheidung von Maurice): Boxen sind in der Liste immer zugeklappt und laden ihren Inhalt beim Aufklappen, auch mit Suche und Filtern (vorher war die Liste dann flach und „Art: Boxen“ zeigte keinen Inhalt). Ohne Suche und Filter steht der Inhalt nur unter seiner Box. Ersetzt die Einträge vom 23.11. und 26.11. (Schalter, Cookie).
@@ -208,11 +224,11 @@ Gehört zu Phase 5, keine neue Phase. Entscheidungen von Maurice vom 15.11. und 
 
 **Chat-Nachrichten gebündelt** (eine Benachrichtigung je 15 Minuten und Seite, solange nichts gelesen wurde), über einen Cache-Schlüssel, den das Lesen löscht.
 
-**Abholort als Einstellung** (`loans.pickup_place`, leer: Anschrift der Organisation), **Zusatztexte je Nachricht** statt frei gestalteter Mails. Offen bei Maurice: Abholort und Wortlaut prüfen, SMS (Frage 6 des Gesamtplans, frühestens Phase 7).
+**Abholort als Einstellung** (`loans.pickup_place`, leer: Anschrift der Organisation), **Zusatztexte je Nachricht** statt frei gestalteter Mails. Abholort und SMS entschieden am 01.12.2026 (siehe dort).
 
 **Kein Webpush ohne Paketquelle in der Entwicklungsumgebung:** Packagist war aus der Cloud nicht erreichbar; `composer.lock` wurde aus den Quellen auf GitHub mit denselben Adressen wie bei Packagist erzeugt (9 neue Pakete, keine bestehenden geändert). `php-http/discovery` bringt ein Composer-Plugin mit, das in `allow-plugins` abgeschaltet ist; es wird nicht gebraucht.
 
-**Ergebnis des Push-Tests auf echten Geräten:** offen. Maurice prüft auf stocks-dev iPhone (vom Home-Bildschirm), Android und PC (Profil › „Push auf diesem Gerät einschalten“, „Testbenachrichtigung senden“). Ergebnis hier eintragen.
+**Ergebnis des Push-Tests auf echten Geräten:** auf der Warteliste (01.12.2026). Geprüft wird auf der Dev-Instanz iPhone (vom Home-Bildschirm), Android und PC (Profil › „Push auf diesem Gerät einschalten“, „Testbenachrichtigung senden“). Ergebnis hier eintragen.
 
 ## 2026-11-12 · Review von Phase 3 und 4
 

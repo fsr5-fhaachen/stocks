@@ -35,7 +35,7 @@ class StockController extends Controller
             ->where('place_key', ItemStock::INCOMING)
             ->where('quantity', '>', 0)
             ->whereHas('item', fn ($query) => $query->whereNull('retired_at'))
-            ->with(['item.homeLocation', 'item.homeContainer'])
+            ->with(['item.homeLocation', 'item.homeContainer', 'item.stocks.location', 'item.stocks.container'])
             ->latest('updated_at')
             ->get()
             ->map(fn (ItemStock $stock) => [
@@ -46,7 +46,7 @@ class StockController extends Controller
                 'quantity' => $stock->quantity,
                 'since' => $stock->updated_at?->toIso8601String(),
                 'home' => Item::placeSummary($stock->item->home()),
-                'stocks' => $stock->item->stocks()->get()->map(fn (ItemStock $entry) => $entry->summary())->values(),
+                'stocks' => $stock->item->stocks->map(fn (ItemStock $entry) => $entry->summary())->values(),
             ]);
 
         // below the minimum stock, or places below their target, with what "Auffüllen" can bring

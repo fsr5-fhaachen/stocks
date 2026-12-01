@@ -4,7 +4,7 @@ Inventar- und Verleihsoftware für Fachschaften: was besitzen wir, wo liegt es, 
 
 Stocks baut auf der Struktur von [Portals](https://github.com/fsr5-fhaachen/portals) auf: Laravel 13, PHP 8.5, Inertia 3, Vue 3 mit TypeScript, Tailwind und Octane mit Swoole.
 
-> **Stand:** Phase 6. Kern, Inventar, Etiketten, Verleih mit Verleihseite für Entleiher, Benachrichtigungen per Mail und Push, das Modul Kiosk und die öffentliche Seite (Katalog für Gäste und Fachschaftsräte, Anfragen) sind fertig.
+> **Stand:** Phase 6. Kern, Inventar mit geführtem Erfassen (auch per Barcode der Verpackung) und Mengenartikeln mit Bestand je Platz, Etiketten, Verleih mit Verleihseite für Entleiher, Benachrichtigungen per Mail und Push, das Modul Kiosk und die öffentliche Seite (Katalog für Gäste und Fachschaftsräte, Anfragen) sind fertig.
 
 ## Inhalt
 

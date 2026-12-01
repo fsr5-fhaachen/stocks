@@ -415,16 +415,6 @@ class IssueLoan
     }
 
     /**
-     * Rows of the contents of leaving boxes that are not ticked: they do not leave. The item is
-     * taken out of its box and put where the box stands (without place if the box has none); its
-     * row and the rows of its own contents leave the loan, so neither the material list nor the
-     * return expects them. Ticked rows inside an unticked one stay with it.
-     *
-     * @param  Collection<int, LoanItem>  $leaving
-     *
-     * @throws ValidationException
-     */
-    /**
      * Place a bulk position takes its pieces from (StockBook::sourceOf). Without a choice and with
      * no pieces at any place, the place pieces that came back but wait to be put away go to.
      *
@@ -482,6 +472,16 @@ class IssueLoan
         }
     }
 
+    /**
+     * Rows of the contents of leaving boxes that are not ticked: they do not leave. The item is
+     * taken out of its box and put where the box stands (without place if the box has none); its
+     * row and the rows of its own contents leave the loan, so neither the material list nor the
+     * return expects them. Ticked rows inside an unticked one stay with it.
+     *
+     * @param  Collection<int, LoanItem>  $leaving
+     *
+     * @throws ValidationException
+     */
     private function leaveBehind(User $actor, Loan $loan, Collection $leaving): void
     {
         foreach ($leaving as $position) {

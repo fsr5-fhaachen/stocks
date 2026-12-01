@@ -137,13 +137,23 @@ class ShortLinkController extends Controller
             return [];
         }
 
-        // bulk pieces in the box show the quantity in this box, with its target quantity
-        return BoxContents::of($box, ['photos', 'components'])->map(fn (array $entry) => [
-            ...collect(BoxContents::fields($entry))->except(['id'])->all(),
-            'components' => $this->componentsOf($entry['item']),
-            'photo_url' => $this->photoUrl($entry['item']->photos->first(), thumb: true),
-            'contents' => $entry['stock'] === null && $entry['item']->is_container ? $this->contents($entry['item'], $depth + 1) : [],
-        ])->all();
+        // bulk pieces in the box show the quantity in this box, with its target quantity; ids and
+        // keys of places stay internal. Nested boxes always show their contents, also without
+        // their own "Inhalt öffentlich zeigen": otherwise nobody sees what is in them.
+        return BoxContents::of($box, ['photos', 'components'])->map(function (array $entry) use ($depth) {
+            $fields = collect(BoxContents::fields($entry))->except(['id', 'key'])->all();
+            if ($fields['stock'] !== null) {
+                unset($fields['stock']['key']);
+            }
+            $item = $entry['item'];
+
+            return [
+                ...$fields,
+                'components' => $this->componentsOf($item),
+                'photo_url' => $this->photoUrl($item->photos->first(), thumb: true),
+                'contents' => $entry['stock'] === null && $item->is_container ? $this->contents($item, $depth + 1) : [],
+            ];
+        })->all();
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Actions\Inventory\StockBook;
 use App\Enums\ItemKind;
 use App\Enums\RetireReason;
 use App\Models\Item;
+use App\Models\ItemUnit;
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +92,7 @@ class ChangePositions
      * Pieces of a bulk position used up or retired before the issue ("Verbraucht", "Ausmustern"
      * in the position list): they leave the inventory from the place the position takes them from,
      * and the position shrinks; at 0 it goes. Pieces already issued are counted at the return.
+     * Only consumables can be used up (as ItemController::consume).
      *
      * @throws ValidationException
      */
@@ -103,8 +105,20 @@ class ChangePositions
         if ($quantity < 1 || $quantity > $position->quantity) {
             throw ValidationException::withMessages(['quantity' => "Die Menge muss zwischen 1 und {$position->quantity} liegen."]);
         }
+        if ($reason === RetireReason::Consumed && ! ItemUnit::isConsumable($position->item->unit)) {
+            throw ValidationException::withMessages(['reason' => 'Nur Verbrauchsartikel können als verbraucht ausgebucht werden.']);
+        }
 
         DB::transaction(function () use ($actor, $loan, $position, $quantity, $reason, $note) {
+            // a request sent twice must not take the pieces off twice: check the position again
+            // under the lock of the loan
+            $loan->lockForTask();
+            $this->ensureOpen($loan);
+            $current = LoanItem::whereKey($position->id)->lockForUpdate()->first();
+            if ($current === null || $current->issued_at !== null || $quantity > $current->quantity) {
+                throw ValidationException::withMessages(['quantity' => 'Die Position hat sich inzwischen geändert. Lade die Seite neu.']);
+            }
+            $position->setRawAttributes($current->getAttributes(), true);
             $item = $position->item;
             $source = StockBook::sourceOf($item, $position->source_key, 'quantity');
             $this->stock->remove($actor, $item, $source, $quantity, $reason, trim("Aus {$loan->number}. ".(string) $note));

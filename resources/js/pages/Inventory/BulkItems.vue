@@ -6,14 +6,14 @@
     <UiButton
       variant="secondary"
       icon="cubes"
-      href="/inventory/items?kind=bulk"
+      :href="url('/inventory/items?kind=bulk')"
     >
       Alle Mengenartikel
     </UiButton>
     <UiButton
       v-if="can('inventory.edit')"
       icon="truck-ramp-box"
-      href="/inventory/capture?mode=stock"
+      :href="url('/inventory/capture?mode=stock')"
     >
       Nachbuchen
     </UiButton>
@@ -37,7 +37,7 @@
         >
           <div class="min-w-0 flex-1 space-y-1">
             <p class="break-words">
-              <UiLink :href="`/inventory/items/${row.id}`">{{
+              <UiLink :href="url(`/inventory/items/${row.id}`)">{{
                 row.name
               }}</UiLink>
               <span class="ml-2 font-mono text-xs text-ink-muted">{{
@@ -90,7 +90,9 @@
           class="space-y-2 px-4 py-3 sm:px-6"
         >
           <p class="break-words">
-            <UiLink :href="`/inventory/items/${row.id}`">{{ row.name }}</UiLink>
+            <UiLink :href="url(`/inventory/items/${row.id}`)">{{
+              row.name
+            }}</UiLink>
             <span class="ml-2 font-mono text-xs text-ink-muted">{{
               row.number
             }}</span>
@@ -154,6 +156,8 @@
 import { ref } from "vue";
 import { router } from "@inertiajs/vue3";
 
+const { url } = useSurface();
+
 type IncomingRow = {
   id: number;
   number: string;
@@ -192,7 +196,7 @@ const packing = ref<IncomingRow | null>(null);
 const filling = ref<string | null>(null);
 const fill = (code: string) =>
   router.post(
-    "/inventory/stocks/fill",
+    url("/inventory/stocks/fill"),
     { code },
     {
       preserveScroll: true,

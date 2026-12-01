@@ -271,32 +271,39 @@ const apply = async () => {
   }
   applying.value = true;
   applyError.value = null;
-  const images: ProductSuggestion["images"] = [];
-  for (const index of chosen.value.filter((i) => !broken.value.includes(i))) {
-    const response = await fetch(imageUrl(index)).catch(() => null);
-    if (!response?.ok) {
-      applyError.value = "Ein Bild ließ sich nicht laden und fehlt.";
-      continue;
+  try {
+    const images: ProductSuggestion["images"] = [];
+    for (const index of chosen.value.filter((i) => !broken.value.includes(i))) {
+      const response = await fetch(imageUrl(index)).catch(() => null);
+      if (!response?.ok) {
+        applyError.value = "Ein Bild ließ sich nicht laden und fehlt.";
+        continue;
+      }
+      const file = new File(
+        [await response.blob()],
+        `${result.value.code}-${index + 1}.jpg`,
+        { type: "image/jpeg" },
+      );
+      images.push({
+        file: await compressImage(file),
+        ref: `${result.value.code}:${index}`,
+      });
     }
-    const file = new File(
-      [await response.blob()],
-      `${result.value.code}-${index + 1}.jpg`,
-      { type: "image/jpeg" },
-    );
-    images.push({
-      file: await compressImage(file),
-      ref: `${result.value.code}:${index}`,
+    emit("apply", {
+      name: takeName.value && name.value.trim() ? name.value.trim() : null,
+      description:
+        takeDescription.value && description.value.trim()
+          ? description.value.trim()
+          : null,
+      images,
     });
+  } catch {
+    applyError.value =
+      "Die Bilder ließen sich nicht übernehmen. Versuch es noch einmal.";
+    return;
+  } finally {
+    applying.value = false;
   }
-  emit("apply", {
-    name: takeName.value && name.value.trim() ? name.value.trim() : null,
-    description:
-      takeDescription.value && description.value.trim()
-        ? description.value.trim()
-        : null,
-    images,
-  });
-  applying.value = false;
   if (!applyError.value) {
     result.value = null;
   }

@@ -3,8 +3,11 @@
 namespace Modules\Loans\Tests;
 
 use App\Actions\Inventory\StockBook;
+use App\Enums\RetireReason;
 use App\Models\ItemStock;
 use App\Models\Location;
+use Illuminate\Validation\ValidationException;
+use Modules\Loans\Actions\ChangePositions;
 
 /**
  * Bulk positions: the place chosen when adding ("Einpacken" into a loan) and pieces used up or
@@ -65,6 +68,61 @@ class TakeOffTest extends LoansTestCase
         $manager = $this->userWithPermissions('loans.view', 'loans.manage', 'inventory.view', 'inventory.move');
         $this->actingAs($manager)->post("/loans/{$loan->id}/positions/{$position->id}/take-off", ['quantity' => 1, 'reason' => 'defective'])->assertForbidden();
         $this->actingAs($manager)->post("/loans/{$loan->id}/positions/{$position->id}/take-off", ['quantity' => 1, 'reason' => 'consumed'])->assertSessionHasNoErrors();
+    }
+
+    public function test_only_consumables_can_be_used_up(): void
+    {
+        $cable = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Meter']);
+        $tape = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen']);
+        $loan = $this->confirmed([[$cable, 4], [$tape, 4]]);
+        $cableRow = $loan->positions()->where('item_id', $cable->id)->sole();
+        $tapeRow = $loan->positions()->where('item_id', $tape->id)->sole();
+        $mover = $this->userWithPermissions('loans.view', 'loans.manage', 'inventory.view', 'inventory.move');
+
+        // the page offers "verbraucht" only for consumables
+        $this->actingAs($mover)->get("/loans/{$loan->id}")->assertInertia(fn ($page) => $page
+            ->where('positions.0.item.consumable', false)
+            ->where('positions.1.item.consumable', true));
+
+        $this->actingAs($mover)->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'consumed'])
+            ->assertSessionHasErrors('reason');
+        $this->actingAs($this->admin())->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'consumed'])
+            ->assertSessionHasErrors('reason');
+        $this->assertSame(4, $cableRow->refresh()->quantity);
+        $this->assertSame(10, $cable->refresh()->quantity);
+        $this->assertSame(10, ItemStock::for($cable, $this->shelf)->quantity);
+
+        // a consumable only needs inventory.move; retiring a non-consumable still works
+        $this->actingAs($mover)->post("/loans/{$loan->id}/positions/{$tapeRow->id}/take-off", ['quantity' => 1, 'reason' => 'consumed'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(3, $tapeRow->refresh()->quantity);
+        $this->assertSame(9, $tape->refresh()->quantity);
+        $this->actingAs($mover)->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'defective'])
+            ->assertForbidden();
+        $this->actingAs($this->admin())->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'defective'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(3, $cableRow->refresh()->quantity);
+    }
+
+    public function test_a_take_off_sent_twice_removes_the_pieces_once(): void
+    {
+        $tape = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen']);
+        $loan = $this->confirmed([[$tape, 6]]);
+        // both requests loaded the position before either booked
+        $first = $loan->positions()->sole();
+        $second = $loan->positions()->sole();
+
+        app(ChangePositions::class)->takeOff($this->admin(), $loan, $first, 6, RetireReason::Consumed);
+        try {
+            app(ChangePositions::class)->takeOff($this->admin(), $loan->fresh(), $second, 6, RetireReason::Consumed);
+            $this->fail('The second take-off was not refused.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('quantity', $exception->errors());
+        }
+
+        $this->assertSame(0, $loan->positions()->count());
+        $this->assertSame(4, $tape->refresh()->quantity);
+        $this->assertSame(4, ItemStock::for($tape, $this->shelf)->quantity);
     }
 
     private function stock(): StockBook

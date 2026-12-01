@@ -4,6 +4,7 @@ namespace App\Support\Inventory;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -22,8 +23,9 @@ use Illuminate\Support\Facades\Schema;
  *   number; scanning that number leads to the root;
  * - the root has no place any more, its home stays.
  *
- * Bulk rows of loans that came back but were not put away yet count as put away: in the old model
- * their pieces were at the place of the item already.
+ * Bulk rows of loans that came back and were inspected but not put away yet count as put away: in
+ * the old model their pieces were at the place of the item already. Rows not inspected yet stay
+ * away with their whole quantity, the inspection books them (consumed, missing, back into a box).
  */
 class StockMigration
 {
@@ -76,6 +78,10 @@ class StockMigration
 
         foreach ($members as $member) {
             $here = (int) $member->quantity - ($lent[$member->id] ?? 0) - ($missing[$member->id] ?? 0);
+            if ($here < 0) {
+                // more lent or missing than the part had: the data were broken before, keep a trace
+                Log::warning('Stock migration: negative quantity of a bulk part left out', ['item_id' => $member->id, 'number' => $member->number, 'quantity' => $here]);
+            }
             if ($here > 0) {
                 $key = self::keyOf($member->location_id, $member->container_id);
                 $stocks[$key] ??= ['location_id' => $member->location_id, 'container_id' => $member->container_id, 'quantity' => 0];
@@ -142,8 +148,9 @@ class StockMigration
     }
 
     /**
-     * Pieces of bulk items that are lent (issued, not back, of an issued loan) and still missing
-     * after a return, by item id.
+     * Pieces of bulk items that are away, by item id: lent (issued, not back, of an issued loan) or
+     * back but not inspected yet (the whole row, as Modules\Loans\Support\LoanAwayItems counts it
+     * before the inspection), and still missing after a return.
      *
      * @param  list<int>  $itemIds
      * @return array{0: array<int, int>, 1: array<int, int>}
@@ -159,6 +166,20 @@ class StockMigration
             ->selectRaw('loan_items.item_id, SUM(loan_items.quantity) as pieces')
             ->groupBy('loan_items.item_id')
             ->pluck('pieces', 'item_id');
+        $uninspected = DB::table('loan_items')
+            ->join('loans', 'loans.id', '=', 'loan_items.loan_id')
+            ->where('loans.status', '!=', 'cancelled')
+            ->whereNotNull('loan_items.issued_at')
+            ->whereNotNull('loan_items.returned_at')
+            ->whereNull('loan_items.inspected_at')
+            ->whereNull('loan_items.stowed_at')
+            ->whereIn('loan_items.item_id', $itemIds)
+            ->selectRaw('loan_items.item_id, SUM(loan_items.quantity) as pieces')
+            ->groupBy('loan_items.item_id')
+            ->pluck('pieces', 'item_id');
+        foreach ($uninspected as $id => $pieces) {
+            $lent[$id] = ($lent[$id] ?? 0) + (int) $pieces;
+        }
         $missing = DB::table('loan_items')
             ->whereNull('missing_resolution')
             ->where('missing_quantity', '>', 0)
@@ -174,15 +195,20 @@ class StockMigration
     }
 
     /**
-     * Bulk rows that came back (positions and contents of boxes, inspected or not): in the old
+     * Bulk rows that came back and were inspected (positions and contents of boxes): in the old
      * model their pieces were at the place of the item already, so they count as put away. The new
      * model counts pieces as away until stowed_at is set (Modules\Loans\Support\LoanAwayItems).
+     *
+     * Rows not inspected yet stay as they are and count as away (awayPieces()): the inspection
+     * takes used up pieces off the quantity only, keeps missing ones on the row and puts the
+     * contents of a box back into it, all of which expects the pieces not to lie at a place.
      */
     private static function stowReturnedBulkRows(): void
     {
         $bulkIds = DB::table('items')->where('kind', 'bulk')->pluck('id');
         DB::table('loan_items')
             ->whereNotNull('returned_at')
+            ->whereNotNull('inspected_at')
             ->whereNull('stowed_at')
             ->whereIn('item_id', $bulkIds)
             ->update(['stowed_at' => now()]);

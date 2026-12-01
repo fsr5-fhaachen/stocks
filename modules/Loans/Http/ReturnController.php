@@ -88,9 +88,12 @@ class ReturnController extends Controller
             'quantities.*' => ['integer', 'min:0'],
             // consumables: how many were used up
             'consumed' => ['nullable', 'integer', 'min:0'],
+            // used up consumables in a ticked box, by row id
+            'consumed_quantities' => ['array'],
+            'consumed_quantities.*' => ['integer', 'min:0'],
         ]);
 
-        $row = $this->returnLoan->check($request->user(), $loan, $mode === 'inspect', $validated['code'] ?? null, $validated['row_id'] ?? null, $validated['quantity'] ?? null, $validated['quantities'] ?? [], $validated['consumed'] ?? null);
+        $row = $this->returnLoan->check($request->user(), $loan, $mode === 'inspect', $validated['code'] ?? null, $validated['row_id'] ?? null, $validated['quantity'] ?? null, $validated['quantities'] ?? [], $validated['consumed'] ?? null, $validated['consumed_quantities'] ?? []);
 
         return back()->with('success', "{$row->item->number} abgehakt.");
     }

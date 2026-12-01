@@ -22,7 +22,11 @@
         location.type !== 'building'
       "
       icon="plus"
-      :href="`/inventory/items/create?place=${encodeURIComponent(location.full_code)}`"
+      :href="
+        url(
+          `/inventory/items/create?place=${encodeURIComponent(location.full_code)}`,
+        )
+      "
     >
       Gegenstand hier anlegen
     </UiButton>
@@ -55,7 +59,7 @@
       v-if="can('labels.print')"
       variant="secondary"
       icon="tag"
-      :href="`/labels/print?locations=${location.id}`"
+      :href="url(`/labels/print?locations=${location.id}`)"
     >
       Etikett drucken
     </UiButton>
@@ -63,7 +67,7 @@
       v-if="can('labels.print') && children.length"
       variant="secondary"
       icon="layer-group"
-      :href="`/labels/print?below=${location.id}`"
+      :href="url(`/labels/print?below=${location.id}`)"
     >
       Etiketten für alle Lagerplätze und Fächer darunter
     </UiButton>
@@ -82,10 +86,12 @@
     class="-mt-4 mb-6 flex flex-wrap gap-2 text-sm"
     aria-label="Pfad"
   >
-    <UiLink href="/inventory/locations" variant="muted">Standorte</UiLink>
+    <UiLink :href="url('/inventory/locations')" variant="muted"
+      >Standorte</UiLink
+    >
     <template v-for="parent in path" :key="parent.id">
       <span class="text-ink-muted">›</span>
-      <UiLink :href="`/inventory/locations/${parent.id}`" variant="muted">
+      <UiLink :href="url(`/inventory/locations/${parent.id}`)" variant="muted">
         {{ parent.full_code }}
       </UiLink>
     </template>
@@ -109,7 +115,7 @@
             class="text-ink-muted"
           />
           <UiLink
-            :href="`/inventory/locations/${child.id}`"
+            :href="url(`/inventory/locations/${child.id}`)"
             class="font-mono font-semibold"
           >
             {{ child.full_code }}
@@ -135,7 +141,9 @@
             :icon="['fas', 'box']"
             class="text-ink-muted"
           />
-          <UiLink :href="`/inventory/items/${item.id}`">{{ item.name }}</UiLink>
+          <UiLink :href="url(`/inventory/items/${item.id}`)">{{
+            item.name
+          }}</UiLink>
           <span class="font-mono text-xs text-ink-muted">{{
             item.number
           }}</span>
@@ -165,7 +173,7 @@
             :icon="['fas', 'boxes-stacked']"
             class="text-ink-muted"
           />
-          <UiLink :href="`/inventory/items/${stock.id}`">{{
+          <UiLink :href="url(`/inventory/items/${stock.id}`)">{{
             stock.name
           }}</UiLink>
           <span class="font-mono text-xs text-ink-muted">{{
@@ -293,6 +301,8 @@ import { router } from "@inertiajs/vue3";
 import InventoryStockAddModal from "../../../components/inventory/StockAddModal.vue";
 import InventoryStockEditModal from "../../../components/inventory/StockEditModal.vue";
 
+const { url } = useSurface();
+
 type LocationSummary = {
   id: number;
   parent_id: number | null;
@@ -367,7 +377,7 @@ const retiring = ref<{
 const filling = ref(false);
 const fill = () =>
   router.post(
-    "/inventory/stocks/fill",
+    url("/inventory/stocks/fill"),
     { code: props.location.full_code },
     {
       preserveScroll: true,
