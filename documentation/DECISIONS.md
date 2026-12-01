@@ -2,6 +2,10 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Anfrage als Warenkorb in zwei Schritten
+
+Wunsch von Maurice: wie in einem Shop zuerst sehen, was man gewählt hat, dann die Anfrage stellen. Der Knopf der Leiste heißt „Warenkorb“; die Seite `/anfrage` hat zwei Schritte (Warenkorb, Deine Angaben) ohne neue Route, die Auswahl bleibt im Browser. Verworfen: eigene Route je Schritt (der Server prüft ohnehin alles beim Senden, eine zweite Seite brächte nur einen weiteren Ladevorgang).
+
 ## 2026-12-01 · Öffentliche Seite (Phase 6)
 
 Alle Annahmen der Übergabe hat Maurice am 01.12. bestätigt; Einzelheiten in [CATALOG.md](CATALOG.md).

@@ -5,11 +5,21 @@
       <FontAwesomeIcon icon="arrow-left" class="mr-1" />Zum Katalog
     </UiLink>
     <UiPageHeader
-      title="Anfrage"
-      description="Wir melden uns, sobald wir deine Anfrage geprüft haben. Erst dann ist etwas für dich reserviert."
+      :title="step === 0 ? 'Warenkorb' : 'Deine Angaben'"
+      :description="
+        step === 0
+          ? 'Prüfe, was du ausgewählt hast. Danach gibst du deine Angaben ein und schickst die Anfrage ab.'
+          : 'Wir melden uns, sobald wir deine Anfrage geprüft haben. Erst dann ist etwas für dich reserviert.'
+      "
+    />
+    <UiSteps
+      :steps="['Warenkorb', 'Deine Angaben']"
+      :current="step"
+      :reachable="canContinue ? 1 : 0"
+      @select="goTo"
     />
 
-    <form class="space-y-4" @submit.prevent="submit">
+    <form v-show="step === 0" class="space-y-4" @submit.prevent="goTo(1)">
       <UiCard title="Zeitraum">
         <div class="grid gap-4 sm:grid-cols-2">
           <UiInput
@@ -77,6 +87,55 @@
             :error="form.errors.free_text"
           />
         </div>
+      </UiCard>
+
+      <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+        <UiButton :href="portal.path" variant="secondary" icon="arrow-left"
+          >Weiter stöbern</UiButton
+        >
+        <UiButton
+          type="submit"
+          icon="arrow-right"
+          size="lg"
+          :disabled="!canContinue"
+          >Weiter zu deinen Angaben</UiButton
+        >
+      </div>
+      <p v-if="!canContinue" class="text-sm text-ink-muted sm:text-right">
+        {{ missingForCart }}
+      </p>
+    </form>
+
+    <form v-show="step === 1" class="space-y-4" @submit.prevent="submit">
+      <UiCard title="Deine Anfrage">
+        <dl class="space-y-2 text-sm">
+          <div v-if="selection.from && selection.to">
+            <dt class="text-ink-muted">Zeitraum</dt>
+            <dd>{{ formatSpan(selection.from, selection.to) }}</dd>
+          </div>
+          <div v-if="selection.items.length">
+            <dt class="text-ink-muted">Gegenstände</dt>
+            <dd>
+              <ul>
+                <li v-for="item in selection.items" :key="item.id">
+                  {{ item.quantity }} × {{ item.name }}
+                </li>
+              </ul>
+            </dd>
+          </div>
+          <div v-if="form.free_text.trim()">
+            <dt class="text-ink-muted">Sonst noch</dt>
+            <dd class="whitespace-pre-line">{{ form.free_text }}</dd>
+          </div>
+        </dl>
+        <UiButton
+          variant="secondary"
+          size="sm"
+          icon="pen"
+          class="mt-3"
+          @click="goTo(0)"
+          >Warenkorb ändern</UiButton
+        >
       </UiCard>
 
       <UiCard title="Über dich">
@@ -202,11 +261,17 @@ import { computed, ref, watch } from "vue";
 import { Head, useForm } from "@inertiajs/vue3";
 import PublicLayout from "@/layouts/PublicLayout.vue";
 import type { PortalInfo } from "../http";
-import { fromLocalInput, toLocalInput, useSelection } from "../selection";
+import {
+  formatSpan,
+  fromLocalInput,
+  toLocalInput,
+  useSelection,
+} from "../selection";
 
 /**
- * Request form of a portal: time and positions from the catalog (sessionStorage), free text,
- * contact details, faculty or "extern" (public) or the council (council portal), privacy.
+ * Request of a portal in two steps like a shop: first the cart (time, positions from the catalog
+ * in sessionStorage, free text), then contact details, faculty or "extern" (public) or the
+ * council (council portal), privacy and sending.
  */
 defineOptions({ layout: PublicLayout });
 const props = defineProps<{
@@ -237,6 +302,27 @@ const form = useForm({
   privacy: false,
   website: "",
 });
+
+// 0 = cart, 1 = details; errors of the cart lead back to it
+const step = ref(0);
+const canContinue = computed(
+  () =>
+    Boolean(selection.value.from && selection.value.to) &&
+    (selection.value.items.length > 0 || form.free_text.trim() !== ""),
+);
+const missingForCart = computed(() =>
+  !selection.value.from || !selection.value.to
+    ? "Wähle zuerst den Zeitraum."
+    : "Wähle im Katalog etwas aus oder beschreib unten, was du brauchst.",
+);
+const goTo = (index: number) => {
+  if (index === 1 && !canContinue.value) {
+    return;
+  }
+  step.value = index;
+  window.scrollTo({ top: 0 });
+};
+const cartFields = ["pickup_at", "return_at", "free_text", "items"];
 
 const remove = (id: number) => {
   selection.value.items = selection.value.items.filter(
@@ -272,6 +358,15 @@ const submit = () =>
         : { is_external: undefined, faculty_id: undefined }),
     }))
     .post(`${props.portal.path}/anfrage`, {
+      onError: (errors) => {
+        if (
+          Object.keys(errors).some((key) =>
+            cartFields.includes(key.split(".")[0]),
+          )
+        ) {
+          goTo(0);
+        }
+      },
       onSuccess: () => {
         selection.value.items = [];
       },

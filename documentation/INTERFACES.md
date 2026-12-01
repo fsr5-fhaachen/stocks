@@ -149,9 +149,9 @@ Seit Phase 6, Modul `catalog`, siehe [CATALOG.md](CATALOG.md). Spalte „Gast“
 |---|---|---|---|---|---|
 | Startseite mit Portalen, Anmelden, Webseite | n. v. | n. v. | n. v. | ✓ | `/` für Gäste; Angemeldete kommen zum Dashboard |
 | Passwort des Verleihs für Fachschaftsräte | n. v. | n. v. | n. v. | ✓ | gilt im Browser bis zu 24 Stunden |
-| Katalog: Suche, Zeitraum, Kategorien, „x von y frei“, „+“ | n. v. | n. v. | n. v. | ✓ | Raster 2 bis 5 Spalten, Leiste unten zur Anfrage; Auswahl im Browser |
+| Katalog: Suche, Zeitraum, Kategorien, „x von y frei“, „+“ | n. v. | n. v. | n. v. | ✓ | Raster 2 bis 5 Spalten, Leiste unten zum Warenkorb; Auswahl im Browser |
 | Eintrag: Fotos, Beschreibung, Inhalt der Box mit Boxen darin, freie Zeiten je Woche | n. v. | n. v. | n. v. | ✓ | Balken je Tag mit Zeiten als Text |
-| Anfrage senden, bestätigen, Stand ansehen, Mail erneut senden | n. v. | n. v. | n. v. | ✓ | Link der Mail führt nach der Bestätigung der Buchung zur Verleihseite |
+| Anfrage senden, bestätigen, Stand ansehen, Mail erneut senden | n. v. | n. v. | n. v. | ✓ | Zwei Schritte wie im Shop: Warenkorb (Zeitraum, Positionen, Freitext), dann Angaben mit Übersicht und Senden; Link der Mail führt nach der Bestätigung der Buchung zur Verleihseite |
 | Anfragen sehen, annehmen (Entwurf), ablehnen | ✓ | ✓ | – | n. v. | Verleih › Anfragen mit Abzeichen; Annehmen braucht `loans.manage`; die Buchung zeigt „Aus Anfrage …“ mit Link; am Kiosk nicht geplant |
 | Einstellungen der öffentlichen Seite (Portale, Passwort, Text, Löschfrist) | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Öffentliche Seite |
 | Portale ein- und ausschalten, Stand sehen | ✓ | ✓ | – | n. v. | Kachel im Dashboard (Stand für alle, Schalter mit `catalog.manage`) |
