@@ -55,6 +55,8 @@ class IssueController extends Controller
             'componentChecks',
         ])->get();
         $snapshot = $documents->issueSnapshot($loan, $request->user());
+        // a box that leaves whole with the loan is no place to take pieces from
+        $leaving = $this->issueLoan->boxesLeaving($loan);
 
         return Inertia::render('Loans::Loans/Issue', [
             'loan' => [
@@ -76,6 +78,7 @@ class IssueController extends Controller
                 // bulk position: places with pieces to take them from, and the chosen one
                 'sources' => $row->parent_id === null && $row->isBulk()
                     ? $row->item->stocks
+                        ->reject(fn (ItemStock $stock) => in_array($stock->container_id, $leaving, true))
                         ->sortBy(fn (ItemStock $stock) => ($stock->place_key === ItemStock::INCOMING ? '0' : '1').($stock->location?->full_code ?? $stock->container?->number), SORT_NATURAL)
                         ->map(fn (ItemStock $stock) => $stock->summary())->values()->all()
                     : [],

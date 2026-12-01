@@ -51,7 +51,8 @@ class DemoDataTest extends TestCase
         $this->assertSame(65, Location::count());
         $this->assertTrue(Location::where('full_code', 'EU-A-201')->exists(), 'room in a building in the code');
         $this->assertTrue(Location::where('full_code', 'EU-W01')->exists(), 'room in a building not in the code');
-        $this->assertSame(InventoryDemo::BOXES + InventoryDemo::DUPLICATED_BOXES, Item::where('is_container', true)->count());
+        // the catalog adds a box holding only pieces of one bulk item
+        $this->assertSame(InventoryDemo::BOXES + InventoryDemo::DUPLICATED_BOXES + 1, Item::where('is_container', true)->count());
         $this->assertTrue(Item::whereNotNull('container_id')->where('is_container', true)->exists(), 'box in box');
         $this->assertTrue(Item::where('kind', ItemKind::Bulk)->whereIn('unit', ['Rollen', 'Packungen'])->exists(), 'consumable');
         $this->assertTrue(ItemStock::where('quantity', '>', 0)->groupBy('item_id')->havingRaw('count(*) > 1')->exists(), 'bulk item at several places');

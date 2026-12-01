@@ -18,6 +18,16 @@ Antworten von Maurice auf die Rückfragen und den Entwurf (Übergabe in den Proj
 
 **Mehrfachaktionen überspringen, was nicht geht, und nennen es**; Duplizieren ist alles oder nichts (Annahme). Gebuchtes wird beim Ausmustern und bei „defekt“ übersprungen statt nachzufragen (das fragt die Seite des Gegenstands). **Keine neue Spalte für die Herkunft einer Kopie**, sie steht als „Kopie von <Nummer>“ im Verlauf (Annahme).
 
+## 2026-12-01 · Box und Eintrag im Warenkorb: die Zeile kommt obendrauf
+
+Wunsch von Maurice: Kollisionen im Warenkorb direkt erkennen und sichtbar umrechnen. Konzept vorher von einem eigenen Agenten durchdacht (`handoffs/catalog-warenkorb-umrechnen-2026-12-01.md` in den Projektdateien), Antworten von Maurice:
+
+- **Die Menge einer Zeile kommt immer zum Inhalt gewählter Boxen dazu** (Box mit 12 plus 5 = 17, Box mit 1 plus 300 = 301). Der Warenkorb zeigt die Summe und die Aufteilung. Verworfen: die Zeile als Gesamtmenge lesen (Fables Vorschlag) oder auf den Inhalt der Box anheben.
+- **Einzeln gewählte Teile einer Box zählen genauso mit** („Insgesamt 305: 5 aus „Partybox“, 300 einzeln.“).
+- **Die Zeile bleibt oben auf eigener Ebene**, unter der Box stehen nur ihre Teile.
+- **Ganze Box statt Teile:** Box mit 300 Bechern, 6 daraus plus 300 über die Zeile: die ganze Box wird gebucht, 6 aus dem übrigen Bestand, aber nur wenn nur dieser Artikel in der Box liegt; sonst werden die Stücke gebucht. Verworfen: immer die ganze Box (brächte ungefragt anderes mit) und nie (die Box würde nur angebrochen).
+- Gespeichert wird weiter die Menge der Zeile, die Aufteilung rechnet `SelectionCheck` jedes Mal neu; keine Spalte, keine Migration. Dabei behoben: Box in gewählter Box zählte ihren Bestand doppelt, eine als Teil gewählte Box zählte im Warenkorb nicht als Box, Teil und Zeile konnten dasselbe Stück zweimal planen, und im Verleih zählte der Bestand einer gebuchten Box nicht, sobald die Buchung denselben Mengenartikel auch einzeln hatte.
+
 ## 2026-12-01 · Warenkorb rechts, Boxen und ihr Inhalt im Verleih
 
 Wünsche und Antworten von Maurice; Randfälle vorher von einem eigenen Agenten untersucht (Übergabe in den Projektdateien, `handoffs/catalog-randfaelle-box-2026-12-01.md`). Einzelheiten in [CATALOG.md](CATALOG.md#boxen-und-inhalt).
