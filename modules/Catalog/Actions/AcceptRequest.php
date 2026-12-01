@@ -2,24 +2,23 @@
 
 namespace Modules\Catalog\Actions;
 
-use App\Models\Item;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Catalog\Enums\RequestStatus;
 use Modules\Catalog\Models\CatalogRequest;
-use Modules\Catalog\Support\CatalogEntries;
 use Modules\Catalog\Support\RequestBadge;
+use Modules\Catalog\Support\SelectionCheck;
 use Modules\Loans\Actions\ChangePositions;
 use Modules\Loans\Actions\SaveLoan;
 use Modules\Loans\Enums\LoanKind;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Loan;
-use Modules\Loans\Support\Availability;
 
 /**
  * Accept a request: find the contact by its e-mail or create it, then make a draft loan with the
- * time, purpose, the free text as note and the positions (free pieces of a kind first). The
+ * time, purpose, the free text as note and the positions as SelectionCheck::allocate() plans them
+ * (boxes first, nothing twice, free and loose pieces of a kind first). The
  * members edit and confirm the loan as usual; the borrower page and its mail come with the
  * confirmation. Positions that can not be added are reported, not lost.
  */
@@ -28,8 +27,7 @@ class AcceptRequest
     public function __construct(
         private readonly SaveLoan $saveLoan,
         private readonly ChangePositions $positions,
-        private readonly CatalogEntries $entries,
-        private readonly Availability $availability,
+        private readonly SelectionCheck $selection,
     ) {}
 
     /**
@@ -54,21 +52,18 @@ class AcceptRequest
                 'notes' => trim("Aus Anfrage {$request->number}.\n\n".($request->free_text ?? '')),
             ]);
 
+            // the plan lists the boxes first, so a box never fails because something of it is
+            // already a position
             $skipped = [];
-            foreach ($request->items()->with('item')->get() as $position) {
-                $items = $this->itemsFor($request, $position->item, $position->quantity);
-                if ($position->item !== null && array_sum(array_column($items, 1)) < $position->quantity) {
-                    $skipped[] = "{$position->name}: nur ".array_sum(array_column($items, 1))." von {$position->quantity} im Verleih.";
-                }
-                foreach ($items as [$item, $quantity]) {
+            $names = $request->items()->pluck('name', 'id');
+            foreach ($this->selection->allocate($request) as $positionId => $allocated) {
+                array_push($skipped, ...$allocated['notes']);
+                foreach ($allocated['items'] as [$item, $quantity]) {
                     try {
                         $this->positions->add($loan, $item, $quantity);
                     } catch (ValidationException $exception) {
-                        $skipped[] = "{$position->name}: ".collect($exception->errors())->flatten()->first();
+                        $skipped[] = ($names[$positionId] ?? $item->name).': '.collect($exception->errors())->flatten()->first();
                     }
-                }
-                if ($position->item === null) {
-                    $skipped[] = "{$position->name}: gibt es nicht mehr.";
                 }
             }
 
@@ -105,30 +100,5 @@ class AcceptRequest
     public function existingContact(CatalogRequest $request): ?Contact
     {
         return Contact::whereRaw('lower(email) = ?', [mb_strtolower($request->email)])->orderBy('id')->first();
-    }
-
-    /**
-     * Items and quantities of a position: a bulk item or a box itself, or as many pieces of a kind
-     * as wanted, free ones first.
-     *
-     * @return list<array{0: Item, 1: int}>
-     */
-    private function itemsFor(CatalogRequest $request, ?Item $item, int $quantity): array
-    {
-        if ($item === null) {
-            return [];
-        }
-        $entry = $this->entries->entryWith($request->portal, $item->id);
-        if ($entry === null) {
-            // no longer released or broken: the members decide in the draft
-            return $item->isBulk() || $item->is_container ? [[$item, $quantity]] : [[$item, 1]];
-        }
-        if ($entry->kind() !== 'single') {
-            return [[$entry->first(), $quantity]];
-        }
-
-        $pieces = $entry->pieces()->sortBy(fn (Item $piece) => $this->availability->check($piece, 1, $request->pickup_at, $request->return_at)['blocked'] ? 1 : 0);
-
-        return $pieces->take($quantity)->map(fn (Item $piece) => [$piece, 1])->values()->all();
     }
 }

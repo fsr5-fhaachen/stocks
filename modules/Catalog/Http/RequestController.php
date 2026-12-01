@@ -15,6 +15,7 @@ use Modules\Catalog\Models\CatalogRequest;
 use Modules\Catalog\Models\CatalogRequestItem;
 use Modules\Catalog\Support\CatalogEntries;
 use Modules\Catalog\Support\RequestsTable;
+use Modules\Catalog\Support\SelectionCheck;
 
 /**
  * Requests of the public page for the members (Verleih › Anfragen): list, one request with the
@@ -43,10 +44,12 @@ class RequestController extends Controller
     /**
      * One request with its positions, whether they are free now, and the contact it would get.
      */
-    public function show(CatalogRequest $catalogRequest, CatalogEntries $entries, AcceptRequest $accept): Response
+    public function show(CatalogRequest $catalogRequest, CatalogEntries $entries, AcceptRequest $accept, SelectionCheck $selection): Response
     {
         $catalogRequest->load(['items.item', 'faculty.council', 'council', 'loan', 'decider', 'contact']);
         $known = $catalogRequest->contact ?? $accept->existingContact($catalogRequest);
+        // what accepting would book: boxes and what comes with them, short positions
+        $plan = $catalogRequest->status === RequestStatus::Open ? $selection->allocate($catalogRequest) : [];
 
         return Inertia::render('Catalog::Requests/Show', [
             'request' => [
@@ -69,6 +72,7 @@ class RequestController extends Controller
                     'quantity' => $position->quantity,
                     'item' => $position->item ? ['id' => $position->item->id, 'number' => $position->item->number] : null,
                     ...$this->availabilityOf($catalogRequest, $position, $entries),
+                    'notes' => array_map(fn (string $note) => preg_replace('/^'.preg_quote($position->name, '/').': /u', '', $note), $plan[$position->id]['notes'] ?? []),
                 ])->values(),
             ],
             // contact found by the e-mail, null: a new one is created when accepting

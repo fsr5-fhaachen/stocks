@@ -4,8 +4,10 @@ namespace Modules\Catalog\Http;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Item;
 use App\Models\ItemPhoto;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -14,6 +16,8 @@ use Modules\Catalog\Enums\Portal;
 use Modules\Catalog\Support\AvailabilityBars;
 use Modules\Catalog\Support\CatalogEntries;
 use Modules\Catalog\Support\CatalogEntry;
+use Modules\Catalog\Support\SelectionCheck;
+use Modules\Loans\Support\Availability;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -58,10 +62,16 @@ class CatalogController extends Controller
     /**
      * Page of an entry: photos, description, how much there is and is free, box contents if public.
      */
-    public function show(Request $request, int $item): Response
+    public function show(Request $request, int $item): Response|RedirectResponse
     {
         $portal = $this->portal($request);
-        $entry = $this->entries->find($portal, $item) ?? abort(404);
+        $entry = $this->entries->find($portal, $item);
+        if ($entry === null) {
+            // an old link: the id of an entry is its first piece, which can change
+            $current = $this->entries->entryWith($portal, $item) ?? abort(404);
+
+            return redirect()->route("catalog.{$portal->value}.item", ['item' => $current->id(), ...$request->query()]);
+        }
         [$from, $to] = $this->period($request);
         $first = $entry->first();
 
@@ -96,12 +106,35 @@ class CatalogController extends Controller
     }
 
     /**
-     * Photo of a released item for guests; the link is signed and expires.
+     * Check of the cart: per line the current entry, how much there is, is free and can be
+     * chosen, a fresh preview and notes (SelectionCheck). Names and quantities only.
      */
-    public function photo(Request $request, ItemPhoto $photo): StreamedResponse
+    public function selection(Request $request, SelectionCheck $selection): JsonResponse
+    {
+        $validated = $request->validate([
+            'items' => ['array', 'max:'.SelectionCheck::MAX_LINES],
+            'items.*.id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
+            'items.*.box' => ['nullable', 'integer'],
+        ]);
+        [$from, $to] = $this->period($request);
+
+        return response()->json([
+            'lines' => $selection->check($this->portal($request), array_values($validated['items'] ?? []), $from, $to),
+            'max_lines' => SelectionCheck::MAX_LINES,
+        ])->withHeaders(['X-Robots-Tag' => 'noindex']);
+    }
+
+    /**
+     * Photo of a released item, or of an item in a released box with public contents, for guests;
+     * the link is signed and expires.
+     */
+    public function photo(Request $request, ItemPhoto $photo, Availability $availability): StreamedResponse
     {
         $item = $photo->item;
-        abort_if($item === null || $item->isRetired() || $photo->condition_change_id !== null || ! ($item->catalog_public || $item->catalog_councils), 404);
+        abort_if($item === null || $item->isRetired() || $photo->condition_change_id !== null, 404);
+        $released = fn (Item $item) => $item->catalog_public || $item->catalog_councils;
+        abort_unless($released($item) || Item::whereIn('id', $availability->boxesAround($item))->where('public_contents', true)->get()->contains($released), 404);
 
         return $photo->response($request->boolean('thumb'), [
             'Cache-Control' => 'private, max-age=3600',
