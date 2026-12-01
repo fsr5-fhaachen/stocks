@@ -97,6 +97,7 @@ public function boot(Navigation $navigation, DashboardTiles $dashboardTiles, Sur
 | Gegenstände bewusst unterwegs | `ItemExtensions::addAway()` | fehlen in „Ohne Platz“, siehe [Gegenstände](#gegenstände) |
 | Filter der Gegenstandsliste | `ItemExtensions::addFilter()` | eigene Filtergruppe mit Chips, siehe [Gegenstände](#gegenstände) |
 | Öffentliche Box-Seite | `ItemExtensions::addPublicBoxSection()` | Abschnitt unter der Inhaltsliste auf `/s/{code}` |
+| Startseite für Gäste | `GuestHome::set(Controller, Modul)` | `/` zeigt Gästen die Seite des Controllers (invokable), solange das Modul an ist; sonst führt `/` zur Anmeldung, Angemeldete kommen immer zum Dashboard. Nur ein Modul kann sie setzen (Beispiel: `CatalogServiceProvider`, [CATALOG.md](CATALOG.md#startseite)) |
 | Demo-Daten | `DemoData::add()` | eigener Teil des Generators, siehe [DEMO.md](DEMO.md#neue-daten-in-einer-phase) |
 | Benachrichtigungen | `NotificationEvents::add()` | Ereignis mit Empfängern (Mitglieder oder Kontakte), Recht, Vorgabe-Kanälen und Pflicht-Mail; erscheint im Profil bzw. auf der Verleihseite; Klassen leiten von `StocksNotification` ab, siehe [NOTIFICATIONS.md](NOTIFICATIONS.md) |
 | Zeitplan | `callAfterResolving(Schedule::class, …)` | Befehle des Moduls im Dienst `scheduler`, mit `->when()` nur bei eingeschaltetem Modul (Beispiel: `LoansServiceProvider::registerSchedule()`) |

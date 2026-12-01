@@ -13,7 +13,7 @@ Stocks hat mehrere Oberflächen für dieselben Vorgänge. Wenn ein Vorgang neu d
 | Kiosk (Tablet) | Modul `modules/Kiosk`, Layout `Kiosk::KioskLayout`; nutzt die Seiten von PC und Handy unter `/kiosk` (`routes/kiosk.php` je Modul), siehe [KIOSK.md](KIOSK.md) | seit Phase 4: Scannen, Umlagern, Zustand, Verbraucht, Ausmustern (seit 28.11.2026), Etiketten drucken, Ausgabe, Rückgabe, Prüfung und Einräumen; Restzeit mit „Verlängern“; nach jedem Vorgang zur Startseite (Sperre einstellbar) |
 | Öffentliche Ansicht gescannter Etiketten | `/s/{code}` ohne Anmeldung, `resources/js/pages/Public`, Layout `PublicLayout` | seit Phase 2: Gegenstand, Box mit Inhaltsliste zum Abhaken, Standort; seit Phase 3 die Box-Kontrolle mit Pack-PIN; siehe [LABELS.md](LABELS.md#öffentliche-ansicht) |
 | Verleihseite für Entleiher | `/v/{loan}/{token}` ohne Anmeldung, `Loans::Page/Show`, Layout `PublicLayout`; als eigene Web-App installierbar, siehe [LOANS.md](LOANS.md#verleihseite) | seit Phase 5: Reiter Chat, Übersicht, Material; Pack-PIN, Dokumente, Kontakte, Verlängerung, Benachrichtigungen mit Push |
-| Öffentliche Seite (Katalog, Anfragen) | geplant (Gesamtplan Phase 6) | fehlt |
+| Öffentliche Seite (Startseite, Katalog, Anfragen) | Modul `modules/Catalog`, `/` für Gäste, `/verleih` und `/verleih/fsr` ohne Anmeldung, Layout `PublicLayout` (breit für den Katalog), siehe [CATALOG.md](CATALOG.md) | seit Phase 6: Startseite, zwei Portale, Katalog mit freien Zeiten, Anfrage mit Bestätigung per Mail |
 | Etiketten, Kamera-Scan | Seiten `Labels/*` und `Inventory/Scan`, siehe [LABELS.md](LABELS.md) | seit Phase 2 am PC und am Handy, seit Phase 4 Scannen und Drucken auch am Kiosk; Handscanner zusätzlich über Eingabefelder |
 
 ## Darstellung
@@ -104,7 +104,7 @@ Seit Phase 3, siehe [LOANS.md](LOANS.md). Ausgabe, Rückgabe, Prüfung und Einr�
 | Vorgang | Web PC | Web Handy | Kiosk | Öffentliche Ansicht | Verleihseite | Anmerkung für spätere Oberflächen |
 |---|---|---|---|---|---|---|
 | Buchungen suchen, filtern, ansehen | ✓ | ✓ | nur Liste | n. v. | Stand der eigenen Buchung | am Kiosk „Heute abholen“ und „Ausgegeben“ mit Scan der Buchungsnummer, einer Box oder eines Gegenstands |
-| Buchung anlegen und ändern, Kontakt im selben Dialog anlegen | ✓ | ✓ | n. v. | – (Anfrage Phase 6) | n. v. | Kontaktdaten nur mit `loans.manage`; nach der Ausgabe nur Anlass, Notiz und Veranstaltung (Formular blendet den Rest aus, der Server lehnt ihn ab) |
+| Buchung anlegen und ändern, Kontakt im selben Dialog anlegen | ✓ | ✓ | n. v. | als Anfrage (Phase 6, öffentliche Seite) | n. v. | Kontaktdaten nur mit `loans.manage`; nach der Ausgabe nur Anlass, Notiz und Veranstaltung (Formular blendet den Rest aus, der Server lehnt ihn ab) |
 | „Nicht abgeholt“ (bestätigt, Rückgabetermin vorbei) | ✓ | ✓ | „Abholung verpasst“ | n. v. | n. v. | Statusabzeichen in Listen, Hinweis mit Stornieren auf der Buchung, kein „Ausgeben“ mehr; am Kiosk nur verpasste Abholungen, deren Rückgabetermin noch kommt |
 | Positionen per Suche oder Scan hinzufügen | ✓ | ✓ | nur fremder Gegenstand | n. v. | n. v. | am Kiosk nur der fremde Gegenstand bei der Ausgabe, mit `loans.manage` |
 | „Zur Buchung hinzufügen“ aus dem Scan-Tab | ✓ | ✓ | n. v. | n. v. | n. v. | Aktion auf der Scan-Karte, Seite zur Wahl der Buchung |
@@ -126,7 +126,7 @@ Seit Phase 3, siehe [LOANS.md](LOANS.md). Ausgabe, Rückgabe, Prüfung und Einr�
 | Einräumen per Scan (Gegenstand, dann Regal; Mengenartikel: Scan ihres Ortes bestätigt, ein anderer Ort wird abgelehnt, seit 27.11.2026) | ✓ | ✓ | ✓ | n. v. | n. v. | Liste „Noch nicht eingeräumt“ mit Knopf „Einräumen“ je Zeile; Tipp auf den Gegenstand öffnet am PC seine Seite, am Kiosk ein Info-Fenster; „Einräumen“ auf der Scan-Karte |
 | Mängel abschließen | ✓ | ✓ | ✓ | n. v. | Mängel sichtbar | Recht `loans.cancel`; was noch vermisst ist, wird als verloren ausgemustert; am Kiosk im Fenster der Buchung (Liste „Mit Mängeln“) |
 | Vermisstes „Wieder da“ | ✓ | ✓ | ✓ | n. v. | n. v. | auf der Buchung (Abschnitt „Vermisst“), Hinweis mit Link auf Seite und Scan-Karte des Gegenstands; Recht `loans.issue`; am Kiosk im Fenster der Buchung |
-| Kontakte, Fachschaften, Veranstaltungen | ✓ | ✓ | n. v. | n. v. | n. v. | Fachschaften unter Verwaltung › Einstellungen › Verleih |
+| Kontakte, Fachschaften, Veranstaltungen | ✓ | ✓ | n. v. | n. v. | n. v. | Fachschaftsräte und Fachschaften unter Verleih › Fachschaften (seit Phase 6; vorher Verwaltung › Einstellungen › Verleih) |
 | Kontakt mit Buchungen löschen (Review Phase 5) | ✓ | ✓ | n. v. | n. v. | zeigt danach den Namen ohne Kontaktdaten | Knopf „Löschen“ auf der Kontaktseite mit Rückfrage (wie viele Buchungen den Namen behalten), Recht `loans.contacts.delete`; ohne Buchungen weiter mit `loans.manage`; nicht bei offener Buchung |
 | Buchungen archivieren und zurückholen (Review Phase 5) | ✓ | ✓ | n. v. | n. v. | n. v. | Knopf „Archivieren“ auf der Buchung, Mehrfachauswahl in der Liste, Schalter „Archiv“ in den Filtern, Hinweis mit „Aus dem Archiv holen“; Recht `loans.archive`; Abzeichen „archiviert“ in Kontaktseite, Gegenstand, Veranstaltung, Kalender |
 | Leihvertrag und Verleiher einstellen | ✓ | eingeschränkt | n. v. | n. v. | n. v. | langes Textfeld, gedacht für den PC |
@@ -140,6 +140,24 @@ Seit Phase 3, siehe [LOANS.md](LOANS.md). Ausgabe, Rückgabe, Prüfung und Einr�
 | Benachrichtigungen einstellen, Push einschalten | Profil | Profil | n. v. | n. v. | ✓ | Mitglieder im Profil (E-Mails vorab aus, selbst einschalten), Entleiher auf der Verleihseite (gilt für alle mit dem Link, vorab an); Anleitung je Gerät |
 | Telefon und E-Mail anklickbar (`tel:`, `mailto:`) | ✓ | ✓ | n. v. | ✓ (Kontakt-Mail) | ✓ | Komponente `UiContactLink`: Buchung, Kontaktliste und -seite, Verleihseite; die öffentliche Gegenstandsansicht hatte `mailto:` schon |
 | Einstellungen der Verleihseite und Nachrichten | ✓ | eingeschränkt | n. v. | n. v. | n. v. | Verwaltung › Einstellungen › Verleih: Link-Dauer, Erinnerungen, Überfällig-Stufen, Abholort, Zusatztexte |
+
+## Öffentliche Seite
+
+Seit Phase 6, Modul `catalog`, siehe [CATALOG.md](CATALOG.md). Spalte „Gast“ = öffentliche Seite ohne Anmeldung (Handy zuerst).
+
+| Vorgang | Web PC | Web Handy | Kiosk | Gast | Anmerkung |
+|---|---|---|---|---|---|
+| Startseite mit Portalen, Anmelden, Webseite | n. v. | n. v. | n. v. | ✓ | `/` für Gäste; Angemeldete kommen zum Dashboard |
+| Passwort des Verleihs für Fachschaftsräte | n. v. | n. v. | n. v. | ✓ | gilt im Browser bis zu 24 Stunden |
+| Katalog: Suche, Zeitraum, Kategorien, „x von y frei“, „+“ | n. v. | n. v. | n. v. | ✓ | Raster 2 bis 5 Spalten, Leiste unten zur Anfrage; Auswahl im Browser |
+| Eintrag: Fotos, Beschreibung, Inhalt der Box mit Boxen darin, freie Zeiten je Woche | n. v. | n. v. | n. v. | ✓ | Balken je Tag mit Zeiten als Text |
+| Anfrage senden, bestätigen, Stand ansehen, Mail erneut senden | n. v. | n. v. | n. v. | ✓ | Link der Mail führt nach der Bestätigung der Buchung zur Verleihseite |
+| Anfragen sehen, annehmen (Entwurf), ablehnen | ✓ | ✓ | – | n. v. | Verleih › Anfragen mit Abzeichen; Annehmen braucht `loans.manage`; die Buchung zeigt „Aus Anfrage …“ mit Link; am Kiosk nicht geplant |
+| Einstellungen der öffentlichen Seite (Portale, Passwort, Text, Löschfrist) | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Öffentliche Seite |
+| Portale ein- und ausschalten, Stand sehen | ✓ | ✓ | – | n. v. | Kachel im Dashboard (Stand für alle, Schalter mit `catalog.manage`) |
+| Gegenstand im Verleih zeigen (öffentlich, für FSR) | ✓ | ✓ | – | n. v. | Formular und „Erfassen“, Anzeige auf der Seite des Gegenstands; „Freigabe setzen“ für die Auswahl der Liste; Filter „Freigabe“ |
+| Fachschaften und Fachschaftsräte pflegen | ✓ | ✓ | n. v. | n. v. | Verleih › Fachschaften; Kontakt mit Fachschaft im Kontaktformular |
+| Webseite der Organisation | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Allgemein; Knopf „Zur Webseite“ der Startseite |
 
 ## Kiosk
 

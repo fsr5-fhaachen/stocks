@@ -51,7 +51,7 @@ class EventController extends Controller
      */
     public function show(Request $request, Event $event, LoanDocuments $documents): Response
     {
-        $event->load('responsible.council');
+        $event->load('responsible.council', 'responsible.faculty.council');
         $loans = $event->loans()->with('responsible', 'responsibleUser', 'borrower')->get();
 
         return Inertia::render('Loans::Events/Show', [

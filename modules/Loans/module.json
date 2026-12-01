@@ -10,7 +10,7 @@
     "loans.manage": "Buchungen, Kontakte und Veranstaltungen anlegen und ändern",
     "loans.issue": "Ausgeben, zurücknehmen, prüfen und einräumen",
     "loans.cancel": "Buchungen stornieren und Mängel abschließen",
-    "loans.settings": "Leihvertrag, Fachschaften und Puffer einstellen",
+    "loans.settings": "Leihvertrag, Fachschaftsräte, Fachschaften und Puffer einstellen",
     "loans.archive": "Abgeschlossene Buchungen archivieren und zurückholen",
     "loans.contacts.delete": "Kontakte mit Buchungen löschen (Name bleibt an den Buchungen)"
   },

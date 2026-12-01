@@ -78,6 +78,8 @@ $events->add(
 );
 ```
 
+**Öffentliche Seite (Phase 6):** `catalog.request_new` „Neue Anfrage“ (Gruppe Verleih, Mitglieder mit `catalog.requests`, Vorgabe Push) nach der Bestätigung durch den Gast; ohne solche Mitglieder geht eine Mail an die Kontaktadresse. Gäste bekommen Mails ohne Konto (`Notification::route('mail', …)`): Bestätigungslink und Ablehnung. Alle drei achten auf `NotificationEvents::isMuted()`.
+
 ## Einstellungen
 
 - **Mitglieder:** Profil › Benachrichtigungen, je Ereignis E-Mail und Push. Es erscheinen nur Ereignisse, für die das Konto das Recht hat. E-Mails sind für Mitglieder vorab aus und werden selbst eingeschaltet (sonst schreibt jede Buchung, die man angefasst hat, Mails); Push ist vorab an, kommt aber nur auf Geräte, auf denen man ihn eingeschaltet hat. Hat bei einer Buchung niemand der Beteiligten etwas eingeschaltet, bekommt auch niemand sonst die Nachricht; die Kontaktadresse springt nur ein, wenn es gar keine Beteiligten gibt. Gespeichert wird nur, was von der Vorgabe abweicht (`users.notification_preferences`). Darunter die Geräte mit Push (Gerät, eingetragen, zuletzt genutzt, „Entfernen“), „Testmail senden“ und „Testbenachrichtigung senden“. Am Kiosk gibt es die Karte nicht.

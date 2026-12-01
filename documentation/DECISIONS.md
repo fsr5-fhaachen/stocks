@@ -2,6 +2,34 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Öffentliche Seite (Phase 6)
+
+Alle Annahmen der Übergabe hat Maurice am 01.12. bestätigt; Einzelheiten in [CATALOG.md](CATALOG.md).
+
+**Eigenes Modul `catalog`, braucht den Verleih.** Die Startseite für Gäste kommt über den neuen Erweiterungspunkt `GuestHome`, damit der Kern kein Modul kennt. Angemeldete kommen auf `/` zum Dashboard; ohne Modul führt `/` zur Anmeldung. Verworfen: Startseite im Kern mit Prüfung auf das Modul.
+
+**Freigabe als zwei Spalten am Gegenstand im Kern** (`catalog_public`, `catalog_councils`), gepflegt im Formular, in „Erfassen“ und für mehrere in der Liste. Grund: Filter und Formular des Kerns brauchen sie ohne Join; ohne Modul ignoriert `ItemInput` sie. Verworfen: eigene Tabelle im Modul.
+
+**Gleiche Einzelstücke sind ein Eintrag** (gleicher Name ohne Groß- und Kleinschreibung, gleiche Kategorie). Mengenartikel und Boxen sind je ein Eintrag. Gegenstände in Boxen stehen nicht einzeln im Katalog, die Box zeigt sie (auch verschachtelt, Wunsch von Maurice). Verworfen: eigene „Katalogartikel“ zum Pflegen (doppelte Arbeit).
+
+**Auswahl im Browser** (`sessionStorage` je Portal) statt Warenkorb auf dem Server. Grund: keine Sitzung und keine Daten, solange niemand etwas sendet.
+
+**Passwort für Fachschaftsräte als Hash in den Einstellungen, gilt je Browser-Sitzung höchstens 24 Stunden** und endet, wenn sich das Passwort ändert. Verworfen: Konten für Fachschaftsräte (zu viel Pflege für ein gemeinsames Passwort).
+
+**Spamschutz ohne Dritte:** verstecktes Feld, Mindestzeit, Grenzen je Adresse und E-Mail, Bestätigung per Mail. Die harten Grenzen zählen nur gesendete Anfragen, nicht Tippfehler. Verworfen: Captcha-Dienste (Daten an Dritte).
+
+**Anfragen blockieren nichts.** Erst „Annehmen“ macht einen Entwurf, erst „Bestätigen“ reserviert. Nicht freie Positionen dürfen angefragt werden; beim Annehmen nimmt Stocks zuerst freie Stücke, den Rest meldet es als Warnung. Kontakte werden über die E-Mail gefunden, sonst angelegt.
+
+**Link der Anfrage statt Konto:** ein Token (nur als Hash gespeichert) bestätigt, zeigt den Stand und führt nach der Bestätigung der Buchung zur Verleihseite. Die Ablehnungsmail hat keinen Link, weil der Token nicht wiederherstellbar ist; der Link der ersten Mail zeigt die Begründung. Verworfen: neuen Token bei Ablehnung (zwei gültige Links).
+
+**Fachschaften unter Fachschaftsräten** (`faculties`), ein Kontakt hat eine Fachschaft und damit ihren Rat. Vertrag und Dokumente zeigen weiter den Fachschaftsrat. Die Pflege zog von Verwaltung › Einstellungen › Verleih nach Verleih › Fachschaften, weil sie zu den Kontakten gehört.
+
+**„Aus Anfrage …“ mit Link an der Buchung** (Wunsch von Maurice): über den Erweiterungspunkt `LoanOrigins` des Verleihs, in den sich das Modul `catalog` einträgt; der Verleih kennt das Modul nicht. Die Notiz des Entwurfs nennt die Anfrage zusätzlich.
+
+**FSR-Passwort mindestens 8 Zeichen** (Entscheidung von Maurice), Versuche 5 je Minute und Adresse und 100 je Stunde insgesamt.
+
+**Unbestätigte und abgelehnte Anfragen werden nach 30 Tagen gelöscht** (`catalog:prune`, einstellbar), angenommene bleiben bei ihrer Buchung.
+
 ## 2026-12-01 · Offene Fragen geklärt, Aufräumen
 
 **„Erinnerung senden“ von Hand erzwingt die E-Mail** (Entscheidung von Maurice): Schickt ein Mitglied eine Nachricht von Hand, geht die E-Mail an den Entleiher, auch wenn er sie auf der Verleihseite abgeschaltet hat (`LoanEventNotification::forcesMail()`). Push folgt weiter seinen Einstellungen. Das Fenster sagt das ausdrücklich; ohne E-Mail-Adresse warnt es, dass nur Push rausgeht. Automatische Erinnerungen folgen weiter den Einstellungen. Grund: Wer von Hand schickt, will, dass es ankommt. Verworfen: auch Push erzwingen; Einstellung immer beachten (dann käme beim Knopfdruck nichts an).

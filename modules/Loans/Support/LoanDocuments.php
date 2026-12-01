@@ -205,7 +205,8 @@ class LoanDocuments
             'address' => $contact->address(),
             'phone' => $contact->phone,
             'email' => $contact->email,
-            'affiliation' => $contact->affiliation(),
+            // the contract keeps "Name (FSR x)", without the faculty
+            'affiliation' => $contact->council?->name ?? 'privat',
         ] : null;
     }
 

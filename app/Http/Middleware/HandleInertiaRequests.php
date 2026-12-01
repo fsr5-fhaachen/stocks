@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Support\AppVersion;
 use App\Support\Branding;
 use App\Support\Extensions\Navigation;
+use App\Support\Modules\ModuleRegistry;
 use App\Support\Settings;
 use App\Support\Surface;
 use Illuminate\Http\Request;
@@ -38,6 +39,8 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user()->only(['id', 'firstname', 'lastname', 'email', 'name']),
                 'permissions' => $request->user()->getAllPermissions()->pluck('name'),
             ] : null,
+            // keys of the active modules, e.g. for fields that only exist with a module ("catalog")
+            'modules' => fn () => $request->user() ? app(ModuleRegistry::class)->activeKeys() : [],
             // a surface (e.g. the kiosk) has no menu
             'navigation' => fn () => $request->user() && ! Surface::current() ? app(Navigation::class)->forUser($request->user()) : [],
             // surface of the request (e.g. the kiosk) or null, see App\Support\Surface

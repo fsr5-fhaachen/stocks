@@ -4,7 +4,7 @@ Inventar- und Verleihsoftware für Fachschaften: was besitzen wir, wo liegt es, 
 
 Stocks baut auf der Struktur von [Portals](https://github.com/fsr5-fhaachen/portals) auf: Laravel 13, PHP 8.5, Inertia 3, Vue 3 mit TypeScript, Tailwind und Octane mit Swoole.
 
-> **Stand:** Phase 5 mit Review und Testrunde vom 27.11.2026. Kern, Inventar mit geführtem Erfassen (auch per Barcode der Verpackung) und Mengenartikeln mit Bestand je Platz, Etiketten, Verleih mit Verleihseite für Entleiher, Benachrichtigungen per Mail und Push sowie das Modul Kiosk sind fertig. Als Nächstes folgen ein Review der letzten Änderungen und danach Phase 6 (öffentlicher Katalog und Anfragen).
+> **Stand:** Phase 6. Kern, Inventar mit geführtem Erfassen (auch per Barcode der Verpackung) und Mengenartikeln mit Bestand je Platz, Etiketten, Verleih mit Verleihseite für Entleiher, Benachrichtigungen per Mail und Push, das Modul Kiosk und die öffentliche Seite (Katalog für Gäste und Fachschaftsräte, Anfragen) sind fertig.
 
 ## Inhalt
 
@@ -279,6 +279,7 @@ npm run build
 | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
 | [documentation/CORE.md](documentation/CORE.md)                   | Aufbau, Anmeldung, Rollen und Rechte, Oberflächen, Datenbank     |
 | [documentation/INVENTORY.md](documentation/INVENTORY.md)         | Standorte, Gegenstände, Boxen, Nummern, Umlagern, Fotos          |
+| [documentation/CATALOG.md](documentation/CATALOG.md)             | Öffentliche Seite: Startseite, Katalog, Portale, Anfragen        |
 | [documentation/LABELS.md](documentation/LABELS.md)               | Etiketten, Vorlagen, Drucker, Kurzlinks, Scannen, Web-App        |
 | [documentation/LOANS.md](documentation/LOANS.md)                 | Verleih: Buchungen, Ausgabe, Rückgabe, Verleihseite              |
 | [documentation/NOTIFICATIONS.md](documentation/NOTIFICATIONS.md) | Mails, Push, Warteschlange und Zeitplan                          |

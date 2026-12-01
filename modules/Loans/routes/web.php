@@ -5,6 +5,7 @@ use Modules\Loans\Http\BorrowerPageController;
 use Modules\Loans\Http\CalendarController;
 use Modules\Loans\Http\ChatController;
 use Modules\Loans\Http\ContactController;
+use Modules\Loans\Http\ContactSettingsController;
 use Modules\Loans\Http\EventController;
 use Modules\Loans\Http\IssueController;
 use Modules\Loans\Http\LoanController;
@@ -19,7 +20,7 @@ use Modules\Loans\Http\SettingsController;
 */
 
 // ids are numbers, so "/loans/settings" never matches "/loans/{loan}"
-Route::patterns(array_fill_keys(['loan', 'position', 'row', 'document', 'contact', 'event', 'council', 'extensionRequest'], '[0-9]+'));
+Route::patterns(array_fill_keys(['loan', 'position', 'row', 'document', 'contact', 'event', 'council', 'faculty', 'extensionRequest'], '[0-9]+'));
 
 Route::prefix('loans')->name('loans.')->group(function () {
     Route::middleware('can:loans.view')->group(function () {
@@ -114,9 +115,14 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::get('/settings/preview.pdf', [SettingsController::class, 'preview'])->name('settings.preview');
-        Route::post('/councils', [SettingsController::class, 'storeCouncil'])->name('councils.store');
-        Route::put('/councils/{council}', [SettingsController::class, 'updateCouncil'])->name('councils.update');
-        Route::delete('/councils/{council}', [SettingsController::class, 'destroyCouncil'])->name('councils.destroy');
+        // councils and faculties, kept with the contacts
+        Route::get('/contacts/settings', [ContactSettingsController::class, 'edit'])->name('contacts.settings');
+        Route::post('/councils', [ContactSettingsController::class, 'storeCouncil'])->name('councils.store');
+        Route::put('/councils/{council}', [ContactSettingsController::class, 'updateCouncil'])->name('councils.update');
+        Route::delete('/councils/{council}', [ContactSettingsController::class, 'destroyCouncil'])->name('councils.destroy');
+        Route::post('/faculties', [ContactSettingsController::class, 'storeFaculty'])->name('faculties.store');
+        Route::put('/faculties/{faculty}', [ContactSettingsController::class, 'updateFaculty'])->name('faculties.update');
+        Route::delete('/faculties/{faculty}', [ContactSettingsController::class, 'destroyFaculty'])->name('faculties.destroy');
     });
 
     Route::middleware('can:loans.view')->group(function () {

@@ -45,7 +45,7 @@ class IssueController extends Controller
     public function show(Request $request, Loan $loan, LoanDocuments $documents, Availability $availability): Response
     {
         $this->issueLoan->prepare($loan);
-        $loan->load(['responsible.council', 'borrower', 'event']);
+        $loan->load(['responsible.council', 'responsible.faculty.council', 'borrower', 'event']);
         // what left before (partial issue) is not part of the page
         $rows = $loan->loanItems()->whereNull('issued_at')->with([
             'item.components',

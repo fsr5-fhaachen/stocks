@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
- * Student council ("Fachschaft") a contact belongs to. Admins keep the list; only active
- * councils can be chosen, without any only "privat" is left.
+ * Student council ("Fachschaftsrat") a contact belongs to, directly or through one of its
+ * faculties ("Fachschaften"). Admins keep the list; only active councils can be chosen, without
+ * any only "privat" is left.
  *
  * @property int $id
  * @property int $number
@@ -42,19 +43,32 @@ class Council extends Model implements Auditable, AuditSubject
     }
 
     /**
-     * Active councils for a select field.
+     * @return HasMany<Faculty, $this>
+     */
+    public function faculties(): HasMany
+    {
+        return $this->hasMany(Faculty::class);
+    }
+
+    /**
+     * Active councils for a select field, each with its active faculties (the contact form offers
+     * them without a prop of its own).
      *
-     * @return list<array{value: int, label: string}>
+     * @return list<array{value: int, label: string, faculties: list<array{value: int, label: string}>}>
      */
     public static function options(): array
     {
-        return self::where('is_active', true)->orderBy('number')->get()
-            ->map(fn (Council $council) => ['value' => $council->id, 'label' => $council->name])->all();
+        return self::where('is_active', true)->with(['faculties' => fn ($query) => $query->where('is_active', true)->orderBy('name')])->orderBy('number')->get()
+            ->map(fn (Council $council) => [
+                'value' => $council->id,
+                'label' => $council->name,
+                'faculties' => $council->faculties->map(fn (Faculty $faculty) => ['value' => $faculty->id, 'label' => $faculty->name])->all(),
+            ])->all();
     }
 
     public static function auditTypeLabel(): string
     {
-        return 'Fachschaft';
+        return 'Fachschaftsrat';
     }
 
     public static function auditName(array $attributes): string

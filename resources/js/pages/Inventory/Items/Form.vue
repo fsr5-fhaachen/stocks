@@ -137,6 +137,8 @@ const props = defineProps<{
     unit: string | null;
     is_container: boolean;
     public_contents: boolean;
+    catalog_public: boolean;
+    catalog_councils: boolean;
     notes: string | null;
     label_hint: string | null;
     no_label: boolean;
@@ -168,6 +170,8 @@ const form = useForm({
   unit: props.item?.unit ?? props.units[0]?.value ?? null,
   is_container: props.item?.is_container ?? false,
   public_contents: props.item?.public_contents ?? true,
+  catalog_public: props.item?.catalog_public ?? false,
+  catalog_councils: props.item?.catalog_councils ?? false,
   notes: props.item?.notes ?? "",
   label_hint: props.item?.label_hint ?? "",
   no_label: props.item?.no_label ?? false,

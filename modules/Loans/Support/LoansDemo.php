@@ -52,6 +52,20 @@ class LoansDemo implements DemoPart
 
     private const PURPOSES = ['Erstiparty', 'Grillabend', 'Spieleabend', 'Hörsaalkino', 'Infostand', 'Weihnachtsfeier', 'Sommerfest', 'Fachschaftsfahrt', 'Workshop', 'Absolventenfeier', 'Lerngruppe', 'Konzert im Foyer', 'Tag der offenen Tür'];
 
+    /**
+     * Faculties below the councils (number of the council => names); the councils without one
+     * stay as they are, the last faculty is switched off.
+     */
+    private const FACULTIES = [
+        1 => ['Architektur'],
+        2 => ['Bauingenieurwesen'],
+        3 => ['Chemie und Biotechnologie'],
+        4 => ['Gestaltung'],
+        5 => ['Elektrotechnik und Informationstechnik', 'Medizintechnik'],
+        6 => ['Luft- und Raumfahrttechnik'],
+        8 => ['Wirtschaftswissenschaften', 'Alte Studienordnung'],
+    ];
+
     private const EVENTS = ['Erstiwoche', 'Sommerfest', 'Weihnachtsfeier', 'Spieleabend', 'Grillfest', 'Hörsaalkino', 'Fachschaftsfahrt', 'Absolventenfeier', 'Tag der offenen Tür', 'Lange Nacht der Wissenschaft', 'Kneipentour', 'Filmabend'];
 
     /**
@@ -107,6 +121,7 @@ class LoansDemo implements DemoPart
         $this->signature = $this->signatureImage();
 
         try {
+            $this->createFaculties();
             $this->createContacts();
             $this->createEvents();
             $this->createPastLoans();
@@ -119,15 +134,31 @@ class LoansDemo implements DemoPart
     }
 
     /**
-     * 80 contacts: most complete, some without phone or address; private or of a council.
+     * Faculties of FACULTIES; the last one is switched off (it keeps its contacts).
+     */
+    private function createFaculties(): void
+    {
+        foreach (self::FACULTIES as $number => $names) {
+            $council = Council::where('number', $number)->first();
+            foreach ($names as $name) {
+                $council?->faculties()->create(['name' => $name, 'is_active' => $name !== 'Alte Studienordnung']);
+            }
+        }
+    }
+
+    /**
+     * 80 contacts: most complete, some without phone or address; private, of a council, or of a
+     * faculty (which brings its council).
      */
     private function createContacts(): void
     {
-        $councils = Council::orderBy('number')->get()->all();
+        $councils = Council::with('faculties')->orderBy('number')->get()->all();
         for ($index = 0; $index < 80; $index++) {
             $first = $this->demo->pick(self::FIRST_NAMES);
             $last = $this->demo->pick(self::LAST_NAMES);
             $incomplete = $index % 7 === 3;
+            $council = $this->demo->chance(0.3) ? null : $this->demo->pick($councils);
+            $faculty = $council && $council->faculties->isNotEmpty() && $this->demo->chance(0.6) ? $this->demo->pick($council->faculties->all()) : null;
             $this->contacts[] = Contact::create([
                 'name' => "{$first} {$last}",
                 'email' => mb_strtolower("{$first}.{$last}{$index}@example.com"),
@@ -135,7 +166,8 @@ class LoansDemo implements DemoPart
                 'street' => $incomplete && $index % 2 ? null : $this->demo->pick(self::STREETS).' '.$this->demo->int(1, 120),
                 'zip' => '520'.$this->demo->int(62, 80),
                 'city' => 'Aachen',
-                'council_id' => $this->demo->chance(0.3) ? null : $this->demo->pick($councils)->id,
+                'council_id' => $council?->id,
+                'faculty_id' => $faculty?->id,
             ]);
         }
     }

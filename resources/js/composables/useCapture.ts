@@ -210,6 +210,8 @@ export default function (
       no_label: form.no_label,
       is_container: form.is_container,
       public_contents: form.public_contents,
+      catalog_public: form.catalog_public ?? false,
+      catalog_councils: form.catalog_councils ?? false,
       place_code: form.place_code,
       home_code: form.home_same ? form.place_code : form.home_code,
       count: single ? Number(form.count) || 1 : 1,

@@ -548,6 +548,12 @@
               >
             </dd>
           </div>
+          <div v-for="origin in origins ?? []" :key="origin.href">
+            <dt class="text-ink-muted">{{ origin.label }}</dt>
+            <dd>
+              <UiLink :href="origin.href">{{ origin.text }}</UiLink>
+            </dd>
+          </div>
           <div v-if="loan.event">
             <dt class="text-ink-muted">Veranstaltung</dt>
             <dd>
@@ -843,6 +849,8 @@ type LoanRef = {
  */
 const props = defineProps<{
   takeOffReasons: Option[];
+  // where the loan came from, e.g. a request of the public page (LoanOrigins)
+  origins?: { label: string; text: string; href: string }[];
   loan: LoanSummary & {
     purpose: string | null;
     notes: string | null;

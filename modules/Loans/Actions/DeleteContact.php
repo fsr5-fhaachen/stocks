@@ -55,7 +55,7 @@ class DeleteContact
     }
 
     /**
-     * Name that stays at the loans: "Name (Fachschaft)", or the name of a private person.
+     * Name that stays at the loans: "Name (FSR x)", or the name of a private person.
      */
     public static function keptName(Contact $contact): string
     {

@@ -43,6 +43,8 @@ class Settings
         'organization.address' => null,
         // central phone number (borrower page), accounts have none
         'organization.phone' => null,
+        // web page of the organization, a button on the start page of guests; empty: no button
+        'organization.website' => null,
         'legal.imprint_url' => null,
         'legal.privacy_url' => null,
         'legal.contact_email' => null,

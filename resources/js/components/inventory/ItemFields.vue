@@ -83,6 +83,21 @@
       :placeholder="null"
     />
 
+    <!-- release for the public page, only while its module is active -->
+    <fieldset v-if="catalogShown" class="space-y-2 sm:col-span-2">
+      <legend class="text-sm font-medium">Im Verleih zeigen</legend>
+      <UiCheckbox
+        v-model="form.catalog_public"
+        label="Öffentlich"
+        description="Im öffentlichen Verleih auf der Startseite, mit Foto und freien Zeiten."
+      />
+      <UiCheckbox
+        v-model="form.catalog_councils"
+        label="Für Fachschaftsräte"
+        description="Im Verleih für Fachschaftsräte (mit Passwort). Öffentliches sehen sie ohnehin."
+      />
+    </fieldset>
+
     <!-- the guided capture keeps the rarely used fields behind "Mehr" -->
     <div v-if="collapsible" class="sm:col-span-2">
       <button
@@ -119,11 +134,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { usePage } from "@inertiajs/vue3";
 import { showComponents } from "../../composables/useItemComponents";
 
 /**
  * Fields of an item shared by the item form and the guided capture: name, category, kind with
- * quantity and unit, condition (new items), description and notes.
+ * quantity and unit, condition (new items), release for the public page, description and notes.
  */
 export type ItemFieldsForm = {
   name: string;
@@ -136,6 +152,9 @@ export type ItemFieldsForm = {
   condition_id: number | string | null;
   description: string;
   notes: string;
+  // release for the public page (module "catalog"); without them the fields show none
+  catalog_public?: boolean;
+  catalog_councils?: boolean;
   // components ("Bestandteile"); without the list the fields show none
   has_components?: boolean;
   components?: { name: string; quantity: number | string }[];
@@ -178,6 +197,13 @@ const unitLabel = computed(
     props.units.find(
       (option) => String(option.value) === String(form.value.unit),
     )?.label ?? null,
+);
+
+const page = usePage<SharedProps>();
+const catalogShown = computed(
+  () =>
+    form.value.catalog_public !== undefined &&
+    (page.props.modules ?? []).includes("catalog"),
 );
 
 // open from the start if something hidden is already filled in or wrong
