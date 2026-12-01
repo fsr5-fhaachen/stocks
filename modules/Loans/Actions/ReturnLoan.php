@@ -81,13 +81,15 @@ class ReturnLoan
     /**
      * Tick a row off by a scanned code or by hand. A bulk item gets the counted quantity; less than
      * lent is "missing", except for consumables (used up, booked out at the end). Ticking a ticked
-     * row again takes a changed count. $quantities are the counts of bulk rows in a ticked box.
+     * row again takes a changed count. $quantities are the counts of bulk rows in a ticked box,
+     * $consumedQuantities how many of its consumables were used up.
      *
      * @param  array<int, int>  $quantities  counted quantity by row id
+     * @param  array<int, int>  $consumedQuantities  used up pieces of consumables by row id
      *
      * @throws ValidationException
      */
-    public function check(User $actor, Loan $loan, bool $inspect, ?string $code, ?int $rowId, ?int $quantity = null, array $quantities = [], ?int $consumed = null): LoanItem
+    public function check(User $actor, Loan $loan, bool $inspect, ?string $code, ?int $rowId, ?int $quantity = null, array $quantities = [], ?int $consumed = null, array $consumedQuantities = []): LoanItem
     {
         $this->ensureMode($loan, $inspect);
         $rows = $this->rows($loan, $inspect);
@@ -98,9 +100,9 @@ class ReturnLoan
 
         $fill = ['return_checked_at' => now(), 'return_checked_by' => $actor->id, 'return_checked_by_scan' => $rowId === null];
         // a wrong count in the box leaves nothing ticked
-        DB::transaction(function () use ($row, $fill, $quantity, $inspect, $quantities, $consumed) {
+        DB::transaction(function () use ($row, $fill, $quantity, $inspect, $quantities, $consumed, $consumedQuantities) {
             $row->forceFill([...$fill, ...$this->counted($row, $quantity, $consumed)])->save();
-            $this->tickAlong($row, $fill, $inspect, $quantities);
+            $this->tickAlong($row, $fill, $inspect, $quantities, $consumedQuantities);
         });
 
         return $row;
@@ -218,18 +220,20 @@ class ReturnLoan
     /**
      * A ticked box takes its contents along (not in the inspection and not for a box that came back
      * unchecked before: those rows are ticked one by one), and a box whose rows are all handled is
-     * ticked itself. Bulk rows in the box take their count from $quantities, else the full quantity.
+     * ticked itself. Bulk rows in the box take their count from $quantities, else the full quantity;
+     * consumables how many were used up from $consumedQuantities, else all that did not come back.
      *
      * @param  array<string, mixed>  $fields
      * @param  array<int, int>  $quantities  counted quantity by row id
+     * @param  array<int, int>  $consumedQuantities  used up pieces of consumables by row id
      */
-    private function tickAlong(LoanItem $row, array $fields, bool $inspect, array $quantities): void
+    private function tickAlong(LoanItem $row, array $fields, bool $inspect, array $quantities, array $consumedQuantities = []): void
     {
         $scope = fn () => $row->loan->loanItems()->where(fn ($query) => $inspect ? $query->whereNotNull('returned_at')->whereNull('inspected_at') : $query->whereNull('returned_at'));
 
         if (! $inspect && ! $row->isUncheckedBox()) {
             foreach ($scope()->whereIn('id', $row->descendantIds())->whereNull('return_checked_at')->whereNull('return_state')->with('item')->get() as $child) {
-                $child->forceFill([...$fields, ...$this->counted($child, $quantities[$child->id] ?? null)])->save();
+                $child->forceFill([...$fields, ...$this->counted($child, $quantities[$child->id] ?? null, $consumedQuantities[$child->id] ?? null)])->save();
             }
         }
 

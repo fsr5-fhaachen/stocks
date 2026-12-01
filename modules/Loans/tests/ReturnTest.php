@@ -221,6 +221,70 @@ class ReturnTest extends LoansTestCase
         $this->assertSame(0, $other->loanItems()->whereNotNull('return_checked_at')->count());
     }
 
+    public function test_a_ticked_box_takes_the_used_up_pieces_of_its_consumables(): void
+    {
+        $box = $this->item(['is_container' => true]);
+        $tape = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen', 'name' => 'Gaffa', 'location_id' => null, 'container_id' => $box->id]);
+        $loan = $this->issued([$box]);
+        $row = $loan->loanItems()->where('item_id', $tape->id)->firstOrFail();
+        $admin = $this->admin();
+
+        // more used up than did not come back is refused, nothing is ticked
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['code' => $box->number, 'quantities' => [$row->id => 6], 'consumed_quantities' => [$row->id => 5]])->assertSessionHasErrors('consumed');
+        $this->assertSame(0, $loan->loanItems()->whereNotNull('return_checked_at')->count());
+
+        // 6 back, none used up: 4 are missing, not consumed
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['code' => $box->number, 'quantities' => [$row->id => 6], 'consumed_quantities' => [$row->id => 0]])->assertSessionHasNoErrors();
+        $row->refresh();
+        $this->assertSame(6, $row->returned_quantity);
+        $this->assertSame(0, $row->consumed_quantity);
+        $this->assertSame(ReturnState::Missing, $row->return_state);
+
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/complete", $this->signatures())->assertSessionHasNoErrors();
+        $this->assertSame(4, $row->refresh()->missing_quantity);
+        $this->assertSame(10, $tape->refresh()->quantity);
+        $this->assertFalse($tape->movements()->where('type', MovementType::Consume)->exists());
+    }
+
+    public function test_a_ticked_box_books_the_used_up_pieces_of_its_consumables(): void
+    {
+        $box = $this->item(['is_container' => true]);
+        $tape = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen', 'name' => 'Gaffa', 'location_id' => null, 'container_id' => $box->id]);
+        $loan = $this->issued([$box]);
+        $row = $loan->loanItems()->where('item_id', $tape->id)->firstOrFail();
+        $admin = $this->admin();
+
+        // 6 back, 4 used up: nothing missing
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['code' => $box->number, 'quantities' => [$row->id => 6], 'consumed_quantities' => [$row->id => 4]])->assertSessionHasNoErrors();
+        $row->refresh();
+        $this->assertSame(4, $row->consumed_quantity);
+        $this->assertNull($row->return_state);
+
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/complete", $this->signatures())->assertSessionHasNoErrors();
+        $this->assertNull($row->refresh()->missing_quantity);
+        $this->assertSame(6, $tape->refresh()->quantity);
+        $this->assertSame(4, $tape->movements()->where('type', MovementType::Consume)->sole()->quantity);
+        $this->assertSame(LoanStatus::Closed, $loan->refresh()->status);
+    }
+
+    public function test_an_explicit_count_of_zero_books_nothing_back(): void
+    {
+        $cables = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Stück']);
+        $loan = $this->issued([[$cables, 6]]);
+        $row = $loan->positions()->sole();
+        $admin = $this->admin();
+
+        // an emptied field is sent as 0: nothing back, unlike no count at all (all back)
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['row_id' => $row->id, 'quantity' => 0])->assertSessionHasNoErrors();
+        $row->refresh();
+        $this->assertSame(0, $row->returned_quantity);
+        $this->assertSame(ReturnState::Missing, $row->return_state);
+
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/complete", $this->signatures())->assertSessionHasNoErrors();
+        $this->assertSame(6, $row->refresh()->missing_quantity);
+        $this->assertSame(10, $cables->refresh()->quantity);
+    }
+
     public function test_the_scan_tab_offers_the_return(): void
     {
         $item = $this->item();

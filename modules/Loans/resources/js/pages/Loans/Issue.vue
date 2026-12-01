@@ -638,14 +638,25 @@ const sourceOptions = (row: Row): Option[] =>
 const sources = reactive<Record<number, string | number | null>>(
   Object.fromEntries(props.rows.map((row) => [row.id, sourceOf(row)])),
 );
-// after every answer the fields show what was stored
+// after every answer the fields show what was stored: for ticked rows, and for rows whose stored
+// values changed; an unticked row keeps what was chosen here, it is only sent at its tick
 watch(
   () => props.rows,
-  (rows) =>
+  (rows, previous) => {
+    const before = new Map((previous ?? []).map((row) => [row.id, row]));
     rows.forEach((row) => {
-      quantities[row.id] = row.quantity;
-      sources[row.id] = sourceOf(row);
-    }),
+      const old = before.get(row.id);
+      if (
+        row.checked_at ||
+        !old ||
+        old.quantity !== row.quantity ||
+        sourceOf(old) !== sourceOf(row)
+      ) {
+        quantities[row.id] = row.quantity;
+        sources[row.id] = sourceOf(row);
+      }
+    });
+  },
 );
 const fromOf = (row: Row | undefined) =>
   row?.kind === "bulk" && row.depth === 0 && row.sources.length
