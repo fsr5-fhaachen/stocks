@@ -6,6 +6,8 @@ use App\Models\Item;
 use App\Models\ItemPhoto;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use League\Flysystem\UnableToRetrieveMetadata;
 use Mockery;
 use Tests\TestCase;
 
@@ -155,5 +157,31 @@ class PhotoTest extends TestCase
 
         $this->assertSame(0, $item->photos()->count());
         $this->assertSame(1, $item->conditionChanges()->sole()->photos()->count());
+    }
+
+    public function test_a_photo_s3_can_not_deliver_answers_404_instead_of_a_server_error(): void
+    {
+        $actor = $this->userWithPermissions('inventory.view');
+        $item = Item::factory()->create();
+        $photo = new ItemPhoto(['path' => "items/{$item->id}/weg.jpg", 'thumb_path' => "items/{$item->id}/thumbs/weg.jpg"]);
+        $photo->item()->associate($item)->save();
+        // S3 not reachable: every metadata call fails like the S3 adapter does
+        $disk = Mockery::mock(Storage::disk(ItemPhoto::DISK))->makePartial();
+        $disk->shouldReceive('mimeType', 'size')->andThrow(UnableToRetrieveMetadata::fileSize($photo->path, 'S3 nicht erreichbar'));
+        Storage::set(ItemPhoto::DISK, $disk);
+
+        $this->actingAs($actor)->get($photo->url())->assertNotFound();
+        $this->actingAs($actor)->get($photo->thumbUrl())->assertNotFound();
+        $this->get(URL::temporarySignedRoute('short-link.photo', now()->addHour(), $photo, absolute: false))->assertNotFound();
+    }
+
+    public function test_a_missing_photo_file_answers_404(): void
+    {
+        $actor = $this->userWithPermissions('inventory.view');
+        $item = Item::factory()->create();
+        $photo = new ItemPhoto(['path' => "items/{$item->id}/fehlt.jpg", 'thumb_path' => "items/{$item->id}/thumbs/fehlt.jpg"]);
+        $photo->item()->associate($item)->save();
+
+        $this->actingAs($actor)->get($photo->url())->assertNotFound();
     }
 }

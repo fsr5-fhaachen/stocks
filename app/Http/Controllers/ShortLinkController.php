@@ -12,7 +12,6 @@ use App\Support\Inventory\CodeLookup;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -74,9 +73,7 @@ class ShortLinkController extends Controller
      */
     public function photo(Request $request, ItemPhoto $photo): StreamedResponse
     {
-        $path = $request->boolean('thumb') ? $photo->thumbnailPath() : $photo->path;
-
-        return Storage::disk(ItemPhoto::DISK)->response($path, headers: [
+        return $photo->response($request->boolean('thumb'), [
             'Cache-Control' => 'private, max-age=3600',
             'X-Robots-Tag' => 'noindex',
         ]);

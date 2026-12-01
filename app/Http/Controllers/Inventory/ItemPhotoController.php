@@ -8,7 +8,6 @@ use App\Models\ItemPhoto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -34,9 +33,7 @@ class ItemPhotoController extends Controller
      */
     public function show(Request $request, ItemPhoto $photo): StreamedResponse
     {
-        $path = $request->boolean('thumb') ? $photo->thumbnailPath() : $photo->path;
-
-        return Storage::disk(ItemPhoto::DISK)->response($path, headers: [
+        return $photo->response($request->boolean('thumb'), [
             'Cache-Control' => 'private, max-age=86400',
         ]);
     }
