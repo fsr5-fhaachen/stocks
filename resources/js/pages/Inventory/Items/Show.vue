@@ -179,7 +179,22 @@
           </div>
           <div v-if="page.props.modules.includes('catalog')">
             <dt class="text-sm text-ink-muted">Im Verleih</dt>
-            <dd class="flex flex-wrap gap-1">
+            <dd
+              v-if="can('inventory.edit') && !item.retired_at"
+              class="mt-1 flex flex-wrap gap-2"
+            >
+              <UiButton
+                v-for="toggle in releaseToggles"
+                :key="toggle.field"
+                size="sm"
+                :variant="item[toggle.field] ? 'primary' : 'secondary'"
+                :aria-pressed="item[toggle.field]"
+                :disabled="releasing"
+                @click="toggleRelease(toggle.field)"
+                >{{ toggle.label }}</UiButton
+              >
+            </dd>
+            <dd v-else class="flex flex-wrap gap-1">
               <UiBadge v-if="item.catalog_public" variant="accent"
                 >Öffentlich</UiBadge
               >
@@ -912,6 +927,29 @@ type Props = {
 const props = defineProps<Props>();
 
 const page = usePage<SharedProps>();
+
+// release in the catalog of the public page (module "catalog"): one click switches a portal
+const releaseToggles = [
+  { field: "catalog_public", label: "Öffentlicher Verleih" },
+  { field: "catalog_councils", label: "Verleih für Fachschaftsräte" },
+] as const;
+const releasing = ref(false);
+function toggleRelease(field: "catalog_public" | "catalog_councils") {
+  router.put(
+    "/catalog/release",
+    {
+      ids: [props.item.id],
+      catalog_public: props.item.catalog_public,
+      catalog_councils: props.item.catalog_councils,
+      [field]: !props.item[field],
+    },
+    {
+      preserveScroll: true,
+      onStart: () => (releasing.value = true),
+      onFinish: () => (releasing.value = false),
+    },
+  );
+}
 const { can } = usePermissions();
 
 // credit of photos from product databases ("©" on the photo)

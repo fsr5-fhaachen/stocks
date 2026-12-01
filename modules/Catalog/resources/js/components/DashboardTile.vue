@@ -8,7 +8,16 @@
           class="flex items-center justify-between gap-3 py-2"
         >
           <div class="min-w-0">
-            <p class="truncate text-sm font-medium">{{ portal.label }}</p>
+            <!-- a normal link: the public pages have their own layout -->
+            <a
+              v-if="portal.open"
+              :href="portal.path"
+              class="block truncate text-sm font-medium text-accent hover:underline"
+              >{{ portal.label }}</a
+            >
+            <p v-else class="truncate text-sm font-medium">
+              {{ portal.label }}
+            </p>
             <UiBadge :variant="portal.open ? 'success' : 'neutral'">{{
               portal.open ? "Online" : "Offline"
             }}</UiBadge>

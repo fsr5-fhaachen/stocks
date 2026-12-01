@@ -2,6 +2,14 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Öffentliche Seite aus dem Dashboard, Freigabe per Schalter
+
+Wunsch von Maurice: aus dem Dashboard zum öffentlichen Verleih kommen und einen Gegenstand direkt öffentlich oder für FSR freigeben.
+
+**Die Namen der Portale in der Kachel sind Links, angemeldete Mitglieder brauchen das FSR-Passwort nicht.** Grund: wer angemeldet ist, sieht in Stocks ohnehin mehr als das Portal zeigt. Verworfen: eigene Seite „Vorschau“ im Bereich der Mitglieder.
+
+**Zwei Schalter auf der Seite des Gegenstands** statt nur Anzeige; ein Klick schaltet ein Portal um und lässt das andere, über denselben Endpunkt wie „Freigabe setzen“ der Liste (Protokoll je Gegenstand). Verworfen: Umweg über das Formular.
+
 ## 2026-12-01 · Öffentliche Seite (Phase 6)
 
 Alle Annahmen der Übergabe hat Maurice am 01.12. bestätigt; Einzelheiten in [CATALOG.md](CATALOG.md).

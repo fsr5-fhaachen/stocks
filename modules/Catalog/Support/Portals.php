@@ -60,10 +60,13 @@ class Portals
 
     /**
      * Check if this session unlocked the council portal with the current password, not longer
-     * than UNLOCK_HOURS ago.
+     * than UNLOCK_HOURS ago. Logged in members need no password (they come from the dashboard).
      */
     public function isUnlocked(Request $request): bool
     {
+        if ($request->user() !== null) {
+            return true;
+        }
         $at = $request->session()->get('catalog.unlocked_at');
 
         return is_int($at)
