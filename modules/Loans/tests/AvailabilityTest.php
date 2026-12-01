@@ -97,6 +97,20 @@ class AvailabilityTest extends LoansTestCase
         $this->assertSame(20, $this->check($cups, 1, 3, 5)['free']);
     }
 
+    public function test_bulk_stock_in_a_booked_box_counts_beside_a_position_of_the_same_item(): void
+    {
+        $box = $this->item(['is_container' => true]);
+        $cups = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück', 'location_id' => null, 'container_id' => $box->id]);
+        app(StockBook::class)->receive($this->admin(), $cups, 20, $this->shelf);
+
+        // the box (30 cups) and 10 cups more: 40 are taken before and after "Vorbereiten"
+        $loan = $this->confirmed([$box, [$cups->refresh(), 10]], now()->addDays(2), now()->addDays(4));
+        $this->assertSame(10, $this->check($cups, 1, 3, 5)['free']);
+
+        app(IssueLoan::class)->prepare($loan);
+        $this->assertSame(10, $this->check($cups, 1, 3, 5)['free']);
+    }
+
     public function test_bulk_items_count_their_quantity(): void
     {
         $benches = $this->item(['kind' => 'bulk', 'quantity' => 40, 'unit' => 'Stück']);

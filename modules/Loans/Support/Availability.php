@@ -207,8 +207,9 @@ class Availability
     /**
      * Pieces of a bulk item that lie in boxes (also boxes in boxes) booked by other reserving
      * loans in the time, and those rows (marked "stock", they take a quantity, not the item). A
-     * loan that already has rows of the bulk item (the contents of its box after "Vorbereiten")
-     * counts through those rows instead.
+     * loan that already has the contents of its box as rows of the bulk item (child rows after
+     * "Vorbereiten") counts through those rows instead; a position of its own beside the box does
+     * not stop the box from counting.
      *
      * @return array{0: int, 1: list<array{row: LoanItem, loan: array<string, mixed>, stock: true}>}
      */
@@ -228,7 +229,8 @@ class Availability
             ->whereIn('loan_items.item_id', $chains->flatten()->unique()->values()->all())
             ->whereNotExists(fn ($own) => $own->selectRaw('1')->from('loan_items as own')
                 ->whereColumn('own.loan_id', 'loan_items.loan_id')
-                ->where('own.item_id', $item->id))
+                ->where('own.item_id', $item->id)
+                ->whereNotNull('own.parent_id'))
             ->get();
 
         $taken = 0;
