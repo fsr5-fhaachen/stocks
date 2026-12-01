@@ -110,6 +110,15 @@ class ChangePositions
         }
 
         DB::transaction(function () use ($actor, $loan, $position, $quantity, $reason, $note) {
+            // a request sent twice must not take the pieces off twice: check the position again
+            // under the lock of the loan
+            $loan->lockForTask();
+            $this->ensureOpen($loan);
+            $current = LoanItem::whereKey($position->id)->lockForUpdate()->first();
+            if ($current === null || $current->issued_at !== null || $quantity > $current->quantity) {
+                throw ValidationException::withMessages(['quantity' => 'Die Position hat sich inzwischen geändert. Lade die Seite neu.']);
+            }
+            $position->setRawAttributes($current->getAttributes(), true);
             $item = $position->item;
             $source = StockBook::sourceOf($item, $position->source_key, 'quantity');
             $this->stock->remove($actor, $item, $source, $quantity, $reason, trim("Aus {$loan->number}. ".(string) $note));

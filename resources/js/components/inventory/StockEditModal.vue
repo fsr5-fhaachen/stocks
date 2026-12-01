@@ -20,6 +20,8 @@
 import { useForm } from "@inertiajs/vue3";
 import { computed } from "vue";
 
+const { url } = useSurface();
+
 /**
  * Target quantity ("Sollmenge") of a place of a bulk item, from its row (item page, box contents,
  * location).
@@ -46,7 +48,7 @@ const submit = () =>
           ? null
           : Number(data.target_quantity),
     }))
-    .post(`/inventory/items/${props.itemId}/stocks`, {
+    .post(url(`/inventory/items/${props.itemId}/stocks`), {
       preserveScroll: true,
       preserveState: true,
       onSuccess: () => emit("done"),

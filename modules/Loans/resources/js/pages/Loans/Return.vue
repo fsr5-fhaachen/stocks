@@ -41,12 +41,13 @@
         >
           <!-- phones: name on top, count and defect below, so nothing gets squeezed -->
           <div class="flex items-start gap-3">
+            <!-- the tick follows the server: a refused one does not stay ticked -->
             <input
               type="checkbox"
               class="mt-0.5 h-6 w-6 shrink-0 rounded border-line text-accent focus:ring-accent"
               :checked="!!row.checked_at"
               :aria-label="`${row.name} abhaken`"
-              @change="row.checked_at ? reset(row) : check(row)"
+              @click.prevent="row.checked_at ? reset(row) : check(row)"
             />
             <div class="min-w-0 flex-1 space-y-1">
               <p :class="['break-words', row.depth === 0 ? 'font-medium' : '']">

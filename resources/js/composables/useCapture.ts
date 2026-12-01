@@ -248,6 +248,13 @@ export default function (
       body,
       headers: { Accept: "application/json", "X-XSRF-TOKEN": xsrfToken() },
     });
+    // an expired session redirects to the login page, which comes back as html
+    const isJson = (response.headers.get("content-type") ?? "").includes(
+      "json",
+    );
+    if (response.redirected || (response.ok && !isJson)) {
+      throw new Error("Sitzung abgelaufen, bitte Seite neu laden.");
+    }
     const data = await response.json().catch(() => ({}));
     if (response.status === 422) {
       errors.value = Object.fromEntries(

@@ -3,8 +3,11 @@
 namespace Modules\Loans\Tests;
 
 use App\Actions\Inventory\StockBook;
+use App\Enums\RetireReason;
 use App\Models\ItemStock;
 use App\Models\Location;
+use Illuminate\Validation\ValidationException;
+use Modules\Loans\Actions\ChangePositions;
 
 /**
  * Bulk positions: the place chosen when adding ("Einpacken" into a loan) and pieces used up or
@@ -99,6 +102,27 @@ class TakeOffTest extends LoansTestCase
         $this->actingAs($this->admin())->post("/loans/{$loan->id}/positions/{$cableRow->id}/take-off", ['quantity' => 1, 'reason' => 'defective'])
             ->assertSessionHasNoErrors();
         $this->assertSame(3, $cableRow->refresh()->quantity);
+    }
+
+    public function test_a_take_off_sent_twice_removes_the_pieces_once(): void
+    {
+        $tape = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen']);
+        $loan = $this->confirmed([[$tape, 6]]);
+        // both requests loaded the position before either booked
+        $first = $loan->positions()->sole();
+        $second = $loan->positions()->sole();
+
+        app(ChangePositions::class)->takeOff($this->admin(), $loan, $first, 6, RetireReason::Consumed);
+        try {
+            app(ChangePositions::class)->takeOff($this->admin(), $loan->fresh(), $second, 6, RetireReason::Consumed);
+            $this->fail('The second take-off was not refused.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('quantity', $exception->errors());
+        }
+
+        $this->assertSame(0, $loan->positions()->count());
+        $this->assertSame(4, $tape->refresh()->quantity);
+        $this->assertSame(4, ItemStock::for($tape, $this->shelf)->quantity);
     }
 
     private function stock(): StockBook

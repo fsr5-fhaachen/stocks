@@ -27,6 +27,8 @@
 import { useForm } from "@inertiajs/vue3";
 import { computed } from "vue";
 
+const { url } = useSurface();
+
 /**
  * "+" at a place of a bulk item: pieces out of "Eingang" to this place; at "Eingang" itself new
  * pieces ("Nachbuchen").
@@ -77,7 +79,7 @@ const form = useForm({
 });
 
 const submit = () =>
-  form.post(`/inventory/items/${props.itemId}/stocks/add`, {
+  form.post(url(`/inventory/items/${props.itemId}/stocks/add`), {
     preserveScroll: true,
     preserveState: true,
     onSuccess: () => emit("done"),

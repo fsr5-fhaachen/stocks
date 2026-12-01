@@ -4,6 +4,7 @@ namespace App\Support\Inventory;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -77,6 +78,10 @@ class StockMigration
 
         foreach ($members as $member) {
             $here = (int) $member->quantity - ($lent[$member->id] ?? 0) - ($missing[$member->id] ?? 0);
+            if ($here < 0) {
+                // more lent or missing than the part had: the data were broken before, keep a trace
+                Log::warning('Stock migration: negative quantity of a bulk part left out', ['item_id' => $member->id, 'number' => $member->number, 'quantity' => $here]);
+            }
             if ($here > 0) {
                 $key = self::keyOf($member->location_id, $member->container_id);
                 $stocks[$key] ??= ['location_id' => $member->location_id, 'container_id' => $member->container_id, 'quantity' => 0];

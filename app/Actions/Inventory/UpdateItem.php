@@ -45,8 +45,8 @@ class UpdateItem
         if ($wasBulk && $item->isBulk()) {
             $item->quantity = $oldQuantity;
         }
-        if ($wasBulk && ! $item->isBulk() && ($oldQuantity > 1 || $item->stocks()->count() > 1 || $this->extensions->awayQuantity($item) > 0)) {
-            throw ValidationException::withMessages(['kind' => "{$item->number} ist ein Mengenartikel mit {$oldQuantity} {$item->unit}. Zum Einzelstück wird er erst, wenn höchstens ein Stück an einer Stelle übrig ist."]);
+        if ($wasBulk !== $item->isBulk()) {
+            $this->ensureKindCanChange($item, $wasBulk, $oldQuantity);
         }
         if ($item->kind === ItemKind::Single) {
             $item->quantity = 1;
@@ -65,7 +65,7 @@ class UpdateItem
                 $item->setPlace(null);
             }
             if ($wasBulk && ! $item->isBulk()) {
-                $stock = $item->stocks()->first();
+                $stock = $item->stocks()->where('quantity', '>', 0)->first();
                 $item->setPlace($stock?->place());
                 $item->quantity = 1;
             }
@@ -83,5 +83,36 @@ class UpdateItem
 
             return $item;
         });
+    }
+
+    /**
+     * A change between single and bulk item only while nothing of it is lent, missing, waiting to
+     * be put away or booked: loan rows count pieces of the kind they were made for. A single item
+     * becomes one piece; a bulk item becomes a single item only with exactly one piece at one place.
+     *
+     * @throws ValidationException
+     */
+    private function ensureKindCanChange(Item $item, bool $wasBulk, int $oldQuantity): void
+    {
+        if ($lock = $this->extensions->lockOf($item)) {
+            throw ValidationException::withMessages(['kind' => "{$lock} Die Art lässt sich erst danach ändern."]);
+        }
+        $away = $wasBulk
+            ? $this->extensions->awayQuantity($item) > 0
+            : $this->extensions->withoutAway(Item::whereKey($item->id))->doesntExist();
+        if ($away) {
+            throw ValidationException::withMessages(['kind' => "{$item->number} ist gerade weg (verliehen, vermisst oder noch nicht eingeräumt). Die Art lässt sich erst danach ändern."]);
+        }
+        if (($reservations = $this->extensions->reservationsOf($item)) !== []) {
+            throw ValidationException::withMessages(['kind' => "{$item->number} ist gebucht: ".implode(' ', $reservations).' Die Art lässt sich erst ändern, wenn die Buchung erledigt ist.']);
+        }
+
+        if (! $wasBulk && (int) $item->quantity !== 1) {
+            throw ValidationException::withMessages(['quantity' => "{$item->number} ist ein Einzelstück und wird zum Mengenartikel mit 1 Stück. Weitere Stücke kommen danach über Nachbuchen dazu."]);
+        }
+        if ($wasBulk && ($oldQuantity !== 1 || $item->stocks()->where('quantity', '>', 0)->count() > 1)) {
+            $unit = $item->getOriginal('unit');
+            throw ValidationException::withMessages(['kind' => "{$item->number} ist ein Mengenartikel mit {$oldQuantity} {$unit}. Zum Einzelstück wird er erst, wenn genau ein Stück an einer Stelle übrig ist."]);
+        }
     }
 }
