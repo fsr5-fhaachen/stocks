@@ -1,6 +1,6 @@
 name: Deploy dev
 
-# Dev instance (https://stocks-dev.proxy.sntg.eu): every push to "dev" builds the image on a
+# Dev instance (https://dev.stocks.fsr5.de): every push to "dev" builds the image on a
 # GitHub runner and deploys it with the self-hosted runner on the dev server (label
 # "stocks-dev"), so the server needs no incoming connection. Setup: documentation/DEPLOY.md.
 # A failed run stays failed: no schedule, no automatic retry. "Re-run jobs" or "Run workflow"
@@ -62,7 +62,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: dev
-      url: https://stocks-dev.proxy.sntg.eu
+      url: https://dev.stocks.fsr5.de
     permissions:
       contents: read
       packages: read
