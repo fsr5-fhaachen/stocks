@@ -154,8 +154,8 @@ Seit Phase 6, Modul `catalog`, siehe [CATALOG.md](CATALOG.md). Spalte „Gast“
 | Anfrage senden, bestätigen, Stand ansehen, Mail erneut senden | n. v. | n. v. | n. v. | ✓ | Zwei Schritte wie im Shop: Warenkorb (Zeitraum, Positionen, Freitext), dann Angaben mit Übersicht und Senden; Link der Mail führt nach der Bestätigung der Buchung zur Verleihseite |
 | Anfragen sehen, annehmen (Entwurf), ablehnen | ✓ | ✓ | – | n. v. | Verleih › Anfragen mit Abzeichen; Annehmen braucht `loans.manage`; die Buchung zeigt „Aus Anfrage …“ mit Link; am Kiosk nicht geplant |
 | Einstellungen der öffentlichen Seite (Portale, Passwort, Text, Löschfrist) | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Öffentliche Seite |
-| Portale ein- und ausschalten, Stand sehen | ✓ | ✓ | – | n. v. | Kachel im Dashboard (Stand für alle, Schalter mit `catalog.manage`) |
-| Gegenstand im Verleih zeigen (öffentlich, für FSR) | ✓ | ✓ | – | n. v. | Formular und „Erfassen“, Anzeige auf der Seite des Gegenstands; „Freigabe setzen“ für die Auswahl der Liste; Filter „Freigabe“ |
+| Portale ein- und ausschalten, Stand sehen, zum Portal gehen | ✓ | ✓ | – | n. v. | Kachel im Dashboard (Stand und Link zum Portal für alle, Schalter mit `catalog.manage`); Angemeldete ohne FSR-Passwort |
+| Gegenstand im Verleih zeigen (öffentlich, für FSR) | ✓ | ✓ | – | n. v. | Formular und „Erfassen“, zwei Schalter auf der Seite des Gegenstands (mit `inventory.edit`, sonst Anzeige); „Freigabe setzen“ für die Auswahl der Liste; Filter „Freigabe“ |
 | Fachschaften und Fachschaftsräte pflegen | ✓ | ✓ | n. v. | n. v. | Verleih › Fachschaften; Kontakt mit Fachschaft im Kontaktformular |
 | Webseite der Organisation | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Allgemein; Knopf „Zur Webseite“ der Startseite |
 

@@ -29,13 +29,13 @@ Modul `catalog` (`modules/Catalog`, Phase 6): Startseite für Gäste, öffentlic
 | Öffentlicher Verleih | `/verleih` | Gegenstände mit „Öffentlicher Verleih“ | ohne Anmeldung |
 | Verleih für Fachschaftsräte | `/verleih/fsr` | Gegenstände mit „Öffentlicher Verleih“ oder „Verleih für Fachschaftsräte“ | gemeinsames Passwort |
 
-Jedes Portal ist einzeln ein- und ausschaltbar (Einstellungen oder Kachel im Dashboard). Ein ausgeschaltetes Portal zeigt auf allen seinen Seiten „gerade nicht erreichbar“ (`Catalog::Closed`). Das Portal für Fachschaftsräte geht nur mit Passwort online.
+Jedes Portal ist einzeln ein- und ausschaltbar (Einstellungen oder Kachel im Dashboard). Angemeldete Mitglieder brauchen kein Passwort. Ein ausgeschaltetes Portal zeigt auf allen seinen Seiten „gerade nicht erreichbar“ (`Catalog::Closed`). Das Portal für Fachschaftsräte geht nur mit Passwort online.
 
 **Passwort:** gespeichert als Hash (`catalog.councils_password`), nie an eine Seite geschickt. Richtig eingegeben gilt es in dieser Browser-Sitzung bis zu 24 Stunden (`Portals::UNLOCK_HOURS`); ein neues Passwort sperrt alle Browser wieder aus (Kennung des Hashes in der Sitzung). Fünf Versuche je Minute und Adresse, 100 je Stunde insgesamt; das Passwort hat mindestens 8 Zeichen. Die Middleware `catalog.portal:<portal>` (`PortalAccess`) prüft das für jede Route des Portals und leitet zur Passwortseite.
 
 ## Freigabe an Gegenständen
 
-Zwei Häkchen am Gegenstand, Fieldset „Im Verleih zeigen“ (Formular und „Erfassen“; die Seite des Gegenstands zeigt sie an): `catalog_public`, `catalog_councils` (Spalten im Kern, Migration des Kerns; ohne Modul ignoriert `ItemInput` sie). Mehrere auf einmal: Auswahl in der Gegenstandsliste, „Freigabe setzen“ (`PUT /catalog/release`, Recht `inventory.edit`; jeder Gegenstand einzeln, damit das Protokoll die Änderung zeigt). Filter „Freigabe“ in der Liste (`CatalogReleaseFilter`: öffentlich, für FSR, beide, keine).
+Zwei Häkchen am Gegenstand, Fieldset „Im Verleih zeigen“ (Formular und „Erfassen“; auf der Seite des Gegenstands zwei Schalter „Öffentlicher Verleih“ und „Verleih für Fachschaftsräte“, ein Klick schaltet ein Portal um über `PUT /catalog/release`; ohne `inventory.edit` oder ausgemustert nur Anzeige): `catalog_public`, `catalog_councils` (Spalten im Kern, Migration des Kerns; ohne Modul ignoriert `ItemInput` sie). Mehrere auf einmal: Auswahl in der Gegenstandsliste, „Freigabe setzen“ (`PUT /catalog/release`, Recht `inventory.edit`; jeder Gegenstand einzeln, damit das Protokoll die Änderung zeigt). Filter „Freigabe“ in der Liste (`CatalogReleaseFilter`: öffentlich, für FSR, beide, keine).
 
 Im Katalog steht ein Gegenstand nur, wenn er freigegeben, nicht ausgemustert, nicht defekt und nicht in einer Box ist (`CatalogEntries::items()`). Gegenstände in Boxen zeigt die Box selbst als Inhalt.
 
@@ -87,7 +87,7 @@ Verwaltung › Einstellungen › Öffentliche Seite (`catalog.manage`): Portale 
 | `catalog.intro` | leer |
 | `catalog.request_retention_days` | 30 |
 
-Dashboard-Kachel „Öffentliche Seite“ für alle: Online/Offline je Portal, mit `catalog.manage` ein Schalter, mit `catalog.requests` die Zahl offener Anfragen.
+Dashboard-Kachel „Öffentliche Seite“ für alle: Online/Offline je Portal, der Name eines Portals, das online ist, führt dorthin (Angemeldete brauchen auch im Verleih für Fachschaftsräte kein Passwort), mit `catalog.manage` ein Schalter, mit `catalog.requests` die Zahl offener Anfragen.
 
 ## Rechte
 
