@@ -84,8 +84,13 @@ class BoxSelectionTest extends CatalogTestCase
         $box = $this->released(['name' => 'Partybox', 'is_container' => true, 'public_contents' => true]);
         $this->item(['name' => 'Kabel', 'container_id' => $box->id, 'location_id' => null]);
 
+        $cups = $this->item(['name' => 'Becher', 'kind' => 'bulk', 'quantity' => 0, 'unit' => 'Stück']);
+        app(StockBook::class)->receive($this->admin(), $cups, 40, $box);
+
+        // single items and the pieces of bulk items in it
         $line = $this->check([['id' => $box->id, 'quantity' => 1]])[0];
-        $this->assertSame('Kabel', $line['contents'][0]['name']);
+        $this->assertSame(['Kabel', 'Becher'], array_column($line['contents'], 'name'));
+        $this->assertSame(40, $line['contents'][1]['quantity']);
 
         $box->forceFill(['public_contents' => false])->save();
         $this->assertSame([], $this->check([['id' => $box->id, 'quantity' => 1]])[0]['contents']);
