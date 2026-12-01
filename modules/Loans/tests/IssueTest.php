@@ -134,7 +134,7 @@ class IssueTest extends LoansTestCase
         $inBox = $loan->loanItems()->where('item_id', $cups->id)->whereNotNull('parent_id')->sole();
 
         // the scan ticks the position (as the page assumes when it sends the quantity), not the row in the box
-        $this->post("/loans/{$loan->id}/issue/check", ['code' => $cups->number, 'quantity' => 5])->assertSessionHasNoErrors();
+        $this->post("/loans/{$loan->id}/issue/check", ['code' => $cups->number, 'quantity' => 5, 'from' => ItemStock::keyOf($this->shelf)])->assertSessionHasNoErrors();
         $this->assertNotNull($position->refresh()->checked_at);
         $this->assertNull($inBox->refresh()->checked_at);
 
