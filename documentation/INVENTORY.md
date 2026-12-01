@@ -60,6 +60,8 @@ Fünf Ebenen: Adresse → (Gebäude) → Raum → Lagerplatz → Fach. Das Gebä
 
 ## Gegenstände, Boxen, Mengenartikel
 
+**Im Verleih zeigen** (seit Phase 6, nur mit Modul `catalog`): zwei Häkchen „Öffentlicher Verleih“ und „Verleih für Fachschaftsräte“ in Formular und „Erfassen“, Anzeige auf der Seite des Gegenstands, „Freigabe setzen“ für die Auswahl der Liste, Filter „Freigabe“. Siehe [CATALOG.md](CATALOG.md#freigabe-an-gegenständen).
+
 Ort und Stammplatz zeigen jeweils auf einen Standort **oder** eine Box (`location_id`/`container_id`, `home_location_id`/`home_container_id`), nie auf beides.
 
 **Dynamische Lagerung.** Maßgeblich ist der aktuelle Ort. Weil Umlagern nur zwei Scans kostet, darf alles dort liegen, wo gerade Platz ist. Ein Stammplatz ist nur für Dinge gedacht, die immer an denselben Platz zurück sollen; liegt so ein Gegenstand woanders, zeigt Stocks das an und bietet „Zurück an den Stammplatz“.

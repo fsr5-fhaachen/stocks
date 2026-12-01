@@ -27,7 +27,7 @@ class ModuleTest extends TestCase
         $admin = $this->admin();
 
         $this->actingAs($admin)->get('/admin/modules')
-            ->assertInertia(fn ($page) => $page->where('modules.0.key', 'example')->where('modules.0.active', false));
+            ->assertInertia(fn ($page) => $page->where('modules', fn ($modules) => collect($modules)->firstWhere('key', 'example')['active'] === false));
 
         $this->actingAs($admin)->put('/admin/modules/example', ['active' => true])->assertSessionHas('success');
         $this->assertTrue(Module::where('key', 'example')->value('active'));

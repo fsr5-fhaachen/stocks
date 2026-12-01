@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Demo\DemoGenerator;
 use App\Support\Demo\TestSheet;
 use App\Support\Settings;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Loans\Actions\IssueLoan;
 use Modules\Loans\Actions\StowItem;
@@ -42,7 +43,8 @@ class DemoTest extends LoansTestCase
         $this->assertTrue(Loan::whereNotNull('archived_at')->exists(), 'archiviert');
         $this->assertTrue(Loan::whereNull('responsible_contact_id')->whereNotNull('responsible_name')->exists(), 'Kontakt gelöscht');
         $this->assertSame(12, Event::count());
-        $this->assertSame(120, Loan::count());
+        // the public page (module "catalog", after the loans) adds drafts from accepted requests
+        $this->assertSame(120, Loan::whereNotIn('id', DB::table('catalog_requests')->whereNotNull('loan_id')->select('loan_id'))->count());
         foreach (LoanStatus::cases() as $status) {
             $this->assertTrue(Loan::where('status', $status)->exists(), "Status {$status->value} fehlt.");
         }

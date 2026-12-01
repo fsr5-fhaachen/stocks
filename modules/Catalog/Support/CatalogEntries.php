@@ -1,0 +1,207 @@
+<?php
+
+namespace Modules\Catalog\Support;
+
+use App\Enums\ItemKind;
+use App\Models\Category;
+use App\Models\Item;
+use App\Models\ItemPhoto;
+use App\Support\Inventory\BoxContents;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\URL;
+use Modules\Catalog\Enums\Portal;
+use Modules\Loans\Support\Availability;
+
+/**
+ * Entries of the catalog of a portal ("Arten", documentation/CATALOG.md#arten): equal single items
+ * (same name and category) are one entry with their number, a bulk item and a box are one entry
+ * each. An entry is known by the id of its first piece. Items inside a box are not shown on their
+ * own; a box shows its contents on its page if "Inhalt öffentlich" is on.
+ *
+ * What is free always comes from Modules\Loans\Support\Availability, never from a query of its
+ * own, so the catalog and the loans agree.
+ */
+class CatalogEntries
+{
+    /**
+     * Entries per page of the catalog.
+     *
+     * @var int
+     */
+    public const PER_PAGE = 24;
+
+    /**
+     * Minutes a signed photo link holds.
+     *
+     * @var int
+     */
+    private const PHOTO_LINK_MINUTES = 60;
+
+    /**
+     * Seconds the free numbers of a page are kept.
+     *
+     * @var int
+     */
+    private const FREE_CACHE_SECONDS = 60;
+
+    public function __construct(private readonly Availability $availability) {}
+
+    /**
+     * Items a portal shows: released for it, not retired, not damaged, not inside a box.
+     *
+     * @return Builder<Item>
+     */
+    public function items(Portal $portal): Builder
+    {
+        return Item::query()->active()
+            ->whereNull('container_id')
+            ->where(fn (Builder $query) => collect($portal->releaseColumns())->each(fn (string $column) => $query->orWhere($column, true)))
+            ->whereHas('condition', fn (Builder $query) => $query->where('is_defect', false));
+    }
+
+    /**
+     * All entries of a portal, sorted by category and name, optionally searched by name and
+     * filtered by a category (with its sub categories).
+     *
+     * @return Collection<int, CatalogEntry>
+     */
+    public function all(Portal $portal, ?string $search = null, ?int $categoryId = null): Collection
+    {
+        $items = $this->items($portal)
+            ->when(filled($search), fn (Builder $query) => $query->whereLike('name', '%'.trim((string) $search).'%'))
+            ->when($categoryId, fn (Builder $query) => $query->whereIn('category_id', Category::where('parent_id', $categoryId)->pluck('id')->push($categoryId)))
+            ->with(['category.parent', 'photos'])
+            ->orderBy('id')
+            ->get();
+
+        return $items
+            ->groupBy(fn (Item $item) => $this->isGrouped($item) ? 'kind:'.mb_strtolower($item->name).'|'.$item->category_id : "item:{$item->id}")
+            ->map(fn (Collection $pieces) => new CatalogEntry($pieces->values()))
+            ->sortBy(fn (CatalogEntry $entry) => [$entry->categoryPath() ?? "\u{10FFFF}", mb_strtolower($entry->name())])
+            ->values();
+    }
+
+    /**
+     * The entry with the given id (its first piece), null if the portal does not show it.
+     */
+    public function find(Portal $portal, int $id): ?CatalogEntry
+    {
+        $first = $this->items($portal)->with(['category.parent', 'photos'])->find($id);
+        if ($first === null) {
+            return null;
+        }
+        if (! $this->isGrouped($first)) {
+            return new CatalogEntry(collect([$first]));
+        }
+
+        $pieces = $this->items($portal)->with(['category.parent', 'photos'])
+            ->where('kind', ItemKind::Single)->where('is_container', false)
+            ->where('category_id', $first->category_id)
+            ->whereRaw('lower(name) = ?', [mb_strtolower($first->name)])
+            ->orderBy('id')->get();
+
+        // the id of an entry is its first piece; a later piece is not an entry of its own
+        return $pieces->first()?->id === $first->id ? new CatalogEntry($pieces) : null;
+    }
+
+    /**
+     * How much of each entry is free in the time, by entry id: pieces without conflict, or the free
+     * quantity of a bulk item. Kept for a minute per portal and time.
+     *
+     * @param  Collection<int, CatalogEntry>  $entries
+     * @return array<int, int>
+     */
+    public function free(Portal $portal, Collection $entries, Carbon $from, Carbon $to): array
+    {
+        $key = 'catalog.free.'.$portal->value.'.'.$from->getTimestamp().'.'.$to->getTimestamp().'.'.md5($entries->map->id()->implode(','));
+
+        return Cache::remember($key, self::FREE_CACHE_SECONDS, fn () => $entries
+            ->mapWithKeys(fn (CatalogEntry $entry) => [$entry->id() => $this->freeOf($entry, $from, $to)])
+            ->all());
+    }
+
+    /**
+     * How much of an entry is free in the time.
+     */
+    public function freeOf(CatalogEntry $entry, Carbon $from, Carbon $to): int
+    {
+        if ($entry->kind() === 'bulk') {
+            $check = $this->availability->check($entry->first(), 1, $from, $to);
+
+            return $check['problem'] === null ? (int) $check['free'] : 0;
+        }
+
+        return $entry->pieces()->filter(fn (Item $piece) => ! $this->availability->check($piece, 1, $from, $to)['blocked'])->count();
+    }
+
+    /**
+     * Fields of an entry for guests: no numbers, places, conditions, notes or loans.
+     *
+     * @return array{id: int, name: string, kind: string, category: string|null, category_id: int|null, description: string|null, unit: string|null, total: int, photo: string|null}
+     */
+    public function fields(CatalogEntry $entry): array
+    {
+        return [
+            'id' => $entry->id(),
+            'name' => $entry->name(),
+            'kind' => $entry->kind(),
+            'category' => $entry->categoryPath(),
+            'category_id' => $entry->first()->category_id,
+            'description' => $entry->description(),
+            'unit' => $entry->kind() === 'bulk' ? $entry->first()->unit : null,
+            'total' => $entry->total(),
+            'photo' => $this->photoUrl($entry->photo(), thumb: true),
+        ];
+    }
+
+    /**
+     * Signed links of the photos of an entry (of the piece that has photos), largest first.
+     *
+     * @return list<string>
+     */
+    public function photoUrls(CatalogEntry $entry): array
+    {
+        return $entry->photos()->map(fn (ItemPhoto $photo) => (string) $this->photoUrl($photo))->values()->all();
+    }
+
+    /**
+     * Signed link of a photo or of its preview, null without photo.
+     */
+    public function photoUrl(?ItemPhoto $photo, bool $thumb = false): ?string
+    {
+        return $photo
+            ? URL::temporarySignedRoute('catalog.photo', now()->addMinutes(self::PHOTO_LINK_MINUTES), $thumb ? [$photo, 'thumb' => 1] : [$photo], absolute: false)
+            : null;
+    }
+
+    /**
+     * Contents of a box for guests, also of the boxes inside it: names and quantities only.
+     *
+     * @return list<array{name: string, quantity: int, unit: string|null, contents: list<mixed>}>
+     */
+    public function contentsOf(Item $box, int $depth = 0): array
+    {
+        if ($depth > 5) {
+            return [];
+        }
+
+        return BoxContents::of($box)
+            ->map(fn (array $entry) => [
+                'name' => $entry['item']->name,
+                'quantity' => $entry['quantity'],
+                'unit' => $entry['item']->isBulk() ? $entry['item']->unit : null,
+                'contents' => $entry['item']->is_container && $entry['stock'] === null ? $this->contentsOf($entry['item'], $depth + 1) : [],
+            ])->values()->all();
+    }
+
+    /**
+     * Check if an item is grouped with equal pieces: single items that are not boxes.
+     */
+    private function isGrouped(Item $item): bool
+    {
+        return $item->kind === ItemKind::Single && ! $item->is_container;
+    }
+}

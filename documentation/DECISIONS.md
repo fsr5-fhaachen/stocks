@@ -2,6 +2,32 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Öffentliche Seite (Phase 6)
+
+Alle Annahmen der Übergabe hat Maurice am 01.12. bestätigt; Einzelheiten in [CATALOG.md](CATALOG.md).
+
+**Eigenes Modul `catalog`, braucht den Verleih.** Die Startseite für Gäste kommt über den neuen Erweiterungspunkt `GuestHome`, damit der Kern kein Modul kennt. Angemeldete kommen auf `/` zum Dashboard; ohne Modul führt `/` zur Anmeldung. Verworfen: Startseite im Kern mit Prüfung auf das Modul.
+
+**Freigabe als zwei Spalten am Gegenstand im Kern** (`catalog_public`, `catalog_councils`), gepflegt im Formular, in „Erfassen“ und für mehrere in der Liste. Grund: Filter und Formular des Kerns brauchen sie ohne Join; ohne Modul ignoriert `ItemInput` sie. Verworfen: eigene Tabelle im Modul.
+
+**Gleiche Einzelstücke sind ein Eintrag** (gleicher Name ohne Groß- und Kleinschreibung, gleiche Kategorie). Mengenartikel und Boxen sind je ein Eintrag. Gegenstände in Boxen stehen nicht einzeln im Katalog, die Box zeigt sie (auch verschachtelt, Wunsch von Maurice). Verworfen: eigene „Katalogartikel“ zum Pflegen (doppelte Arbeit).
+
+**Auswahl im Browser** (`sessionStorage` je Portal) statt Warenkorb auf dem Server. Grund: keine Sitzung und keine Daten, solange niemand etwas sendet.
+
+**Passwort für Fachschaftsräte als Hash in den Einstellungen, gilt je Browser-Sitzung höchstens 24 Stunden** und endet, wenn sich das Passwort ändert. Verworfen: Konten für Fachschaftsräte (zu viel Pflege für ein gemeinsames Passwort).
+
+**Spamschutz ohne Dritte:** verstecktes Feld, Mindestzeit, Grenzen je Adresse und E-Mail, Bestätigung per Mail. Die harten Grenzen zählen nur gesendete Anfragen, nicht Tippfehler. Verworfen: Captcha-Dienste (Daten an Dritte).
+
+**Anfragen blockieren nichts.** Erst „Annehmen“ macht einen Entwurf, erst „Bestätigen“ reserviert. Nicht freie Positionen dürfen angefragt werden; beim Annehmen nimmt Stocks zuerst freie Stücke, den Rest meldet es als Warnung. Kontakte werden über die E-Mail gefunden, sonst angelegt.
+
+**Link der Anfrage statt Konto:** ein Token (nur als Hash gespeichert) bestätigt, zeigt den Stand und führt nach der Bestätigung der Buchung zur Verleihseite. Die Ablehnungsmail hat keinen Link, weil der Token nicht wiederherstellbar ist; der Link der ersten Mail zeigt die Begründung. Verworfen: neuen Token bei Ablehnung (zwei gültige Links).
+
+**Fachschaften unter Fachschaftsräten** (`faculties`), ein Kontakt hat eine Fachschaft und damit ihren Rat. Vertrag und Dokumente zeigen weiter den Fachschaftsrat. Die Pflege zog von Verwaltung › Einstellungen › Verleih nach Verleih › Fachschaften, weil sie zu den Kontakten gehört.
+
+**Hinweis „Aus Anfrage …“ an der Buchung über die Notiz des Entwurfs**, nicht als eigener Link: Der Verleih kennt das Modul `catalog` nicht, und einen Erweiterungspunkt nur dafür lohnt es nicht. Die Seite der Anfrage verlinkt die Buchung. (Offen für Maurice: reicht das?)
+
+**Unbestätigte und abgelehnte Anfragen werden nach 30 Tagen gelöscht** (`catalog:prune`, einstellbar), angenommene bleiben bei ihrer Buchung.
+
 ## 2026-11-28 · Boxen immer zum Aufklappen, kein Schalter „Nach Boxen“
 
 **Der Schalter „Nach Boxen gruppieren“ entfällt** (Entscheidung von Maurice): Boxen sind in der Liste immer zugeklappt und laden ihren Inhalt beim Aufklappen, auch mit Suche und Filtern (vorher war die Liste dann flach und „Art: Boxen“ zeigte keinen Inhalt). Ohne Suche und Filter steht der Inhalt nur unter seiner Box. Ersetzt die Einträge vom 23.11. und 26.11. (Schalter, Cookie).

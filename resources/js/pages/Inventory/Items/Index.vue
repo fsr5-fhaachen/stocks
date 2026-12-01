@@ -16,6 +16,14 @@
       {{ selected.length }} Etiketten drucken
     </UiButton>
     <UiButton
+      v-if="canRelease && selected.length"
+      variant="secondary"
+      icon="globe"
+      @click="releasing = true"
+    >
+      Freigabe setzen
+    </UiButton>
+    <UiButton
       v-if="can('inventory.edit')"
       href="/inventory/items/create"
       icon="plus"
@@ -165,11 +173,35 @@
       </template>
     </UiTable>
   </UiCard>
+
+  <UiModal
+    v-if="releasing"
+    title="Im Verleih zeigen"
+    @close="releasing = false"
+  >
+    <form class="space-y-4" @submit.prevent="saveRelease">
+      <p class="text-sm text-ink-muted">
+        Gilt für {{ selected.length }}
+        {{ selected.length === 1 ? "Gegenstand" : "Gegenstände" }}.
+      </p>
+      <UiCheckbox
+        v-model="release.catalog_public"
+        label="Öffentlicher Verleih"
+      />
+      <UiCheckbox
+        v-model="release.catalog_councils"
+        label="Verleih für Fachschaftsräte"
+      />
+      <UiButton type="submit" class="w-full" :disabled="release.processing"
+        >Speichern</UiButton
+      >
+    </form>
+  </UiModal>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { usePage } from "@inertiajs/vue3";
+import { useForm, usePage } from "@inertiajs/vue3";
 import type { FilterChip } from "../../../components/ui/ActiveFilters.vue";
 import type {
   FilterGroup,
@@ -410,8 +442,27 @@ const totalText = computed(
   () => `${props.total} ${props.total === 1 ? "Gegenstand" : "Gegenstände"}`,
 );
 
-// items chosen for printing labels
+// items chosen for printing labels or setting the release of the public page
 const selected = ref<number[]>([]);
+
+// release in the catalog of the public page (module "catalog") for the chosen items
+const canRelease = computed(
+  () =>
+    can("inventory.edit") &&
+    ((page.props.modules as string[] | undefined) ?? []).includes("catalog"),
+);
+const releasing = ref(false);
+const release = useForm({ catalog_public: true, catalog_councils: true });
+const saveRelease = () =>
+  release
+    .transform((data) => ({ ...data, ids: selected.value }))
+    .put("/catalog/release", {
+      preserveScroll: true,
+      onSuccess: () => {
+        releasing.value = false;
+        selected.value = [];
+      },
+    });
 
 // sorting like on shops; the column heads sort as well and stay in sync through the url
 const sortOptions: SortOption[] = [
