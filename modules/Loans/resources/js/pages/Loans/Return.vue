@@ -530,24 +530,36 @@ watch(
       }
     }),
 );
+// an emptied field (null) counts as nothing back and is sent as 0; a field never filled in
+// (undefined) is sent as null, which the server books as all back
+const countOf = (row: Row | undefined) =>
+  row?.kind === "bulk" && counts[row.id] !== undefined
+    ? Number(counts[row.id] ?? 0)
+    : null;
+// consumables: an emptied "verbraucht" is 0, one never filled in null (all that is short)
 const usedOf = (row: Row | undefined) =>
-  row?.consumable ? Number(used[row.id] ?? 0) : null;
-// an emptied field counts as nothing back
+  row?.consumable && used[row.id] !== undefined
+    ? Number(used[row.id] ?? 0)
+    : null;
 const missingOf = (row: Row) =>
   row.quantity -
-  (counts[row.id] === undefined ? row.quantity : Number(counts[row.id] ?? 0)) -
+  (countOf(row) ?? row.quantity) -
   (row.consumable ? Number(used[row.id] ?? 0) : 0);
-// the counts of all bulk rows go along: a ticked box takes those of its contents
+// the counts of all bulk rows go along: a ticked box takes those of its contents, consumables
+// with how many were used up
+const openBulkRows = () =>
+  props.rows.filter((row) => row.kind === "bulk" && !row.checked_at);
 const bulkCounts = () =>
   Object.fromEntries(
-    props.rows
-      .filter(
-        (row) =>
-          row.kind === "bulk" &&
-          !row.checked_at &&
-          typeof counts[row.id] === "number",
-      )
-      .map((row) => [row.id, Number(counts[row.id])]),
+    openBulkRows()
+      .filter((row) => countOf(row) !== null)
+      .map((row) => [row.id, countOf(row)]),
+  );
+const consumedCounts = () =>
+  Object.fromEntries(
+    openBulkRows()
+      .filter((row) => usedOf(row) !== null)
+      .map((row) => [row.id, usedOf(row)]),
   );
 const base = computed(() => url(`/loans/${props.loan.id}/${props.mode}`));
 const options = { preserveScroll: true, preserveState: true };
@@ -561,9 +573,10 @@ const scan = (code: string) => {
     `${base.value}/check`,
     {
       code,
-      quantity: row?.kind === "bulk" ? counts[row.id] : null,
+      quantity: countOf(row),
       consumed: usedOf(row),
       quantities: bulkCounts(),
+      consumed_quantities: consumedCounts(),
     },
     options,
   );
@@ -573,9 +586,10 @@ const check = (row: Row) =>
     `${base.value}/check`,
     {
       row_id: row.id,
-      quantity: row.kind === "bulk" ? counts[row.id] : null,
+      quantity: countOf(row),
       consumed: usedOf(row),
       quantities: bulkCounts(),
+      consumed_quantities: consumedCounts(),
     },
     options,
   );
@@ -600,8 +614,7 @@ const saveDefect = () =>
   defectForm
     .transform((data) => ({
       ...data,
-      quantity:
-        defectRow.value!.kind === "bulk" ? counts[defectRow.value!.id] : null,
+      quantity: countOf(defectRow.value!),
       consumed: usedOf(defectRow.value!),
     }))
     .post(`${base.value}/rows/${defectRow.value!.id}/defect`, {
