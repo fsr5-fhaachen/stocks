@@ -12,6 +12,7 @@ use Modules\Catalog\Models\CatalogRequest;
 use Modules\Catalog\Notifications\RequestDeclinedNotification;
 use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Models\Contact;
+use Modules\Loans\Notifications\LoanCancelled;
 
 /**
  * Requests for the members: list, accept (contact and draft loan), decline, permissions, prune.
@@ -111,6 +112,38 @@ class RequestsTest extends CatalogTestCase
 
         $this->assertSame($contact->id, $request->refresh()->loan->responsible_contact_id);
         $this->assertSame(1, Contact::count());
+    }
+
+    public function test_cancelling_the_draft_of_a_request_tells_the_guest_once(): void
+    {
+        $request = $this->request([['id' => $this->released(['name' => 'Beamer'])->id, 'quantity' => 1]], confirmed: true);
+        $admin = $this->admin();
+        $this->actingAs($admin)->post("/catalog/requests/{$request->id}/accept")->assertRedirect();
+        $loan = $request->refresh()->loan;
+
+        $this->actingAs($admin)->post("/loans/{$loan->id}/cancel", ['reason' => 'Beamer ist kaputt'])->assertSessionHasNoErrors();
+
+        $request->refresh();
+        $this->assertSame(RequestStatus::Declined, $request->status);
+        $this->assertSame('Beamer ist kaputt', $request->decline_reason);
+        Notification::assertSentTo(new AnonymousNotifiable, RequestDeclinedNotification::class, fn (RequestDeclinedNotification $notification) => str_contains(implode(' ', $notification->message(new AnonymousNotifiable)->lines), 'Beamer ist kaputt'));
+        Notification::assertSentTimes(RequestDeclinedNotification::class, 1);
+    }
+
+    public function test_a_confirmed_loan_of_a_request_tells_its_borrower_itself(): void
+    {
+        $request = $this->request([['id' => $this->released(['name' => 'Beamer'])->id, 'quantity' => 1]], confirmed: true);
+        $admin = $this->admin();
+        $this->actingAs($admin)->post("/catalog/requests/{$request->id}/accept")->assertRedirect();
+        $loan = $request->refresh()->loan;
+        // confirmed as usual (the full checks of ConfirmLoan are tested in the loans)
+        $loan->forceFill(['status' => LoanStatus::Confirmed, 'confirmed_at' => now(), 'borrower_contact_id' => $loan->responsible_contact_id])->save();
+
+        $this->actingAs($admin)->post("/loans/{$loan->id}/cancel", ['reason' => 'Feier fällt aus'])->assertSessionHasNoErrors();
+
+        $this->assertSame(RequestStatus::Accepted, $request->refresh()->status);
+        Notification::assertNotSentTo(new AnonymousNotifiable, RequestDeclinedNotification::class);
+        Notification::assertSentTo($loan, LoanCancelled::class);
     }
 
     public function test_declining_mails_the_reason_once(): void

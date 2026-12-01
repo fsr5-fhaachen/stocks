@@ -17,12 +17,14 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Modules\Catalog\Actions\WithdrawAcceptance;
 use Modules\Catalog\Http\HomeController;
 use Modules\Catalog\Http\PortalAccess;
 use Modules\Catalog\Models\CatalogRequest;
 use Modules\Catalog\Support\CatalogDemo;
 use Modules\Catalog\Support\CatalogReleaseFilter;
 use Modules\Catalog\Support\RequestBadge;
+use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Support\LoanOrigins;
 
@@ -72,6 +74,12 @@ class CatalogServiceProvider extends ServiceProvider
         $origins->add(fn (Loan $loan) => ($request = CatalogRequest::where('loan_id', $loan->id)->first())
             ? ['label' => 'Aus Anfrage', 'text' => $request->number, 'href' => route('catalog.requests.show', $request, absolute: false)]
             : null, self::KEY);
+        // a cancelled draft of an accepted request: the guest hears of it
+        Loan::updated(function (Loan $loan) {
+            if ($loan->wasChanged('status') && $loan->status === LoanStatus::Cancelled && app(ModuleRegistry::class)->isActive(self::KEY)) {
+                app(WithdrawAcceptance::class)->handle($loan);
+            }
+        });
         $demoData->add(CatalogDemo::class, self::KEY, order: 55);
 
         $events->add('catalog.request_new', 'Neue Anfrage', 'Verleih', NotificationEvents::MEMBERS, 'catalog.requests', self::KEY, ['mail' => false, 'push' => true],

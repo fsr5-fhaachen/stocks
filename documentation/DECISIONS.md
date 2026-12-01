@@ -2,6 +2,10 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Storno des Entwurfs einer Anfrage meldet sich beim Gast
+
+Fehler von Maurice: Wurde eine Anfrage angenommen und ihr Entwurf dann storniert, bekam der Gast keine Mail (ein Entwurf hat keine Verleihseite, also schickt der Verleih nichts). Jetzt wird die Anfrage dabei „abgelehnt“ mit dem Grund der Stornierung, und der Gast bekommt die bekannte Mail der Ablehnung, genau einmal. Eine bestätigte Buchung meldet sich wie bisher selbst. Verworfen: „Buchung storniert“ an den Kontakt eines Entwurfs schicken (der Gast kennt keine Buchung, nur seine Anfrage).
+
 ## 2026-12-01 · Warenkorb rechts, Boxen und ihr Inhalt im Verleih
 
 Wünsche und Antworten von Maurice; Randfälle vorher von einem eigenen Agenten untersucht (Übergabe in den Projektdateien, `handoffs/catalog-randfaelle-box-2026-12-01.md`). Einzelheiten in [CATALOG.md](CATALOG.md#boxen-und-inhalt).

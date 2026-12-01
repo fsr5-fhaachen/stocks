@@ -91,6 +91,7 @@ Verleih › Anfragen (Abzeichen mit der Zahl offener). Liste mit Suche, Filter �
 
 - **Annehmen** (`AcceptRequest`, braucht auch `loans.manage`): Kontakt über die E-Mail finden, sonst anlegen (mit Fachschaft und Fachschaftsrat); Entwurf einer Buchung mit Zeitraum, Zweck und Notiz „Aus Anfrage A-…“ plus Freitext; Positionen: bei gleichen Stücken zuerst freie, was nicht passt, steht als Warnung über dem Entwurf. Danach öffnet sich die Buchung; sie zeigt „Aus Anfrage A-…“ mit Link zur Anfrage (Erweiterungspunkt `LoanOrigins` des Verleihs). Erst mit dem Bestätigen bekommt die Person ihre Verleihseite.
 - **Ablehnen** (`DeclineRequest`) mit optionaler Begründung; der Gast bekommt eine Mail ohne Link (der Link aus der ersten Mail zeigt die Begründung).
+- **Entwurf storniert:** Wird der Entwurf einer angenommenen Anfrage storniert, bevor er bestätigt ist, wird die Anfrage „abgelehnt“ mit dem Grund der Stornierung, und der Gast bekommt die Mail der Ablehnung (`WithdrawAcceptance`, Listener im `CatalogServiceProvider`). Ist die Buchung schon bestätigt, schickt der Verleih wie immer „Buchung storniert“ über die Verleihseite; die Anfrage bleibt angenommen.
 
 **Löschen:** `catalog:prune` (täglich) löscht unbestätigte Anfragen nach der Löschfrist ab Eingang und abgelehnte ab Entscheidung (Vorgabe 30 Tage). Angenommene bleiben bei ihrer Buchung.
 
