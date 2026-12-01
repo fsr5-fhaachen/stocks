@@ -2,6 +2,18 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Anzahl für Mengenartikel im Inhalt einer Box bei der Ausgabe
+
+Rückmeldung von Maurice: Bei der Ausgabe ließ sich bei Mengenartikeln die Stückzahl nicht bestimmen, gemeint waren Stücke im Inhalt einer Box, auch in Boxen in Boxen (Übergabe in den Projektdateien, `handoffs/buchung-bearbeiten-teilausgabe-2026-12-01.md`).
+
+**Mengenzeilen im Inhalt einer Box bekommen „Anzahl ausgeben … von n in der Box“** (1 bis n). Die übrigen Stücke bleiben hier und kommen beim Abschluss aus der Box, wie ein Teil ohne Haken. Gespeichert wird die gewählte Anzahl (`loan_items.issue_quantity`), nicht der Rest: Der Inhalt wird bis zum Abschluss mit der Box abgeglichen, eine gewählte Anzahl bleibt so gültig, auch wenn jemand nachpackt. Verworfen: den Rest als eigene Position abteilen wie bei einer Mengen-Position (die Stücke liegen physisch in der Box und könnten nicht später mitgehen).
+
+**Was hierbleibt, kommt an den Platz der äußersten Box, die mitgeht**, nicht mehr an den Platz der Box, in der es lag. Vorher landete ein Teil ohne Haken aus einer Box in einer Box in der äußeren Box, die mit ausgegeben wurde, ohne in der Buchung zu stehen. Was in einer Box liegt, die selbst hierbleibt, geht mit ihr und wird nicht einzeln umgelagert.
+
+**Die Verfügbarkeit zählt bis zum Abschluss die ganze Menge der Box**; erst der Abschluss gibt die übrigen Stücke frei. Verworfen: Rest schon beim Abhaken freigeben (die Box kann sich bis zum Abschluss noch ändern).
+
+**Das Feld der Mengen-Position heißt jetzt auch „Anzahl ausgeben … von n gebucht“.**
+
 ## 2026-12-01 · Review Duplizieren: Sperren, Fotos nach dem Speichern, Löschen fragt die Module
 
 Review nach dem Merge (`reviews/review-duplizieren-2026-12-01.md` in den Projektdateien). Selbst entschieden, da Review-Korrekturen kein „Los“ brauchen:

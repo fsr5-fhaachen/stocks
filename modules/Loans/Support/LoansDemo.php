@@ -2,6 +2,7 @@
 
 namespace Modules\Loans\Support;
 
+use App\Actions\Inventory\StockBook;
 use App\Models\Item;
 use App\Models\ItemCondition;
 use App\Models\User;
@@ -109,6 +110,7 @@ class LoansDemo implements DemoPart
         private readonly CheckBox $checkBox,
         private readonly ArchiveLoan $archiveLoan,
         private readonly DeleteContact $deleteContact,
+        private readonly StockBook $stock,
     ) {}
 
     /**
@@ -311,6 +313,11 @@ class LoansDemo implements DemoPart
     private function createSheetLoans(): void
     {
         $box = $this->demo->take('box');
+        // pieces of a consumable in the box: at the issue only some of them leave, the others stay
+        $inBox = $this->demo->tagged('consumable')[0] ?? null;
+        if ($inBox) {
+            $this->stock->receive($this->demo->actor, $inBox, 20, $box, 'Für die Erstiparty');
+        }
         $single = $this->takeLendable();
         $bulk = $this->demo->take('lendable_bulk');
         $pickup = $this->demo->today->setTime(18, 0);
@@ -319,7 +326,9 @@ class LoansDemo implements DemoPart
         // a pin from the seed, so the test sheet names the right one after every run
         $today->forceFill(['pack_pin' => sprintf('%06d', $this->demo->int(100000, 999999))])->save();
         $this->checkBox->store($box, $today->refresh()->pack_pin, 'demo', 'Kim Packer', $box->contents()->pluck('number')->all(), $box->contents()->count());
-        $this->demo->label($box->number, $box->name, 'Box, bestätigte Buchung: für die Ausgabe', "In {$today->number} (heute abholen); Pack-PIN {$today->pack_pin}, kontrolliert von Kim Packer.");
+        // no label of its own for the pieces in the box: the sheet holds exactly TestSheet::LABELS
+        $pieces = $inBox ? " Darin 20 {$inBox->unit} {$inBox->name}: „Anzahl ausgeben“ verringern, der Rest bleibt hier." : '';
+        $this->demo->label($box->number, $box->name, 'Box, bestätigte Buchung: für die Ausgabe', "In {$today->number} (heute abholen); Pack-PIN {$today->pack_pin}, kontrolliert von Kim Packer.{$pieces}");
         $this->demo->label($single->number, $single->name, 'Position der Buchung zum Abhaken', "Hakt in der Ausgabe von {$today->number} ab.");
         $this->demo->label($bulk->number, $bulk->name, 'Mengenartikel der Buchung', "In {$today->number}: nach dem Scan die Anzahl bestätigen; die Stücke verlassen bei der Ausgabe ihre Stelle.");
 

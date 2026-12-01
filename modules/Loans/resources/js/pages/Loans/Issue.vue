@@ -98,9 +98,6 @@
                 <span class="whitespace-nowrap font-mono">{{
                   row.number
                 }}</span>
-                <template v-if="row.kind === 'bulk' && row.depth > 0">
-                  · {{ row.quantity }} {{ row.unit }}</template
-                >
                 <template v-if="row.checked_at">
                   ·
                   {{ row.checked_by_scan ? "gescannt" : "von Hand" }}</template
@@ -128,6 +125,13 @@
                 phase="issue"
                 @save="saveComponents(row, $event)"
               />
+              <UiNote
+                v-if="staying(row)"
+                tone="warning"
+                size="xs"
+                >{{ staying(row) }} {{ row.unit }} bleiben hier und kommen aus
+                der Box an ihren Platz.</UiNote
+              >
               <p
                 v-if="row.is_container && !row.hints.length"
                 class="text-xs text-ink-muted"
@@ -136,19 +140,28 @@
                 Haken wegnehmen, es bleibt am Platz der Box.
               </p>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
-                <!-- bulk items: the scan asks for the quantity -->
-                <UiStepper
-                  v-if="row.kind === 'bulk' && row.depth === 0"
-                  v-model="quantities[row.id]"
-                  label="Anzahl"
-                  hide-label
-                  required
-                  :min="1"
-                  :max="row.stock"
-                  :unit="row.unit"
-                  :size="kiosk ? 'lg' : 'md'"
-                  @commit="row.checked_at && toggleCount(row)"
-                />
+                <!-- bulk items: how many leave; a position may take more than booked (checked on the
+                     server), the contents of a box at most what is in it -->
+                <div
+                  v-if="row.kind === 'bulk'"
+                  class="flex flex-wrap items-center gap-x-2 gap-y-1"
+                >
+                  <UiStepper
+                    v-model="quantities[row.id]"
+                    label="Anzahl ausgeben"
+                    inline
+                    required
+                    :min="1"
+                    :max="row.depth === 0 ? row.stock : row.quantity"
+                    :unit="row.unit"
+                    :size="kiosk ? 'lg' : 'md'"
+                    @commit="row.checked_at && toggleCount(row)"
+                  />
+                  <span class="text-sm text-ink-muted">
+                    von {{ row.quantity }}
+                    {{ row.depth === 0 ? "gebucht" : "in der Box" }}
+                  </span>
+                </div>
                 <!-- bulk items at several places: where the pieces are taken from -->
                 <div
                   v-if="
@@ -187,7 +200,7 @@
         class="border-t border-line px-4 py-3 sm:px-6"
       >
         Bleibt hier und kommt aus der Box:
-        {{ leftBehind.map((row) => `${row.number} ${row.name}`).join(", ") }}.
+        {{ leftBehind.join(", ") }}.
         Es steht danach am Platz der Box und nicht auf der Materialliste.
       </UiNote>
       <UiNote
@@ -495,6 +508,8 @@ type Row = {
   unit: string | null;
   is_container: boolean;
   quantity: number;
+  // bulk row of the contents of a box: pieces chosen to leave, null all in the box
+  issue_quantity: number | null;
   stock: number;
   // bulk position: places with pieces, and the chosen one
   sources: StockEntry[];
@@ -573,7 +588,24 @@ const staysHere = (row: Row) =>
   row.depth > 0 &&
   !row.checked_at &&
   !!props.rows.find((other) => other.id === row.parent_id)?.checked_at;
-const leftBehind = computed(() => props.rows.filter(staysHere));
+// a ticked bulk row of the contents: pieces beyond the chosen quantity stay here
+const staying = (row: Row) =>
+  row.depth > 0 &&
+  row.kind === "bulk" &&
+  row.checked_at &&
+  row.issue_quantity !== null &&
+  row.issue_quantity < row.quantity
+    ? row.quantity - row.issue_quantity
+    : 0;
+const leftBehind = computed(() =>
+  props.rows
+    .filter((row) => staysHere(row) || staying(row))
+    .map((row) =>
+      staysHere(row)
+        ? `${row.number} ${row.name}`
+        : `${staying(row)} ${row.unit ?? ""} ${row.name}`,
+    ),
+);
 // rows that leave with components missing or not ticked (sets are not ticked at the issue)
 const incomplete = computed(() =>
   props.rows.filter(
@@ -626,8 +658,10 @@ watch(reachable, (value) => {
   }
 });
 
+// the quantity to send: a bulk row of the contents of a box shows the chosen one
+const quantityOf = (row: Row) => row.issue_quantity ?? row.quantity;
 const quantities = reactive<Record<number, number | null>>(
-  Object.fromEntries(props.rows.map((row) => [row.id, row.quantity])),
+  Object.fromEntries(props.rows.map((row) => [row.id, quantityOf(row)])),
 );
 // bulk positions: chosen place, else the first with pieces
 const sourceOf = (row: Row) => row.source_key ?? row.sources?.[0]?.key ?? null;
@@ -650,10 +684,10 @@ watch(
       if (
         row.checked_at ||
         !old ||
-        old.quantity !== row.quantity ||
+        quantityOf(old) !== quantityOf(row) ||
         sourceOf(old) !== sourceOf(row)
       ) {
-        quantities[row.id] = row.quantity;
+        quantities[row.id] = quantityOf(row);
         sources[row.id] = sourceOf(row);
       }
     });
@@ -666,11 +700,12 @@ const fromOf = (row: Row | undefined) =>
 const options = { preserveScroll: true, preserveState: true };
 
 const scan = (code: string) => {
-  const row = props.rows.find(
+  // the row the server ticks (IssueLoan::rowOf()): the first one of the item not ticked yet
+  const matching = props.rows.filter(
     (entry) =>
-      entry.depth === 0 &&
       entry.number.replace(/-/g, "") === code.toUpperCase().replace(/-/g, ""),
   );
+  const row = matching.find((entry) => !entry.checked_at) ?? matching[0];
   router.post(
     url(`/loans/${props.loan.id}/issue/check`),
     {
@@ -692,8 +727,7 @@ const toggle = (row: Row) =>
         url(`/loans/${props.loan.id}/issue/check`),
         {
           row_id: row.id,
-          quantity:
-            row.kind === "bulk" && row.depth === 0 ? quantities[row.id] : null,
+          quantity: row.kind === "bulk" ? quantities[row.id] : null,
           from: fromOf(row),
         },
         options,
