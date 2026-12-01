@@ -6,8 +6,11 @@ use App\Support\Inventory\PhotoThumbnail;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use League\Flysystem\FilesystemException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Photo of an item, stored on the disk "s3" and delivered by App\Http\Controllers\Inventory\ItemPhotoController.
@@ -175,6 +178,25 @@ class ItemPhoto extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    /**
+     * Deliver the photo or its preview. A file S3 can not give (not reachable, missing) answers 404
+     * instead of a server error, so pages show their placeholder and the next request tries again.
+     *
+     * @param  array<string, string>  $headers
+     */
+    public function response(bool $thumb, array $headers): StreamedResponse
+    {
+        $path = $thumb ? $this->thumbnailPath() : $this->path;
+
+        try {
+            return Storage::disk(self::DISK)->response($path, headers: $headers);
+        } catch (FilesystemException $exception) {
+            Log::warning("Foto {$path} ist nicht erreichbar: {$exception->getMessage()}");
+
+            abort(404);
+        }
     }
 
     /**
