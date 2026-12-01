@@ -119,7 +119,7 @@
         :href="`${portal.path}/anfrage`"
         icon="basket-shopping"
         size="lg"
-        >Anfrage</UiButton
+        >Warenkorb</UiButton
       >
     </div>
   </div>
