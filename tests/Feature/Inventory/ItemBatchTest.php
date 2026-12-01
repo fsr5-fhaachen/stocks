@@ -106,7 +106,9 @@ class ItemBatchTest extends TestCase
 
         $this->assertSame('Lampe 1', $lamp->fresh()->name);
         $this->assertTrue(Item::where('name', 'Lampe 2')->exists());
-        $this->assertTrue(Item::where('name', 'Box 1')->exists());
+        // a number without siblings belongs to the name
+        $this->assertSame('Box 3 1', $speaker->fresh()->name);
+        $this->assertTrue(Item::where('name', 'Box 3 2')->exists());
     }
 
     public function test_move_skips_what_is_already_there_and_retired_items(): void

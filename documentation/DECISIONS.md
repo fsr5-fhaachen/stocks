@@ -11,6 +11,7 @@ Review nach dem Merge (`reviews/review-duplizieren-2026-12-01.md` in den Projekt
 - **Nummerieren sperrt den Namen ohne Zahl bis zum Speichern** (`ItemNames::locked`, Cache-Sperre). Verworfen: eindeutiger Index auf Namen (gleiche Namen sind erlaubt).
 - **Löschen fragt die Module** (`ItemInfoProvider::usedBy`): Ein Gegenstand in einem Verleih, auch im Entwurf, wird nur ausgemustert. Vorher brach das Löschen am Fremdschlüssel mit einem Fehler ab.
 - **Häkchen in der Liste mit jedem Recht der Leiste**, nicht nur mit `labels.print`. **Filter oder Suche leeren die Auswahl**, damit Ausmustern und Löschen nichts Unsichtbares treffen.
+- **Zahl am Namensende ohne Geschwister gehört zum Namen** (Maurice, Entscheidungskarte): „iPhone 12“ dupliziert wird „iPhone 12 1“, „iPhone 12 2“; gibt es schon nummerierte Stücke auf dem Stamm, wird weitergezählt. Verworfen: Haken bei Zahl am Ende standardmäßig aus; alles lassen.
 - In der Mehrfachaktion zählt „nichts zu tun“ als übersprungen, Inhalt kommt beim Ausmustern vor seiner Box, ein Gegenstand in einer mitgewählten Box wird nicht doppelt dupliziert.
 
 ## 2026-12-01 · Duplizieren und Mehrfachaktionen in der Liste

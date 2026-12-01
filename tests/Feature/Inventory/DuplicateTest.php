@@ -78,6 +78,23 @@ class DuplicateTest extends TestCase
         $this->assertSame(['Rechner 3'], $names['copies']);
     }
 
+    public function test_a_number_without_siblings_belongs_to_the_name(): void
+    {
+        $phone = Item::factory()->create(['name' => 'iPhone 12']);
+        Item::factory()->create(['name' => 'iPhone']);
+
+        $names = ItemNames::forDuplicates($phone, 2);
+
+        $this->assertSame('iPhone 12 1', $names['original']);
+        $this->assertSame(['iPhone 12 2', 'iPhone 12 3'], $names['copies']);
+        $this->assertSame(['Akku 18650 1', 'Akku 18650 2'], ItemNames::forPieces('Akku 18650', 2));
+
+        // with numbered pieces, the number counts again
+        $phone->update(['name' => 'iPhone 12 1']);
+        Item::factory()->create(['name' => 'iPhone 12 2']);
+        $this->assertSame(['iPhone 12 3'], ItemNames::forDuplicates($phone->fresh(), 1)['copies']);
+    }
+
     public function test_without_numbering_the_names_stay(): void
     {
         $lamp = Item::factory()->create(['name' => 'Lampe']);

@@ -260,7 +260,7 @@
             v-if="countNumber > 1"
             :model-value="form.number_names !== false"
             label="Namen nummerieren"
-            :description="`„${numberedStem} 1“ bis „${numberedStem} ${countNumber}“; gibt es schon welche, kommen die freien Zahlen dran.`"
+            :description="`„${numberedStem} 1“ bis „${numberedStem} ${countNumber}“; gibt es schon welche, kommen die freien Zahlen dran. Eine Zahl am Ende bleibt Teil des Namens, außer es gibt schon nummerierte Stücke dazu.`"
             @update:model-value="form.number_names = !!$event"
           />
         </template>
@@ -835,10 +835,9 @@ const catalogRelease = computed(
       .filter(Boolean)
       .join(", ") || "nein",
 );
-// name without a number at its end, like App\Support\Inventory\ItemNames::split()
-const numberedStem = computed(
-  () => form.name.trim().replace(/\s+\d{1,6}$/, "") || "Name",
-);
+// the name as stem: a number at its end belongs to it unless numbered pieces exist
+// (App\Support\Inventory\ItemNames::stemOf(), only the server knows those)
+const numberedStem = computed(() => form.name.trim() || "Name");
 const countNumber = computed(() =>
   form.kind === "single"
     ? Math.max(1, Math.min(props.maxCount, Number(form.count) || 1))

@@ -13,7 +13,10 @@ use Illuminate\Validation\ValidationException;
  * Numbered names of equal pieces ("Rechner 1", "Rechner 2", …), used by duplicating
  * (App\Actions\Inventory\DuplicateItem) and by "Anzahl gleicher Stücke" of the guided capture.
  *
- * A name ends in a number when its last word is a number ("Rechner 3"); the rest is its stem.
+ * A name ends in a number when its last word is a number ("Rechner 3"); the rest is its stem. For
+ * numbering, that number only counts as piece number when another active item has a number on
+ * the same stem; otherwise it belongs to the name ("iPhone 12" → "iPhone 12 1", decision of
+ * 01.12.2026, see stemOf()).
  * Numbers in use are those of active items with the same stem; retired items free their number.
  * Free numbers are filled from the smallest up, gaps first (decision of 01.12.2026). Runs that
  * number names hold a lock on the stem (locked()), so two at once never hand out the same number.
@@ -51,8 +54,8 @@ class ItemNames
      */
     public static function locked(string $name, Closure $run): mixed
     {
-        [$stem] = self::split($name);
-        $key = 'item-names:'.md5(mb_strtolower($stem));
+        // the first word: every stem the name may count on starts with it ("iPhone 12 1", "iPhone 12")
+        $key = 'item-names:'.md5(mb_strtolower(preg_split('/\s+/u', trim($name))[0] ?? ''));
         // the same request already holds it (several items of one stem chosen in the list)
         if (isset(self::$held[$key])) {
             return $run();
@@ -113,8 +116,7 @@ class ItemNames
      */
     public static function forDuplicates(Item $original, int $copies): array
     {
-        [$stem, $number] = self::split($original->name);
-        $taken = self::takenNumbers($stem, $original->id);
+        [$stem, $number, $taken] = self::stemOf($original->name, $original->id);
 
         $rename = null;
         if ($number === null) {
@@ -142,9 +144,30 @@ class ItemNames
         if ($count <= 1) {
             return [trim($name)];
         }
-        [$stem] = self::split($name);
+        [$stem, , $taken] = self::stemOf($name);
 
-        return array_map(fn (int $free) => self::compose($stem, $free), self::free(self::takenNumbers($stem), $count));
+        return array_map(fn (int $free) => self::compose($stem, $free), self::free($taken, $count));
+    }
+
+    /**
+     * Stem, piece number and numbers in use for numbering a name. A number at the end without
+     * siblings (no other active item numbered on that stem) is part of the name: model numbers
+     * like "iPhone 12" or "Akku 18650" stay.
+     *
+     * @return array{0: string, 1: int|null, 2: list<int>}
+     */
+    private static function stemOf(string $name, ?int $except = null): array
+    {
+        [$stem, $number] = self::split($name);
+        if ($number !== null) {
+            $taken = self::takenNumbers($stem, $except);
+            if ($taken !== []) {
+                return [$stem, $number, $taken];
+            }
+            $stem = trim($name);
+        }
+
+        return [$stem, null, self::takenNumbers($stem, $except)];
     }
 
     /**
