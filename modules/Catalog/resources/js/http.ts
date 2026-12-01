@@ -70,5 +70,8 @@ export type CartLine = {
   gone: boolean;
   // the chosen box this line comes with
   covered_by: number | null;
+  // what chosen boxes and parts bring of an entry (they count towards its quantity), the rest
+  from_boxes: { id: number; name: string; quantity: number }[];
+  loose: number;
   notes: { type: "covered" | "short" | "partial" | "gone"; text: string }[];
 };

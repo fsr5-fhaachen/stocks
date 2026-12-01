@@ -72,7 +72,7 @@ class RequestController extends Controller
                     'quantity' => $position->quantity,
                     'item' => $position->item ? ['id' => $position->item->id, 'number' => $position->item->number] : null,
                     ...$this->availabilityOf($catalogRequest, $position, $entries),
-                    'notes' => array_map(fn (string $note) => preg_replace('/^'.preg_quote($position->name, '/').': /u', '', $note), $plan[$position->id]['notes'] ?? []),
+                    'notes' => array_map(fn (string $note) => preg_replace('/^'.preg_quote($position->name, '/').': /u', '', $note), [...$plan[$position->id]['info'] ?? [], ...$plan[$position->id]['notes'] ?? []]),
                 ])->values(),
             ],
             // contact found by the e-mail, null: a new one is created when accepting

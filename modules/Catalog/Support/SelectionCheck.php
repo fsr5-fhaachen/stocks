@@ -20,9 +20,12 @@ use Modules\Loans\Support\Availability;
  * the id of the box entry, only boxes with "Inhalt öffentlich").
  *
  * A box and what lies in it can both be in a selection. The whole box wins: what lies in it comes
- * along and is shown under it, a line of equal pieces counts only the pieces outside the chosen
- * boxes, a chosen box inside another one comes along. A box of which something is lent elsewhere
- * stays free, with a note. Accepting books boxes first and never books a piece twice.
+ * along, a chosen box or part inside another chosen box is shown under it. The quantity of a line
+ * of an entry is all the guest wants of it: what chosen boxes and parts already bring of it counts
+ * towards it ("1 aus „Partybox“, 299 einzeln"), only the rest is booked on its own. The quantity
+ * itself is never changed, so removing the box later leaves the wish as it was. A box of which
+ * something is lent elsewhere stays free, with a note. Accepting books boxes first, then parts,
+ * then entries, and never books a piece twice.
  */
 class SelectionCheck
 {
@@ -37,37 +40,55 @@ class SelectionCheck
 
     /**
      * Lines of a selection for guests: current id, how much there is, is free and can be chosen,
-     * a fresh preview, the chosen box a line comes with ("covered_by") and notes. Never numbers,
-     * places or loans; boxes are named only if they are entries of the portal.
+     * a fresh preview, the chosen box a line comes with ("covered_by"), what chosen boxes and parts
+     * bring of an entry ("from_boxes", the rest "loose") and notes. Never numbers, places or loans;
+     * boxes are named only if they are entries of the portal or parts were chosen from them.
      *
      * @param  list<array{id: int, quantity: int, box?: int|null}>  $lines
-     * @return list<array{id: int, box: int|null, asked_ids: list<int>, name: string|null, kind: string|null, unit: string|null, total: int, free: int|null, max: int, quantity: int, photo: string|null, gone: bool, covered_by: int|null, notes: list<array{type: string, text: string}>}>
+     * @return list<array{id: int, box: int|null, asked_ids: list<int>, name: string|null, kind: string|null, unit: string|null, total: int, free: int|null, max: int, quantity: int, photo: string|null, gone: bool, covered_by: int|null, from_boxes: list<array{id: int, name: string, quantity: int}>, loose: int, notes: list<array{type: string, text: string}>}>
      */
     public function check(Portal $portal, array $lines, ?Carbon $from = null, ?Carbon $to = null): array
     {
         $resolved = $this->resolve($portal, $lines);
-        $boxes = collect($resolved)->pluck('entry')->filter(fn (?CatalogEntry $entry) => $entry?->kind() === 'box')->map(fn (CatalogEntry $entry) => $entry->first());
+        // chosen boxes, also a box chosen as a part of a box
+        $boxes = collect($resolved)->map(fn (array $line) => match (true) {
+            $line['entry']?->kind() === 'box' => $line['entry']->first(),
+            $line['part'] !== null && $line['part']['item']->is_container => $line['part']['item'],
+            default => null,
+        })->filter();
         $cover = $this->coverage($boxes);
+        foreach ($resolved as $line) {
+            $part = $line['part'];
+            if ($part !== null && ! $part['item']->is_container && $this->partCoveredBy($part, $cover) === null) {
+                $cover['parts'][$part['item']->id][] = [
+                    'id' => $part['box']->id(), 'name' => $part['box']->name(), 'number' => "„{$part['item']->name} (aus „{$part['box']->name()}“)“",
+                    'quantity' => $part['item']->isBulk() ? max(1, min($line['quantity'], $part['quantity'])) : 1,
+                ];
+            }
+        }
 
         return array_map(fn (array $line) => $line['entry'] ? $this->entryLine($line, $cover, $from, $to) : ($line['part'] ? $this->partLine($line, $cover, $from, $to) : [
             'id' => $line['asked_ids'][0], 'box' => $line['box'], 'asked_ids' => $line['asked_ids'], 'name' => null, 'kind' => null, 'unit' => null,
             'total' => 0, 'free' => null, 'max' => 0, 'quantity' => $line['quantity'], 'photo' => null, 'gone' => true, 'covered_by' => null,
+            'from_boxes' => [], 'loose' => $line['quantity'],
             'notes' => [['type' => 'gone', 'text' => 'Nicht mehr im Verleih. Entferne die Zeile.']],
         ]), $resolved);
     }
 
     /**
      * What accepting a request books per position: boxes first (a box inside another asked box
-     * comes along), then pieces outside the asked boxes (free and loose first, then free ones in a
-     * box, then taken ones), parts of boxes and bulk quantities. Notes for the members may name
-     * numbers.
+     * comes along), then parts of boxes, then entries: what the boxes and parts bring of an entry
+     * counts towards its quantity, the rest is booked (pieces free and loose first, then free ones
+     * in a box, then taken ones). "notes" are what cannot be booked, "info" how a position is
+     * split or that it comes along; both are for the members and may name numbers.
      *
-     * @return array<int, array{items: list<array{0: Item, 1: int}>, notes: list<string>}> by position id, boxes first
+     * @return array<int, array{items: list<array{0: Item, 1: int}>, notes: list<string>, info: list<string>}> by position id, boxes first
      */
     public function allocate(CatalogRequest $request): array
     {
         $positions = $request->items()->with('item')->orderBy('id')->get();
-        $entries = $positions->mapWithKeys(fn (CatalogRequestItem $position) => [$position->id => $position->item ? $this->entries->entryWith($request->portal, $position->item->id) : null]);
+        // a part chosen from a box is stored with "(aus „Box“)" in its name, even if it is an entry too
+        $entries = $positions->mapWithKeys(fn (CatalogRequestItem $position) => [$position->id => $position->item && ! preg_match('/ \(aus „[^“]*“\)$/u', $position->name) ? $this->entries->entryWith($request->portal, $position->item->id) : null]);
         $isBox = fn (CatalogRequestItem $position) => $position->item !== null && ($entries[$position->id]?->kind() === 'box' || ($entries[$position->id] === null && $position->item->is_container));
         $boxOf = fn (CatalogRequestItem $position) => $entries[$position->id]?->first() ?? $position->item;
 
@@ -78,16 +99,27 @@ class SelectionCheck
             $box = $boxOf($position);
             $outer = $boxes->first(fn (Item $other) => $other->id !== $box->id && $box->isInside($other));
             $result[$position->id] = $outer
-                ? ['items' => [], 'notes' => ["{$position->name}: kommt mit {$outer->number} {$outer->name} mit."]]
-                : ['items' => [[$box, 1]], 'notes' => []];
+                ? ['items' => [], 'notes' => [], 'info' => ["{$position->name}: kommt mit {$outer->number} {$outer->name} mit."]]
+                : ['items' => [[$box, 1]], 'notes' => [], 'info' => []];
             if (! $outer) {
                 $booked->push($box);
             }
         }
         $cover = $this->coverage($booked);
 
-        foreach ($positions->reject($isBox) as $position) {
-            $result[$position->id] = $this->allocatePosition($request, $position, $entries[$position->id], $cover);
+        // parts of boxes, then entries (they count what boxes and parts bring)
+        [$parts, $rest] = $positions->reject($isBox)->partition(fn (CatalogRequestItem $position) => $position->item !== null && $entries[$position->id] === null);
+        $partItems = [];
+        foreach ($parts as $position) {
+            $result[$position->id] = $this->allocatePosition($request, $position, null, $cover, []);
+            if ($result[$position->id]['items'] !== []) {
+                $item = $position->item;
+                $partItems[] = $item->id;
+                $cover['parts'][$item->id][] = ['id' => -$position->id, 'name' => $position->name, 'number' => "„{$position->name}“", 'quantity' => $item->isBulk() ? $position->quantity : 1];
+            }
+        }
+        foreach ($rest as $position) {
+            $result[$position->id] = $this->allocatePosition($request, $position, $entries[$position->id], $cover, $partItems);
         }
 
         return $result;
@@ -120,28 +152,19 @@ class SelectionCheck
                     $notes[] = ['type' => 'partial', 'text' => 'Teilweise verliehen: Nicht alles aus der Box ist in dieser Zeit da.'];
                 }
             }
-        } elseif ($entry->kind() === 'bulk') {
-            $inBoxes = $cover['stock'][$entry->id()] ?? null;
-            $max = max(0, $entry->total() - ($inBoxes['quantity'] ?? 0));
-            if ($inBoxes) {
-                $notes[] = ['type' => 'covered', 'text' => "In „{$inBoxes['name']}“ sind noch {$inBoxes['quantity']} weitere, sie kommen mit der Box."];
-            }
-            if ($from && $to) {
-                $free = max(0, $this->entries->freePieces($entry, $from, $to)['free'] - ($inBoxes['quantity'] ?? 0));
-            }
         } else {
-            $inBoxes = $entry->pieces()->filter(fn (Item $piece) => isset($cover['items'][$piece->id]));
-            $max = $entry->total() - $inBoxes->count();
-            if ($inBoxes->isNotEmpty()) {
-                $name = $cover['items'][$inBoxes->first()->id]['name'];
-                $notes[] = ['type' => 'covered', 'text' => $inBoxes->count() === 1 ? "In „{$name}“ ist noch 1 weiteres, es kommt mit der Box." : "In „{$name}“ sind noch {$inBoxes->count()} weitere, sie kommen mit der Box."];
-            }
+            // the quantity is the whole wish: what chosen boxes and parts bring counts towards it
+            $max = $entry->total();
             if ($from && $to) {
-                $free = count(array_filter($this->entries->freePieces($entry, $from, $to)['pieces'], fn (int $id) => ! isset($cover['items'][$id])));
+                $free = $this->entries->freePieces($entry, $from, $to)['free'];
             }
         }
 
         $quantity = max(1, min($line['quantity'], max(1, $entry->total())));
+        $brought = $entry->kind() === 'box' ? [] : $this->brought($cover, $entry);
+        if ($brought !== []) {
+            $notes[] = ['type' => 'covered', 'text' => $this->splitText($brought, $quantity, 'name')];
+        }
         if ($free !== null && $quantity > $free) {
             $notes[] = $this->shortNote($free);
         }
@@ -160,6 +183,8 @@ class SelectionCheck
             'photo' => $this->entries->photoUrl($entry->photo(), thumb: true),
             'gone' => false,
             'covered_by' => $coveredBy,
+            'from_boxes' => array_map(fn (array $of) => ['id' => $of['id'], 'name' => $of['name'], 'quantity' => $of['quantity']], $brought),
+            'loose' => max(0, $quantity - array_sum(array_column($brought, 'quantity'))),
             'notes' => $notes,
         ];
     }
@@ -175,9 +200,7 @@ class SelectionCheck
     {
         ['item' => $item, 'box' => $box, 'quantity' => $total] = $line['part'];
         $boxName = $box->name();
-        // the whole box is chosen too (or a box around it): the part comes along
-        $coveredBy = isset($cover['items'][$box->id()]) ? $cover['items'][$box->id()]['id'] : null;
-        $coveredBy ??= isset($cover['boxes'][$box->id()]) ? $box->id() : ($cover['items'][$item->id]['id'] ?? null);
+        $coveredBy = $this->partCoveredBy($line['part'], $cover);
         $notes = [];
         $free = null;
         if ($coveredBy !== null) {
@@ -206,8 +229,81 @@ class SelectionCheck
             'photo' => $this->entries->photoUrl($item->photos()->first(), thumb: true),
             'gone' => false,
             'covered_by' => $coveredBy,
+            'from_boxes' => [],
+            'loose' => $quantity,
             'notes' => $notes,
         ];
+    }
+
+    /**
+     * The chosen box a part comes with: its own box chosen whole, or a chosen box around it.
+     *
+     * @param  array{item: Item, box: CatalogEntry, quantity: int}  $part
+     * @param  array{items: array<int, array{id: int, name: string, number: string}>, boxes: array<int, true>}  $cover
+     */
+    private function partCoveredBy(array $part, array $cover): ?int
+    {
+        ['item' => $item, 'box' => $box] = $part;
+        if (isset($cover['items'][$box->id()])) {
+            return $cover['items'][$box->id()]['id'];
+        }
+
+        return isset($cover['boxes'][$box->id()]) ? $box->id() : ($cover['items'][$item->id]['id'] ?? null);
+    }
+
+    /**
+     * What chosen boxes and parts bring of an entry, by box (or part).
+     *
+     * @param  array{items: array<int, array{id: int, name: string, number: string}>, stock: array<int, list<array{id: int, name: string, number: string, quantity: int}>>, parts: array<int, list<array{id: int, name: string, number: string, quantity: int}>>}  $cover
+     * @return list<array{id: int, name: string, number: string, quantity: int}>
+     */
+    private function brought(array $cover, CatalogEntry $entry): array
+    {
+        $by = [];
+        $add = function (array $of, int $quantity) use (&$by): void {
+            $by[$of['id']] ??= ['id' => $of['id'], 'name' => $of['name'], 'number' => $of['number'], 'quantity' => 0];
+            $by[$of['id']]['quantity'] += $quantity;
+        };
+        if ($entry->kind() === 'bulk') {
+            foreach ([...$cover['stock'][$entry->first()->id] ?? [], ...$cover['parts'][$entry->first()->id] ?? []] as $of) {
+                $add($of, $of['quantity']);
+            }
+        } else {
+            foreach ($entry->pieces() as $piece) {
+                if (isset($cover['items'][$piece->id])) {
+                    $add($cover['items'][$piece->id], 1);
+                }
+                foreach ($cover['parts'][$piece->id] ?? [] as $of) {
+                    $add($of, 1);
+                }
+            }
+        }
+
+        return array_values($by);
+    }
+
+    /**
+     * How a wish is split: "1 aus „Partybox“, 299 einzeln." or "Kommen alle mit „Partybox“ mit."
+     * Guests see names, members numbers ($label "number").
+     *
+     * @param  list<array{id: int, name: string, number: string, quantity: int}>  $brought
+     */
+    private function splitText(array $brought, int $quantity, string $label): string
+    {
+        $sum = array_sum(array_column($brought, 'quantity'));
+        $loose = max(0, $quantity - $sum);
+        $named = fn (array $of) => $label === 'name' ? "„{$of['name']}“" : $of['number'];
+        if ($loose === 0) {
+            $with = count($brought) === 1 ? $named($brought[0]) : 'den gewählten Boxen';
+            $text = $quantity === 1 ? "Kommt mit {$with} mit" : "Kommen alle mit {$with} mit";
+
+            return $sum > $quantity ? "{$text} ({$sum} darin)." : "{$text}.";
+        }
+        $from = count($brought) <= 2
+            ? array_map(fn (array $of) => "{$of['quantity']} aus {$named($of)}", $brought)
+            : ["{$sum} aus ".count($brought).' Boxen'];
+
+        return implode(', ', [...$from, "{$loose} einzeln"]).'.';
     }
 
     /**
@@ -219,51 +315,47 @@ class SelectionCheck
     }
 
     /**
-     * Items of one position that is no box.
+     * Items of one position that is no box: what boxes and parts bring counts towards an entry.
      *
-     * @param  array{items: array<int, array{id: int, name: string, number: string}>, stock: array<int, array{id: int, name: string, number: string, quantity: int}>}  $cover
-     * @return array{items: list<array{0: Item, 1: int}>, notes: list<string>}
+     * @param  array{items: array<int, array{id: int, name: string, number: string}>, stock: array<int, list<array{id: int, name: string, number: string, quantity: int}>>, parts: array<int, list<array{id: int, name: string, number: string, quantity: int}>>}  $cover
+     * @param  list<int>  $partItems  items already booked as parts
+     * @return array{items: list<array{0: Item, 1: int}>, notes: list<string>, info: list<string>}
      */
-    private function allocatePosition(CatalogRequest $request, CatalogRequestItem $position, ?CatalogEntry $entry, array $cover): array
+    private function allocatePosition(CatalogRequest $request, CatalogRequestItem $position, ?CatalogEntry $entry, array $cover, array $partItems): array
     {
         $item = $position->item;
         if ($item === null) {
-            return ['items' => [], 'notes' => ["{$position->name}: gibt es nicht mehr."]];
+            return ['items' => [], 'notes' => ["{$position->name}: gibt es nicht mehr."], 'info' => []];
         }
         if ($entry === null) {
             // a part chosen from a box, or no longer released: the item itself, unless an asked
             // box brings it
             if (isset($cover['items'][$item->id])) {
-                return ['items' => [], 'notes' => ["{$position->name}: kommt mit {$cover['items'][$item->id]['number']} mit."]];
+                return ['items' => [], 'notes' => [], 'info' => ["{$position->name}: kommt mit {$cover['items'][$item->id]['number']} mit."]];
             }
 
-            return ['items' => [[$item, $item->isBulk() ? $position->quantity : 1]], 'notes' => []];
+            return ['items' => [[$item, $item->isBulk() ? $position->quantity : 1]], 'notes' => [], 'info' => []];
+        }
+
+        $brought = $this->brought($cover, $entry);
+        $needed = max(0, $position->quantity - array_sum(array_column($brought, 'quantity')));
+        $info = $brought === [] ? [] : ["{$position->name}: ".$this->splitText($brought, $position->quantity, 'number')];
+        if ($entry->kind() === 'bulk') {
+            return ['items' => $needed > 0 ? [[$entry->first(), $needed]] : [], 'notes' => [], 'info' => $info];
         }
 
         $notes = [];
-        if ($entry->kind() === 'bulk') {
-            if (isset($cover['stock'][$item->id])) {
-                $notes[] = "{$position->name}: {$cover['stock'][$item->id]['quantity']} {$item->unit} kommen zusätzlich mit {$cover['stock'][$item->id]['number']} mit.";
-            }
-
-            return ['items' => [[$entry->first(), $position->quantity]], 'notes' => $notes];
-        }
-
-        $inBoxes = $entry->pieces()->filter(fn (Item $piece) => isset($cover['items'][$piece->id]));
-        if ($inBoxes->isNotEmpty()) {
-            $notes[] = "{$position->name}: {$inBoxes->count()} Stück kommen zusätzlich mit ".$inBoxes->map(fn (Item $piece) => $cover['items'][$piece->id]['number'])->unique()->implode(', ').' mit.';
-        }
-        $pieces = $entry->pieces()->reject(fn (Item $piece) => isset($cover['items'][$piece->id]))
+        $pieces = $entry->pieces()->reject(fn (Item $piece) => isset($cover['items'][$piece->id]) || in_array($piece->id, $partItems, true))
             ->sortBy(fn (Item $piece) => [
                 $this->availability->check($piece, 1, $request->pickup_at, $request->return_at)['blocked'] ? 1 : 0,
                 $piece->container_id === null ? 0 : 1,
                 $piece->id,
             ])->values();
-        if ($pieces->count() < $position->quantity) {
-            $notes[] = "{$position->name}: nur {$pieces->count()} von {$position->quantity} im Verleih.";
+        if ($pieces->count() < $needed) {
+            $notes[] = "{$position->name}: nur {$pieces->count()} von {$needed} im Verleih.";
         }
 
-        return ['items' => $pieces->take($position->quantity)->map(fn (Item $piece) => [$piece, 1])->values()->all(), 'notes' => $notes];
+        return ['items' => $pieces->take($needed)->map(fn (Item $piece) => [$piece, 1])->values()->all(), 'notes' => $notes, 'info' => $info];
     }
 
     /**
@@ -300,17 +392,22 @@ class SelectionCheck
 
     /**
      * What chosen boxes bring along: items in them (boxes in them included) and pieces of bulk
-     * items lying in them, each with the id, name and number of the box; "boxes" are the chosen
-     * boxes themselves.
+     * items lying in them (per box), each with the id, name and number of the outermost chosen box;
+     * "boxes" are the chosen boxes themselves, "parts" what single parts of boxes bring (filled by
+     * the caller). A chosen box inside another chosen one counts only through the outer one.
      *
      * @param  Collection<int, Item>  $boxes
-     * @return array{items: array<int, array{id: int, name: string, number: string}>, stock: array<int, array{id: int, name: string, number: string, quantity: int}>, boxes: array<int, true>}
+     * @return array{items: array<int, array{id: int, name: string, number: string}>, stock: array<int, list<array{id: int, name: string, number: string, quantity: int}>>, boxes: array<int, true>, parts: array<int, list<array{id: int, name: string, number: string, quantity: int}>>}
      */
     private function coverage(Collection $boxes): array
     {
-        $cover = ['items' => [], 'stock' => [], 'boxes' => []];
+        $cover = ['items' => [], 'stock' => [], 'boxes' => [], 'parts' => []];
+        $boxes = $boxes->unique('id');
         foreach ($boxes as $box) {
             $cover['boxes'][$box->id] = true;
+        }
+        $outer = $boxes->reject(fn (Item $box) => $boxes->contains(fn (Item $other) => $other->id !== $box->id && $box->isInside($other)));
+        foreach ($outer as $box) {
             $of = ['id' => $box->id, 'name' => $box->name, 'number' => "{$box->number} {$box->name}"];
             $contents = $this->availability->contentsOf($box);
             foreach ($contents as $id) {
@@ -318,10 +415,11 @@ class SelectionCheck
             }
             $containers = [$box->id, ...Item::whereIn('id', $contents)->where('is_container', true)->pluck('id')->all()];
             foreach (ItemStock::whereIn('container_id', $containers)->where('quantity', '>', 0)->get(['item_id', 'quantity']) as $row) {
-                $cover['stock'][$row->item_id] ??= [...$of, 'quantity' => 0];
-                $cover['stock'][$row->item_id]['quantity'] += (int) $row->quantity;
+                $cover['stock'][$row->item_id][$box->id] ??= [...$of, 'quantity' => 0];
+                $cover['stock'][$row->item_id][$box->id]['quantity'] += (int) $row->quantity;
             }
         }
+        $cover['stock'] = array_map(array_values(...), $cover['stock']);
 
         return $cover;
     }
