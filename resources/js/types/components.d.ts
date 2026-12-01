@@ -13,6 +13,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     AppLayout: typeof import('./../layouts/AppLayout.vue')['default']
     AuthLayout: typeof import('./../layouts/AuthLayout.vue')['default']
+    InventoryBatchActions: typeof import('./../components/inventory/BatchActions.vue')['default']
     InventoryCameraScanner: typeof import('./../components/inventory/CameraScanner.vue')['default']
     InventoryCaptureLabelBadge: typeof import('./../components/inventory/capture/LabelBadge.vue')['default']
     InventoryCapturePlaceStep: typeof import('./../components/inventory/capture/PlaceStep.vue')['default']
@@ -23,6 +24,8 @@ declare module 'vue' {
     InventoryConsumeModal: typeof import('./../components/inventory/ConsumeModal.vue')['default']
     InventoryContentsTree: typeof import('./../components/inventory/ContentsTree.vue')['default']
     InventoryDashboardTile: typeof import('./../components/inventory/DashboardTile.vue')['default']
+    InventoryDuplicateModal: typeof import('./../components/inventory/DuplicateModal.vue')['default']
+    InventoryDuplicateTree: typeof import('./../components/inventory/DuplicateTree.vue')['default']
     InventoryItemCell: typeof import('./../components/inventory/ItemCell.vue')['default']
     InventoryItemContents: typeof import('./../components/inventory/ItemContents.vue')['default']
     InventoryItemFields: typeof import('./../components/inventory/ItemFields.vue')['default']

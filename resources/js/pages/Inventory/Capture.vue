@@ -256,6 +256,13 @@
             :error="errors.count"
             @update:model-value="form.count = $event ?? 1"
           />
+          <UiCheckbox
+            v-if="countNumber > 1"
+            :model-value="form.number_names !== false"
+            label="Namen nummerieren"
+            :description="`„${numberedStem} 1“ bis „${numberedStem} ${countNumber}“; gibt es schon welche, kommen die freien Zahlen dran.`"
+            @update:model-value="form.number_names = !!$event"
+          />
         </template>
         <template #more>
           <UiInput
@@ -603,6 +610,10 @@
 
       <p v-if="countNumber > 1" class="text-sm font-medium">
         Legt {{ countNumber }} Gegenstände an{{
+          form.number_names !== false
+            ? ` („${numberedStem} 1“ …, freie Zahlen zuerst)`
+            : ""
+        }}{{
           willPrint ? `, druckt ${countNumber * copyCount()} Etiketten` : ""
         }}.
       </p>
@@ -716,6 +727,7 @@ const defaults = (): CaptureForm => ({
     )?.value ?? null,
   notes: "",
   count: 1,
+  number_names: true,
   is_container: false,
   public_contents: true,
   catalog_public: false,
@@ -822,6 +834,10 @@ const catalogRelease = computed(
     ]
       .filter(Boolean)
       .join(", ") || "nein",
+);
+// name without a number at its end, like App\Support\Inventory\ItemNames::split()
+const numberedStem = computed(
+  () => form.name.trim().replace(/\s+\d{1,6}$/, "") || "Name",
 );
 const countNumber = computed(() =>
   form.kind === "single"

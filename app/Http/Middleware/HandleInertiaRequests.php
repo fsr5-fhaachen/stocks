@@ -64,6 +64,8 @@ class HandleInertiaRequests extends Middleware
                 'info' => $request->session()->get('info'),
                 // item with a new number (e.g. split off part): offer to print its label
                 'label' => $request->session()->get('label'),
+                // items made by duplicating: list with links, they have no label yet
+                'created' => $request->session()->get('created'),
             ],
             // start time of the live update of tables, see App\Support\Table\Table
             'serverTime' => fn () => now()->timestamp,

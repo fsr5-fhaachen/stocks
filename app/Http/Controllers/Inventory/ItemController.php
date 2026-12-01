@@ -422,6 +422,7 @@ class ItemController extends Controller
             'total' => fn () => $table->total(),
             'categories' => Category::options(),
             'conditions' => ItemCondition::options(),
+            'retireReasons' => RetireReason::choices(),
             'labelStatuses' => LabelStatus::options(),
             // filter "Ort": every location by its code
             'locations' => Location::naturally(Location::all())->map(fn (Location $location) => ['value' => $location->id, 'label' => trim("{$location->full_code} {$location->name}")])->values()->all(),

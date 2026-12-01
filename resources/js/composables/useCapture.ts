@@ -10,6 +10,8 @@ import type { ItemFieldsForm } from "../components/inventory/ItemFields.vue";
 export type CaptureForm = ItemFieldsForm & {
   // equal single pieces ("Anzahl gleicher Stücke")
   count: number | string;
+  // several pieces: "Name 1", "Name 2", … with the free numbers of the name
+  number_names?: boolean;
   is_container: boolean;
   public_contents: boolean;
   label_hint: string;
@@ -215,6 +217,7 @@ export default function (
       place_code: form.place_code,
       home_code: form.home_same ? form.place_code : form.home_code,
       count: single ? Number(form.count) || 1 : 1,
+      number_names: form.number_names !== false,
       ean: form.ean.trim(),
       capture_key: key.value,
     };

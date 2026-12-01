@@ -11,6 +11,8 @@ Etiketten, Kurzlinks, Kamera-Scan und die Box-Inhaltsliste als PDF stehen in [LA
 - [Gegenstände, Boxen, Mengenartikel](#gegenstände-boxen-mengenartikel)
 - [Liste filtern und sortieren](#liste-filtern-und-sortieren)
 - [Erfassen](#erfassen)
+- [Duplizieren](#duplizieren)
+- [Mehrfachaktionen in der Liste](#mehrfachaktionen)
 - [Artikelnummern](#artikelnummern)
 - [Umlagern und Bewegungsprotokoll](#umlagern-und-bewegungsprotokoll)
 - [Zustand](#zustand)
@@ -119,7 +121,7 @@ Geführter Ablauf zum Anlegen vieler Gegenstände (seit 27.11.2026, Entscheidung
 
 **Schritte** mit Fortschrittsbalken oben (`UiSteps`, wie Ausgabe und Rückgabe):
 
-1. **Daten:** Pflichtfelder wie im Formular (`InventoryItemFields`, Regeln aus `App\Support\Inventory\ItemInput`), dazu bei Einzelstücken „Anzahl gleicher Stücke“ (1–50). Beschreibung, Notiz, „Ist eine Box“ und „Inhalt öffentlich zeigen“ unter „Mehr“. Oben bleibt Platz für den späteren Barcode-Scan der Verpackung.
+1. **Daten:** Pflichtfelder wie im Formular (`InventoryItemFields`, Regeln aus `App\Support\Inventory\ItemInput`), dazu bei Einzelstücken „Anzahl gleicher Stücke“ (1–50). Bei mehr als einem Stück nummeriert das Häkchen „Namen nummerieren“ (Vorgabe an, seit 01.12.2026) die Namen wie beim [Duplizieren](#duplizieren): „Funkgerät 1“, „Funkgerät 2“ …, freie Zahlen zuerst. Beschreibung, Notiz, „Ist eine Box“ und „Inhalt öffentlich zeigen“ unter „Mehr“. Oben bleibt Platz für den späteren Barcode-Scan der Verpackung.
 2. **Bilder:** optional, „Überspringen“; bei mehreren Stücken bekommt jedes eine Kopie.
 3. **Ort:** QR-Code scannen oder Kennziffer tippen; Häkchen „Auch als Stammplatz“ (Vorgabe an). Ohne Häkchen kommt **Stammplatz** als eigener Schritt dazu, damit auf jeder Seite nur ein Scanner läuft. Ohne Ort darf man anlegen, die Übersicht warnt.
 4. **Etikett** (nur mit `labels.print`): Bild des Etiketts (`LabelsPreview`, den Editor gibt es erst über „Etikett anpassen“, weil er am Handy beim Scrollen Elemente verschob) mit den eingegebenen Daten und der Nummer als Platzhalter (`FSR5-000000`, `POST /inventory/capture/preview`, `LabelData::forDraft()`), Vorlage für Gegenstand bzw. Box, Hinweis fürs Etikett, Kopien je Stück, Drucker und „Verbinden“.
@@ -143,6 +145,26 @@ Der letzte Knopf heißt „Erstellen und drucken“, wenn gleich gedruckt werden
 - **Einstellung** `inventory.product_lookup` (Verwaltung › Einstellungen › Allgemein, „Produktdaten per Barcode“, Vorgabe an): aus = keine Abfragen nach außen, nur das Feld EAN.
 
 **Mengenartikel oder mehrere Einzelstücke:** Ist egal, welches Stück jemand bekommt, und muss man es nicht einzeln wiedererkennen: Menge (eine Nummer, ein Etikett). Sonst Einzelstücke (je Stück Nummer, Etikett, Zustand und Ort). Ein Mengenartikel liegt danach an seinem Ort oder im Eingang.
+
+<a id="duplizieren"></a>
+## Duplizieren
+
+Seit 01.12.2026 (Entscheidungen von Maurice, siehe DECISIONS.md). Knopf **„Duplizieren“** auf der Seite eines Einzelstücks oder einer Box (nicht bei Mengenartikeln und Ausgemustertem), Recht `inventory.edit`; Dialog `InventoryDuplicateModal`, Aktion `App\Actions\Inventory\DuplicateItem`.
+
+- **Anzahl Kopien** 1–50. Höchstens 200 neue Gegenstände auf einmal, der Inhalt zählt mit, Mengenartikel nicht. Alles oder nichts (eine Transaktion).
+- **Namen nummerieren** (`App\Support\Inventory\ItemNames`): Das Original wird „Rechner 1“, die Kopien „Rechner 2“ … Gezählt wird über alle aktiven Gegenstände mit demselben Namen ohne die Zahl am Ende; **Lücken werden zuerst gefüllt** (1 und 3 belegt, zwei Kopien → „Rechner 2“, „Rechner 4“), ausgemusterte geben ihre Zahl frei. Hat das Original schon eine Zahl, bleibt sein Name. Der Dialog zeigt die Namen vorher (`POST /inventory/items/{item}/duplicate/preview`, rechnet auch, was im Eingang fehlt).
+- **Zustand** wie das Original, im Dialog änderbar; der **Zustandsverlauf wird nicht übernommen** (Hinweis im Dialog).
+- **Was mitkommt** per Häkchen: Ort, Stammplatz, Kategorie, Beschreibung, Notizen, Hinweis auf dem Etikett, Fotos (Dateien und Vorschaubilder werden auf S3 kopiert), Bestandteile (nichts fehlt, **gilt als geprüft**), Freigabe im Verleih (nur mit Modul `catalog`) – alles an; EAN aus (klebt meist am Original). Immer gleich: Art, „Ist eine Box“, „Inhalt öffentlich“. Nie: Nummer, Verlauf, Ausleihen, Etikett.
+- **Inhalt** einer Box als Baum mit Häkchen (`InventoryDuplicateTree`), rekursiv; eine abgewählte Box nimmt ihren Inhalt mit. Einzelstücke und Boxen werden neu angelegt, liegen in der Kopie und behalten ihre Namen; ein Stammplatz in der Original-Box zeigt auf die Kopie. **Mengenartikel** bleiben derselbe Artikel: Die Kopie bekommt dieselbe Menge über `StockBook::transfer` aus dem Eingang und dieselbe Sollmenge.
+- **Eingang reicht nicht:** Der Dialog warnt, Anlegen ist gesperrt (Fehler `short`); der Knopf heißt dann „Trotzdem erstellen, Sollmenge festlegen“. Damit bekommt jede Kopie, was da ist, und eine Sollmenge in Höhe der Menge im Original, sie zeigt „Mangel“ und „Auffüllen“.
+- **Danach:** kein Etikettendruck. Die Seite zeigt die Karte „Neu angelegt“ mit allen neuen Gegenständen und „Etikett fehlt“ (Flash `created`); im Verlauf jeder Kopie steht „Kopie von <Nummer>“.
+
+<a id="mehrfachaktionen"></a>
+## Mehrfachaktionen in der Liste
+
+Seit 01.12.2026. Mit Häkchen gewählte Gegenstände in „Gegenstände“ und „Ohne Platz“ zeigen eine Leiste (`InventoryBatchActions`, am Handy unten über der Navigation): „Etiketten drucken“, „Freigabe setzen“ (Modul `catalog`) und neu **Duplizieren**, **Umlagern** (mit Ort / Stammplatz / Beides), **Kategorie ändern**, **Zustand ändern** (ein Grund für alle, ohne Fotos), **Kein Etikett nötig / Braucht doch eins**, **Ausmustern** (mit Grund), **Löschen**. Routen `POST /inventory/batch/{duplicate,move,category,condition,no-label,retire,delete}` (`ItemBatchController`, höchstens 200 Gegenstände), Rechte wie die Einzelaktion.
+
+Jeder Gegenstand geht durch dieselbe Aktion wie auf seiner Seite. Was für einen nicht geht, wird **übersprungen und danach genannt** („Übersprungen: …“): Mengenartikel beim Duplizieren, Umlagern und Ausmustern (die gehen je Stelle), Verliehenes, Gebuchtes beim Ausmustern und bei einem defekten Zustand (fragt auf der Seite des Gegenstands nach), volle Boxen beim Ausmustern, beim Löschen alles mit Geschichte. Duplizieren ist die Ausnahme: alles oder nichts, Inhalt von Boxen ganz oder gar nicht, Zustand je Original.
 
 ## Artikelnummern
 
@@ -252,9 +274,9 @@ Die Spalten sind die Vorgabe der Startrollen in `config/stocks.php`; danach änd
 | `app/Models` | `Location`, `Category`, `Item`, `ItemCondition`, `ItemPhoto`, `ItemMovement`, `ItemConditionChange` |
 | `app/Enums` | `LocationType`, `ItemKind`, `RetireReason`, `MovementType` mit deutschen Bezeichnungen |
 | `app/Actions/Inventory` | ein Vorgang je Klasse, siehe Tabellen oben |
-| `app/Support/Inventory` | `ItemNumbers` (Nummern, Prüfziffer, Platzhalter), `CodeLookup` (Code → Gegenstand oder Standort), `Placement` (Regeln für Boxen), `ItemInput` (Regeln und Felder von Formular und Erfassen) |
+| `app/Support/Inventory` | `ItemNumbers` (Nummern, Prüfziffer, Platzhalter), `CodeLookup` (Code → Gegenstand oder Standort), `Placement` (Regeln für Boxen), `ItemInput` (Regeln und Felder von Formular und Erfassen), `ItemNames` (nummerierte Namen) |
 | `app/Support/Table/ItemsTable.php` | Liste mit Suche, Filtern und Live-Update |
-| `app/Http/Controllers/Inventory` | Seiten und JSON-Endpunkte (`lookup`, `places`, `stats`); `CaptureController` für das Erfassen |
+| `app/Http/Controllers/Inventory` | Seiten und JSON-Endpunkte (`lookup`, `places`, `stats`); `CaptureController` für das Erfassen; `DuplicateController` und `ItemBatchController` (Duplizieren, Mehrfachaktionen) |
 | `resources/js/pages/Inventory/Capture.vue`, `composables/useCapture.ts`, `components/inventory/capture/` | Erfassen |
 | `app/Support/Products` | Barcode der Verpackung: `Gtin`, `ProductLookup` mit den Quellen `UpcItemDb` und `OpenFacts`, `ImageFetcher`, `UserAgent` |
 | `resources/js/pages/Inventory` | Seiten; Bausteine in `resources/js/components/inventory` |

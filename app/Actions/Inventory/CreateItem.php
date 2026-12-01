@@ -34,15 +34,16 @@ class CreateItem
      * @param  list<UploadedFile>  $photos  photos of the gallery
      * @param  ReservedNumber|null  $reserved  number of a stock label, used up by this item
      * @param  array<int, array<string, string|null>|null>  $photoSources  origin of photos from product databases, by the keys of $photos
+     * @param  string|null  $note  note of the movement "angelegt", e.g. "Kopie von FSR5-004218"
      */
-    public function handle(User $actor, array $data, ItemCondition $condition, Location|Item|null $place, Location|Item|null $home, array $photos = [], ?ReservedNumber $reserved = null, array $photoSources = []): Item
+    public function handle(User $actor, array $data, ItemCondition $condition, Location|Item|null $place, Location|Item|null $home, array $photos = [], ?ReservedNumber $reserved = null, array $photoSources = [], ?string $note = null): Item
     {
         $components = Arr::pull($data, 'components');
         $item = new Item($data);
         Placement::check($item, $place, 'place');
         Placement::check($item, $home, 'home');
 
-        return DB::transaction(function () use ($actor, $item, $condition, $place, $home, $photos, $reserved, $photoSources, $components) {
+        return DB::transaction(function () use ($actor, $item, $condition, $place, $home, $photos, $reserved, $photoSources, $components, $note) {
             // single pieces always have the quantity 1
             if ($item->kind === ItemKind::Single) {
                 $item->quantity = 1;
@@ -60,7 +61,7 @@ class CreateItem
                 $stock->save();
             }
 
-            ItemMovement::record($item, MovementType::Create, null, $place, $actor);
+            ItemMovement::record($item, MovementType::Create, null, $place, $actor, null, $note);
             ItemComponents::sync($item, $components);
 
             // throws if S3 can not store the photos; the transaction then also drops the item

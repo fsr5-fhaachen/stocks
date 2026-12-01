@@ -2,6 +2,22 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Duplizieren und Mehrfachaktionen in der Liste
+
+Antworten von Maurice auf die Rückfragen und den Entwurf (Übergabe in den Projektdateien, `stocks-kontext/artefakte/duplizieren-uebergabe.md`). Einzelheiten in [INVENTORY.md](INVENTORY.md#duplizieren).
+
+**Duplizieren am Gegenstand und per Mehrfachauswahl in der Liste**; die Liste bekommt dazu weitere Aktionen für die Auswahl (Umlagern, Kategorie, Zustand, Kein Etikett nötig, Ausmustern, Löschen). Mengenartikel lassen sich nicht duplizieren (eine Nummer, Bestand je Stelle; mehr Stück kommen über Nachbuchen).
+
+**Das Original wird „Name 1“, die Kopien bekommen die freien Zahlen, Lücken zuerst** (Maurice: „Lücken auffüllen“). Ausgemusterte geben ihre Zahl frei. Hat das Original schon eine Zahl, bleibt sein Name. Gleiche Regel bei „Anzahl gleicher Stücke“ im Erfassen. Verworfen: immer nach der höchsten Zahl weiterzählen.
+
+**Zustand wie das Original, ohne Zustandsverlauf**; der Dialog sagt das. **Übernommene Bestandteile gelten als geprüft.**
+
+**Zu wenig im Eingang sperrt**, mit dem Knopf „Trotzdem erstellen, Sollmenge festlegen“: Die Kopie bekommt, was da ist, und eine Sollmenge, „Auffüllen“ holt den Rest. Verworfen: still mit weniger anlegen.
+
+**Kein Etikettendruck danach**; die Kopien zeigen „Etikett fehlt“. **Grenze 200 neue Gegenstände**, Mengenartikel zählen nicht mit.
+
+**Mehrfachaktionen überspringen, was nicht geht, und nennen es**; Duplizieren ist alles oder nichts (Annahme). Gebuchtes wird beim Ausmustern und bei „defekt“ übersprungen statt nachzufragen (das fragt die Seite des Gegenstands). **Keine neue Spalte für die Herkunft einer Kopie**, sie steht als „Kopie von <Nummer>“ im Verlauf (Annahme).
+
 ## 2026-12-01 · Box und Eintrag im Warenkorb: die Zeile kommt obendrauf
 
 Wunsch von Maurice: Kollisionen im Warenkorb direkt erkennen und sichtbar umrechnen. Konzept vorher von einem eigenen Agenten durchdacht (`handoffs/catalog-warenkorb-umrechnen-2026-12-01.md` in den Projektdateien), Antworten von Maurice:

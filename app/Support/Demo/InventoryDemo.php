@@ -4,6 +4,7 @@ namespace App\Support\Demo;
 
 use App\Actions\Inventory\ChangeItemCondition;
 use App\Actions\Inventory\CreateItem;
+use App\Actions\Inventory\DuplicateItem;
 use App\Actions\Inventory\MoveItem;
 use App\Actions\Inventory\RetireItem;
 use App\Actions\Inventory\SaveLocation;
@@ -35,9 +36,14 @@ class InventoryDemo implements DemoPart
     public const ITEMS = 400;
 
     /**
-     * Boxes in total.
+     * Boxes in total, without the duplicated box ("Tontechnik-Kiste 1" and "2").
      */
     public const BOXES = 30;
+
+    /**
+     * Boxes of the duplicated box: the original and its copy.
+     */
+    public const DUPLICATED_BOXES = 2;
 
     /**
      * Addresses with their rooms (code => name).
@@ -140,6 +146,7 @@ class InventoryDemo implements DemoPart
         private readonly ReserveNumbers $reserveNumbers,
         private readonly ItemNumbers $numbers,
         private readonly StockBook $stock,
+        private readonly DuplicateItem $duplicateItem,
     ) {}
 
     /**
@@ -152,6 +159,7 @@ class InventoryDemo implements DemoPart
         $this->createCategories();
         $this->createBoxes($demo);
         $this->createRequiredCases($demo);
+        $this->createComponentsAndCopies($demo);
 
         while ($this->created < self::ITEMS) {
             $this->createRandomItem($demo);
@@ -294,6 +302,46 @@ class InventoryDemo implements DemoPart
         $digits = '99999';
         $unknown = $this->numbers->prefix().'-'.$digits.ItemNumbers::checkDigit($digits);
         $demo->label($unknown, 'Unbekannt', 'Unbekannte Nummer', 'Meldung „Zu … gibt es nichts.“');
+    }
+
+    /**
+     * Components ("Bestandteile") with something missing, and a box duplicated with its contents.
+     * Not on the test sheet (it has room for 24 labels), found by name.
+     */
+    private function createComponentsAndCopies(DemoContext $demo): void
+    {
+        [$first, $second] = $demo->tagged('compartment');
+
+        // a tool case whose hammer is missing: not complete, "Prüfen" on its page
+        [, $makers] = self::SINGLES['Werkzeug'];
+        $case = $this->create($demo, [
+            'name' => 'Werkzeugkoffer '.$demo->pick($makers),
+            'kind' => 'single',
+            'category_id' => $this->categories['Werkzeug']->id,
+            'components' => [['name' => 'Hammer', 'quantity' => 1], ['name' => 'Schraubendreher-Set', 'quantity' => 1], ['name' => 'Zange', 'quantity' => 2]],
+        ], 'gut', $first);
+        $case->components()->where('name', 'Hammer')->update(['missing' => 1]);
+
+        // sets of cutlery (unit "Sets" has components): 2 knives are missing over all sets
+        $cutlery = $this->create($demo, [
+            'name' => 'Besteck-Set',
+            'kind' => 'bulk',
+            'quantity' => 12,
+            'unit' => 'Sets',
+            'category_id' => $this->categories['Küche']->id,
+            'components' => [['name' => 'Messer', 'quantity' => 1], ['name' => 'Gabel', 'quantity' => 1], ['name' => 'Löffel', 'quantity' => 2]],
+        ], 'gut', $second);
+        $cutlery->components()->where('name', 'Messer')->update(['missing' => 2]);
+
+        // a box with sound equipment, duplicated: "Tontechnik-Kiste 1" and "Tontechnik-Kiste 2";
+        // its cables come out of "Eingang" for the copy
+        $box = $this->create($demo, ['name' => 'Tontechnik-Kiste', 'kind' => 'single', 'is_container' => true, 'category_id' => $this->categories['Boxen']->id], 'gut', $second);
+        $this->createSingle($demo, 'Audio', $box);
+        $this->createSingle($demo, 'Audio', $box);
+        $cables = $this->createBulk($demo, 'Kabel', null, 12);
+        $this->stock->transfer($demo->actor, $cables, null, $box, 4);
+        $this->stock->setTarget($cables, $box, 4);
+        $this->duplicateItem->handle($demo->actor, $box, 1, $this->conditions['gut'], array_fill_keys(DuplicateItem::TAKE, true), null, true);
     }
 
     /**

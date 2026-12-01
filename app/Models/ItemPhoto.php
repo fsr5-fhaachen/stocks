@@ -118,10 +118,24 @@ class ItemPhoto extends Model
             return null;
         }
 
-        $photo = new self([...$this->only(self::SOURCE_FIELDS), 'path' => $path, 'thumb_path' => PhotoThumbnail::create($path), 'sort' => $this->sort]);
+        $photo = new self([...$this->only(self::SOURCE_FIELDS), 'path' => $path, 'thumb_path' => $this->copyThumbnail($path), 'sort' => $this->sort]);
         $photo->item()->associate($item)->save();
 
         return $photo;
+    }
+
+    /**
+     * Preview of a copied photo: the preview of this photo copied beside it, which is much faster
+     * than making it again (duplicating a box copies many photos); made anew if there is none.
+     */
+    private function copyThumbnail(string $path): ?string
+    {
+        if ($this->thumb_path === null) {
+            return PhotoThumbnail::create($path);
+        }
+        $thumbPath = PhotoThumbnail::pathFor($path);
+
+        return Storage::disk(self::DISK)->copy($this->thumb_path, $thumbPath) ? $thumbPath : PhotoThumbnail::create($path);
     }
 
     /**
