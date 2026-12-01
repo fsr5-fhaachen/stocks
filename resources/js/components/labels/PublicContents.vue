@@ -93,8 +93,7 @@
 
 <script setup lang="ts">
 export type PublicItem = {
-  key?: string;
-  stock?: StockMark | null;
+  stock?: Omit<StockMark, "key"> | null;
   number: string;
   name: string;
   quantity: number;
