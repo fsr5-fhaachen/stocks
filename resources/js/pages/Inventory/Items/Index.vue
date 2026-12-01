@@ -8,22 +8,6 @@
     "
   >
     <UiButton
-      v-if="can('labels.print') && selected.length"
-      variant="secondary"
-      icon="tag"
-      :href="`/labels/print?items=${selected.join(',')}`"
-    >
-      {{ selected.length }} Etiketten drucken
-    </UiButton>
-    <UiButton
-      v-if="canRelease && selected.length"
-      variant="secondary"
-      icon="globe"
-      @click="releasing = true"
-    >
-      Freigabe setzen
-    </UiButton>
-    <UiButton
       v-if="can('inventory.edit')"
       href="/inventory/items/create"
       icon="plus"
@@ -37,6 +21,15 @@
     {{ found.code }} gefunden:
     <UiLink :href="found.href">{{ found.name ?? found.code }} öffnen</UiLink>
   </UiAlert>
+
+  <InventoryBatchActions
+    v-model:selected="selected"
+    :categories="categories"
+    :conditions="conditions"
+    :retire-reasons="retireReasons"
+    :can-release="canRelease"
+    @release="releasing = true"
+  />
 
   <UiCard flush>
     <UiTable
@@ -246,6 +239,8 @@ const props = defineProps<{
   total: number;
   categories: Option[];
   conditions: Option[];
+  // reasons of "Ausmustern" in the bar of the chosen items
+  retireReasons: Option[];
   locations: Option[];
   // App\Enums\LabelStatus: Etikett fehlt, gedruckt, bewusst ohne
   labelStatuses: Option[];
@@ -447,7 +442,7 @@ const totalText = computed(
   () => `${props.total} ${props.total === 1 ? "Gegenstand" : "Gegenstände"}`,
 );
 
-// items chosen for printing labels or setting the release of the public page
+// items chosen for the actions of the bar (InventoryBatchActions)
 const selected = ref<number[]>([]);
 
 // release in the catalog of the public page (module "catalog") for the chosen items

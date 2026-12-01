@@ -17,6 +17,8 @@ use App\Http\Controllers\Inventory\CategoryController;
 use App\Http\Controllers\Inventory\ComponentController;
 use App\Http\Controllers\Inventory\ConditionController;
 use App\Http\Controllers\Inventory\ContentsPdfController;
+use App\Http\Controllers\Inventory\DuplicateController;
+use App\Http\Controllers\Inventory\ItemBatchController;
 use App\Http\Controllers\Inventory\ItemController;
 use App\Http\Controllers\Inventory\ItemHistoryController;
 use App\Http\Controllers\Inventory\ItemPhotoController;
@@ -124,6 +126,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/items/{item}/edit', [ItemController::class, 'edit'])->name('items.edit');
             Route::put('/items/{item}', [ItemController::class, 'update'])->name('items.update');
             Route::post('/items/{item}/no-label', [ItemController::class, 'noLabel'])->name('items.no-label');
+            // duplicating, with its contents (documentation/INVENTORY.md#duplizieren)
+            Route::post('/items/{item}/duplicate/preview', [DuplicateController::class, 'preview'])->name('items.duplicate.preview');
+            Route::post('/items/{item}/duplicate', [DuplicateController::class, 'store'])->name('items.duplicate');
+            // actions on the items chosen in the list (documentation/INVENTORY.md#mehrfachaktionen)
+            Route::post('/batch/duplicate', [ItemBatchController::class, 'duplicate'])->name('items.batch.duplicate');
+            Route::post('/batch/category', [ItemBatchController::class, 'category'])->name('items.batch.category');
+            Route::post('/batch/no-label', [ItemBatchController::class, 'noLabel'])->name('items.batch.no-label');
             Route::post('/items/{item}/photos', [ItemPhotoController::class, 'store'])->name('items.photos.store');
             Route::post('/items/{item}/photos/{photo}/cover', [ItemPhotoController::class, 'cover'])->scopeBindings()->name('items.photos.cover');
             Route::delete('/items/{item}/photos/{photo}', [ItemPhotoController::class, 'destroy'])->scopeBindings()->name('items.photos.destroy');
@@ -141,6 +150,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/move', [MoveController::class, 'store'])->name('move.store');
             Route::post('/items/{item}/return-home', [ItemController::class, 'returnHome'])->name('items.return-home');
             Route::post('/items/{item}/condition', [ItemController::class, 'changeCondition'])->name('items.condition');
+            Route::post('/batch/move', [ItemBatchController::class, 'move'])->name('items.batch.move');
+            Route::post('/batch/condition', [ItemBatchController::class, 'condition'])->name('items.batch.condition');
             Route::post('/items/{item}/consume', [ItemController::class, 'consume'])->name('items.consume');
             Route::post('/stocks/fill', [StockController::class, 'fill'])->name('stocks.fill');
             // components ("Bestandteile"): what is missing now, complete again
@@ -152,6 +163,8 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:inventory.retire')->group(function () {
             Route::post('/items/{item}/retire', [ItemController::class, 'retire'])->name('items.retire');
             Route::delete('/items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');
+            Route::post('/batch/retire', [ItemBatchController::class, 'retire'])->name('items.batch.retire');
+            Route::post('/batch/delete', [ItemBatchController::class, 'destroy'])->name('items.batch.delete');
         });
 
         Route::middleware('can:inventory.history.delete')->scopeBindings()->group(function () {

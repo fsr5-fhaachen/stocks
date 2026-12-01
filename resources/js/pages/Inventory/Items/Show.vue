@@ -40,6 +40,14 @@
       Bearbeiten
     </UiButton>
     <UiButton
+      v-if="can('inventory.edit') && item.kind !== 'bulk' && !item.retired_at"
+      variant="secondary"
+      icon="copy"
+      @click="duplicateOpen = true"
+    >
+      Duplizieren
+    </UiButton>
+    <UiButton
       v-if="can('inventory.retire') && !item.retired_at && !isLocked"
       variant="ghost"
       icon="box-archive"
@@ -58,6 +66,22 @@
   </UiPageHeader>
 
   <div class="space-y-4">
+    <!-- items made by duplicating, they have no label yet -->
+    <UiCard v-if="created?.length" title="Neu angelegt" flush>
+      <ul class="divide-y divide-line">
+        <li
+          v-for="entry in created"
+          :key="entry.id"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm sm:px-6"
+        >
+          <UiLink :href="`/inventory/items/${entry.id}`">{{
+            entry.name
+          }}</UiLink>
+          <span class="text-ink-muted">{{ entry.number }}</span>
+          <UiBadge variant="warning">Etikett fehlt</UiBadge>
+        </li>
+      </ul>
+    </UiCard>
     <UiAlert v-if="errorMessages.length" type="error">
       {{ errorMessages.join(" ") }}
     </UiAlert>
@@ -599,6 +623,15 @@
     </div>
   </div>
 
+  <!-- duplicate, with the contents of a box -->
+  <InventoryDuplicateModal
+    v-if="duplicateOpen"
+    :item="item"
+    :conditions="conditions"
+    @close="duplicateOpen = false"
+    @done="duplicateOpen = false"
+  />
+
   <!-- move -->
   <UiModal v-if="moveOpen" title="Umlagern" @close="moveOpen = false">
     <form class="space-y-5" @submit.prevent="move()">
@@ -991,6 +1024,10 @@ const photoErrorOf = (errors: Record<string, string>) =>
   Object.entries(errors).find(([key]) => key.startsWith("photos"))?.[1] ?? null;
 
 // move
+// duplicating; the new items come back as flash "created", without label yet
+const duplicateOpen = ref(false);
+const created = computed(() => page.props.flash.created ?? null);
+
 const moveOpen = ref(false);
 // bulk item: its places as sources ("Von")
 const sourceOptions = computed<Option[]>(() =>

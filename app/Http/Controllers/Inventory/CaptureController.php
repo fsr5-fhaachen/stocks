@@ -111,6 +111,8 @@ class CaptureController extends Controller
         $validated = $request->validate([
             ...$this->input->createRules(),
             'count' => ['nullable', 'integer', 'min:1', 'max:'.CreateItems::MAX_COUNT],
+            // several pieces: "Name 1", "Name 2", … (App\Support\Inventory\ItemNames)
+            'number_names' => ['boolean'],
             'capture_key' => ['required', 'string', 'max:64'],
             // photos taken from a product database: "<barcode>:<index of the image>" per photo
             'photo_refs' => ['array'],
@@ -134,6 +136,7 @@ class CaptureController extends Controller
                 $request->file('photos', []),
                 (int) ($validated['count'] ?? 1),
                 $this->photoSources($validated['photo_refs'] ?? []),
+                $request->boolean('number_names'),
             );
             Cache::put($key, array_map(fn (Item $item) => $item->id, $items), now()->addMinutes(self::KEY_MINUTES));
 

@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Support\Inventory;
+
+use App\Models\Item;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Numbered names of equal pieces ("Rechner 1", "Rechner 2", …), used by duplicating
+ * (App\Actions\Inventory\DuplicateItem) and by "Anzahl gleicher Stücke" of the guided capture.
+ *
+ * A name ends in a number when its last word is a number ("Rechner 3"); the rest is its stem.
+ * Numbers in use are those of active items with the same stem; retired items free their number.
+ * Free numbers are filled from the smallest up, gaps first (decision of 01.12.2026).
+ */
+class ItemNames
+{
+    /**
+     * Longest name of an item, see ItemInput::rules().
+     */
+    public const MAX_LENGTH = 150;
+
+    /**
+     * Stem and number of a name: "Rechner 3" → ["Rechner", 3], "Rechner" → ["Rechner", null].
+     *
+     * @return array{0: string, 1: int|null}
+     */
+    public static function split(string $name): array
+    {
+        $name = trim($name);
+        if (preg_match('/^(.*\S)\s+(\d{1,6})$/u', $name, $matches)) {
+            return [$matches[1], (int) $matches[2]];
+        }
+
+        return [$name, null];
+    }
+
+    /**
+     * Names for duplicating an item: the new name of the original (null if it keeps its name) and
+     * one name per copy. An original without number takes the smallest free number itself
+     * ("Rechner" → "Rechner 1"), the copies the next free ones.
+     *
+     * @return array{original: string|null, copies: list<string>}
+     *
+     * @throws ValidationException
+     */
+    public static function forDuplicates(Item $original, int $copies): array
+    {
+        [$stem, $number] = self::split($original->name);
+        $taken = self::takenNumbers($stem, $original->id);
+
+        $rename = null;
+        if ($number === null) {
+            $number = self::free($taken, 1)[0];
+            $rename = self::compose($stem, $number);
+        }
+        $taken[] = $number;
+
+        return [
+            'original' => $rename,
+            'copies' => array_map(fn (int $free) => self::compose($stem, $free), self::free($taken, $copies)),
+        ];
+    }
+
+    /**
+     * Names for several new pieces of the guided capture: one piece keeps its name, more pieces
+     * get the smallest free numbers of the stem.
+     *
+     * @return list<string>
+     *
+     * @throws ValidationException
+     */
+    public static function forPieces(string $name, int $count): array
+    {
+        if ($count <= 1) {
+            return [trim($name)];
+        }
+        [$stem] = self::split($name);
+
+        return array_map(fn (int $free) => self::compose($stem, $free), self::free(self::takenNumbers($stem), $count));
+    }
+
+    /**
+     * Numbers in use by active items with this stem.
+     *
+     * @return list<int>
+     */
+    private static function takenNumbers(string $stem, ?int $except = null): array
+    {
+        // "%" or "_" in the stem only widen the search, the exact check follows
+        return Item::active()
+            ->where('name', 'like', "{$stem} %")
+            ->when($except, fn ($query) => $query->whereKeyNot($except))
+            ->pluck('name')
+            ->map(fn (string $name) => self::split($name))
+            ->filter(fn (array $parts) => $parts[1] !== null && mb_strtolower($parts[0]) === mb_strtolower($stem))
+            ->map(fn (array $parts) => $parts[1])
+            ->unique()->values()->all();
+    }
+
+    /**
+     * The smallest numbers from 1 up that are not taken.
+     *
+     * @param  list<int>  $taken
+     * @return list<int>
+     */
+    private static function free(array $taken, int $count): array
+    {
+        $taken = array_flip($taken);
+        $free = [];
+        for ($number = 1; count($free) < $count; $number++) {
+            if (! isset($taken[$number])) {
+                $free[] = $number;
+            }
+        }
+
+        return $free;
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private static function compose(string $stem, int $number): string
+    {
+        $name = "{$stem} {$number}";
+        if (mb_strlen($name) > self::MAX_LENGTH) {
+            throw ValidationException::withMessages(['name' => 'Der Name ist zu lang, um ihn zu nummerieren.']);
+        }
+
+        return $name;
+    }
+}
