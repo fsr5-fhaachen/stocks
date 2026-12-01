@@ -63,11 +63,11 @@ class BoxSelectionTest extends CatalogTestCase
         ]]))->assertOk()->json('lines');
 
         $this->assertSame($loose->id < $inBox->id ? $loose->id : $inBox->id, $lines[0]['id']);
-        // the wish of 2 counts the one in the box
-        $this->assertSame(2, $lines[0]['max']);
+        // the 2 come on top of the one in the box, of which there is only one more
+        $this->assertSame(1, $lines[0]['max']);
         $this->assertSame([['id' => $box->id, 'name' => 'Partybox', 'quantity' => 1]], $lines[0]['from_boxes']);
         $this->assertSame(1, $lines[0]['loose']);
-        $this->assertSame(['type' => 'covered', 'text' => '1 aus „Partybox“, 1 einzeln.'], $lines[0]['notes'][0]);
+        $this->assertSame(['type' => 'covered', 'text' => 'Insgesamt 2: 1 aus „Partybox“, 1 einzeln.'], $lines[0]['notes'][0]);
         $this->assertSame('box', $lines[1]['kind']);
         $this->assertNull($lines[1]['covered_by']);
         $this->assertSame('Kabel (aus „Partybox“)', $lines[2]['name']);
@@ -142,10 +142,10 @@ class BoxSelectionTest extends CatalogTestCase
         $request = $this->submit([['id' => $inBox->id, 'quantity' => 2], ['id' => $cable->id, 'quantity' => 1, 'box' => $box->id], ['id' => $box->id, 'quantity' => 1]], open: true);
         $admin = $this->admin();
         $this->actingAs($admin)->get("/catalog/requests/{$request->id}")->assertInertia(fn (Assert $page) => $page
-            ->where('request.items.0.notes.0', "1 aus {$box->number} Partybox, 1 einzeln.")
+            ->where('request.items.0.notes.0', "Insgesamt 2: 1 aus {$box->number} Partybox, 1 einzeln.")
             ->where('request.items.1.notes.0', "kommt mit {$box->number} Partybox mit."));
 
-        // what comes with the box is no warning
+        // sending kept 1 on top of the box: only 1 is outside of it
         $this->actingAs($admin)->post("/catalog/requests/{$request->id}/accept")->assertRedirect()->assertSessionMissing('warning');
 
         $this->assertEqualsCanonicalizing([$box->id, $loose->id], $request->refresh()->loan->loanItems()->whereNull('parent_id')->pluck('item_id')->all());
@@ -165,32 +165,37 @@ class BoxSelectionTest extends CatalogTestCase
         $this->assertEqualsCanonicalizing([$loose->id, $inBox->id], $request->refresh()->loan->loanItems()->pluck('item_id')->all());
     }
 
-    public function test_a_line_counts_what_a_chosen_box_brings_and_keeps_its_wish(): void
+    public function test_a_line_comes_on_top_of_what_a_chosen_box_brings(): void
     {
-        [$box, $cups] = $this->partyBox(cupsInBox: 1, cupsOnShelf: 299);
+        [$box, $cups] = $this->partyBox(cupsInBox: 1, cupsOnShelf: 300);
 
-        $line = $this->check([['id' => $cups->id, 'quantity' => 300], ['id' => $box->id, 'quantity' => 1]])[0];
-        $this->assertSame([300, 300, 299, 1], [$line['quantity'], $line['max'], $line['loose'], $line['from_boxes'][0]['quantity']]);
-        $this->assertSame('1 aus „Partybox“, 299 einzeln.', $line['notes'][0]['text']);
+        $line = $this->check([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 300]])[1];
+        $this->assertSame([300, 300, 300, 1], [$line['quantity'], $line['max'], $line['loose'], $line['from_boxes'][0]['quantity']]);
+        $this->assertSame('Insgesamt 301: 1 aus „Partybox“, 300 einzeln.', $line['notes'][0]['text']);
 
-        // less than the box holds: the wish stays, everything comes with the box
-        $line = $this->check([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 1]])[1];
-        $this->assertSame([1, 0], [$line['quantity'], $line['loose']]);
-        $this->assertSame('Kommt mit „Partybox“ mit.', $line['notes'][0]['text']);
-
-        // without the box the whole wish is loose again
+        // without the box only the line
         $line = $this->check([['id' => $cups->id, 'quantity' => 300]])[0];
         $this->assertSame([[], 300], [$line['from_boxes'], $line['loose']]);
         $this->assertSame([], $line['notes']);
     }
 
-    public function test_a_wish_below_the_contents_of_the_box_names_what_is_in_it(): void
+    public function test_a_line_below_the_contents_of_the_box_still_comes_on_top(): void
     {
         [$box, $cups] = $this->partyBox(cupsInBox: 12, cupsOnShelf: 20);
 
         $line = $this->check([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 5]])[1];
-        $this->assertSame([5, 0], [$line['quantity'], $line['loose']]);
-        $this->assertSame('Kommen alle mit „Partybox“ mit (12 darin).', $line['notes'][0]['text']);
+        $this->assertSame([5, 20], [$line['loose'], $line['max']]);
+        $this->assertSame('Insgesamt 17: 12 aus „Partybox“, 5 einzeln.', $line['notes'][0]['text']);
+    }
+
+    public function test_a_line_of_pieces_all_in_the_box_says_there_are_no_more(): void
+    {
+        $box = $this->released(['name' => 'Partybox', 'is_container' => true]);
+        $speaker = $this->released(['name' => 'Lautsprecher', 'container_id' => $box->id, 'location_id' => null]);
+
+        $line = $this->check([['id' => $box->id, 'quantity' => 1], ['id' => $speaker->id, 'quantity' => 1]])[1];
+        $this->assertSame(0, $line['max']);
+        $this->assertSame('short', $line['notes'][1]['type']);
     }
 
     public function test_several_boxes_bring_pieces_of_one_entry(): void
@@ -198,11 +203,15 @@ class BoxSelectionTest extends CatalogTestCase
         [$first, $cups] = $this->partyBox(cupsInBox: 1, cupsOnShelf: 100);
         $second = $this->released(['name' => 'Becherkiste', 'is_container' => true]);
         app(StockBook::class)->receive($this->admin(), $cups, 12, $second);
+        $third = $this->released(['name' => 'Becherdose', 'is_container' => true]);
+        app(StockBook::class)->receive($this->admin(), $cups, 3, $third);
 
-        $line = $this->check([['id' => $first->id, 'quantity' => 1], ['id' => $second->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 50]])[2];
-        $this->assertSame(37, $line['loose']);
-        $this->assertCount(2, $line['from_boxes']);
-        $this->assertSame('1 aus „Partybox“, 12 aus „Becherkiste“, 37 einzeln.', $line['notes'][0]['text']);
+        $lines = $this->check([['id' => $first->id, 'quantity' => 1], ['id' => $second->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 50]]);
+        $this->assertCount(2, $lines[2]['from_boxes']);
+        $this->assertSame('Insgesamt 63: 1 aus „Partybox“, 12 aus „Becherkiste“, 50 einzeln.', $lines[2]['notes'][0]['text']);
+
+        $line = $this->check([['id' => $first->id, 'quantity' => 1], ['id' => $second->id, 'quantity' => 1], ['id' => $third->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 50]])[3];
+        $this->assertSame('Insgesamt 66: 16 aus 3 Boxen, 50 einzeln.', $line['notes'][0]['text']);
     }
 
     public function test_a_box_in_a_chosen_box_counts_its_stock_once(): void
@@ -216,7 +225,7 @@ class BoxSelectionTest extends CatalogTestCase
         $lines = $this->check([['id' => $outer->id, 'quantity' => 1], ['id' => $inner->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 30]]);
         $this->assertSame($outer->id, $lines[1]['covered_by']);
         $this->assertSame([['id' => $outer->id, 'name' => 'Partybox', 'quantity' => 10]], $lines[2]['from_boxes']);
-        $this->assertSame(20, $lines[2]['loose']);
+        $this->assertSame(90, $lines[2]['max']);
     }
 
     public function test_a_part_that_is_a_box_brings_its_contents(): void
@@ -229,7 +238,7 @@ class BoxSelectionTest extends CatalogTestCase
 
         $line = $this->check([['id' => $case->id, 'quantity' => 1, 'box' => $box->id], ['id' => $cups->id, 'quantity' => 10]])[1];
         $this->assertSame([['id' => $case->id, 'name' => 'Bitkasten', 'quantity' => 4]], $line['from_boxes']);
-        $this->assertSame(6, $line['loose']);
+        $this->assertSame(20, $line['max']);
     }
 
     public function test_parts_chosen_from_a_box_count_towards_the_line(): void
@@ -241,71 +250,54 @@ class BoxSelectionTest extends CatalogTestCase
         $inBox = $this->released(['name' => 'Lautsprecher', 'container_id' => $box->id, 'location_id' => null]);
         $this->released(['name' => 'Lautsprecher']);
         $this->released(['name' => 'Lautsprecher']);
-
-        $lines = $this->check([
+        $items = [
             ['id' => $cups->id, 'quantity' => 5, 'box' => $box->id],
             ['id' => $cups->id, 'quantity' => 300],
             ['id' => $inBox->id, 'quantity' => 1, 'box' => $box->id],
             ['id' => $inBox->id, 'quantity' => 2],
-        ]);
-        $this->assertSame([5, 295], [$lines[1]['from_boxes'][0]['quantity'], $lines[1]['loose']]);
-        $this->assertSame('5 aus „Partybox“, 295 einzeln.', $lines[1]['notes'][0]['text']);
-        $this->assertSame(1, $lines[3]['loose']);
+        ];
 
-        // accepting books the part and only the rest, never the piece of the part twice
-        $request = $this->submit([
-            ['id' => $cups->id, 'quantity' => 5, 'box' => $box->id],
-            ['id' => $cups->id, 'quantity' => 300],
-            ['id' => $inBox->id, 'quantity' => 1, 'box' => $box->id],
-            ['id' => $inBox->id, 'quantity' => 2],
-        ], open: true);
+        $lines = $this->check($items);
+        $this->assertSame('Insgesamt 305: 5 aus „Partybox“, 300 einzeln.', $lines[1]['notes'][0]['text']);
+        $this->assertSame(2, $lines[3]['max']);
+        $this->assertSame('Insgesamt 3: 1 aus „Partybox“, 2 einzeln.', $lines[3]['notes'][0]['text']);
+
+        // accepting books the part and the line, never the piece of the part twice
+        $request = $this->submit($items, open: true);
         $this->actingAs($this->admin())->post("/catalog/requests/{$request->id}/accept")->assertSessionMissing('warning');
         $rows = $request->refresh()->loan->loanItems()->whereNull('parent_id')->get();
-        // the part (5) and the rest (295) end in one row of the bulk item
-        $this->assertSame(300, (int) $rows->where('item_id', $cups->id)->sum('quantity'));
+        $this->assertSame(305, (int) $rows->where('item_id', $cups->id)->sum('quantity'));
         $speakers = $rows->filter(fn ($row) => $row->item->name === 'Lautsprecher');
-        $this->assertCount(2, $speakers);
-        $this->assertCount(2, $speakers->pluck('item_id')->unique());
+        $this->assertCount(3, $speakers->pluck('item_id')->unique());
     }
 
-    public function test_the_short_note_compares_the_whole_wish(): void
+    public function test_the_short_note_compares_the_pieces_outside_the_box(): void
     {
         [$box, $cups] = $this->partyBox(cupsInBox: 1, cupsOnShelf: 299);
-        $lent = $this->confirmed([[$cups->refresh(), 10]], now()->addDays(2), now()->addDays(4));
+        $this->confirmed([[$cups->refresh(), 10]], now()->addDays(2), now()->addDays(4));
         $period = ['from' => now()->addDays(3)->toIso8601String(), 'to' => now()->addDays(5)->toIso8601String()];
 
-        $line = $this->check([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 300]], $period)[1];
-        $this->assertSame(290, $line['free']);
-        $this->assertSame('short', $line['notes'][1]['type']);
         $line = $this->check([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 290]], $period)[1];
+        $this->assertSame(289, $line['free']);
+        $this->assertSame('short', $line['notes'][1]['type']);
+        $line = $this->check([['id' => $box->id, 'quantity' => 1], ['id' => $cups->id, 'quantity' => 289]], $period)[1];
         $this->assertCount(1, $line['notes']);
-        $this->assertNotNull($lent);
     }
 
-    public function test_accepting_books_the_wish_minus_what_the_box_brings_and_sending_stores_the_wish(): void
-    {
-        [$box, $cups] = $this->partyBox(cupsInBox: 1, cupsOnShelf: 299);
-        $request = $this->submit([['id' => $cups->id, 'quantity' => 300], ['id' => $box->id, 'quantity' => 1]], open: true);
-        $this->assertSame(300, $request->items()->where('item_id', $cups->id)->value('quantity'));
-
-        $this->actingAs($this->admin())->post("/catalog/requests/{$request->id}/accept")->assertSessionMissing('warning');
-
-        $rows = $request->refresh()->loan->loanItems()->whereNull('parent_id')->get();
-        $this->assertSame(1, $rows->where('item_id', $box->id)->count());
-        $this->assertSame(299, (int) $rows->firstWhere('item_id', $cups->id)->quantity);
-    }
-
-    public function test_accepting_books_nothing_extra_when_the_box_brings_enough(): void
+    public function test_accepting_books_the_line_on_top_of_the_box_and_sending_stores_it(): void
     {
         [$box, $cups] = $this->partyBox(cupsInBox: 12, cupsOnShelf: 20);
         $request = $this->submit([['id' => $cups->id, 'quantity' => 5], ['id' => $box->id, 'quantity' => 1]], open: true);
+        $this->assertSame(5, $request->items()->where('item_id', $cups->id)->value('quantity'));
         $admin = $this->admin();
         $this->actingAs($admin)->get("/catalog/requests/{$request->id}")->assertInertia(fn (Assert $page) => $page
-            ->where('request.items.0.notes.0', "Kommen alle mit {$box->number} Partybox mit (12 darin)."));
+            ->where('request.items.0.notes.0', "Insgesamt 17: 12 aus {$box->number} Partybox, 5 einzeln."));
 
         $this->actingAs($admin)->post("/catalog/requests/{$request->id}/accept")->assertSessionMissing('warning');
 
-        $this->assertSame([$box->id], $request->refresh()->loan->loanItems()->whereNull('parent_id')->pluck('item_id')->all());
+        $rows = $request->refresh()->loan->loanItems()->whereNull('parent_id')->get();
+        $this->assertSame(1, $rows->where('item_id', $box->id)->count());
+        $this->assertSame(5, (int) $rows->firstWhere('item_id', $cups->id)->quantity);
     }
 
     /**

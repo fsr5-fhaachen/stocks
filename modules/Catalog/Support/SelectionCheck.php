@@ -21,11 +21,10 @@ use Modules\Loans\Support\Availability;
  *
  * A box and what lies in it can both be in a selection. The whole box wins: what lies in it comes
  * along, a chosen box or part inside another chosen box is shown under it. The quantity of a line
- * of an entry is all the guest wants of it: what chosen boxes and parts already bring of it counts
- * towards it ("1 aus „Partybox“, 299 einzeln"), only the rest is booked on its own. The quantity
- * itself is never changed, so removing the box later leaves the wish as it was. A box of which
- * something is lent elsewhere stays free, with a note. Accepting books boxes first, then parts,
- * then entries, and never books a piece twice.
+ * of an entry always comes on top of what chosen boxes and parts bring of it (decision of Maurice):
+ * the cart shows the sum and how it is split ("Insgesamt 17: 12 aus „Partybox“, 5 einzeln."). A
+ * box of which something is lent elsewhere stays free, with a note. Accepting books boxes first,
+ * then parts, then entries, and never books a piece twice.
  */
 class SelectionCheck
 {
@@ -41,7 +40,7 @@ class SelectionCheck
     /**
      * Lines of a selection for guests: current id, how much there is, is free and can be chosen,
      * a fresh preview, the chosen box a line comes with ("covered_by"), what chosen boxes and parts
-     * bring of an entry ("from_boxes", the rest "loose") and notes. Never numbers, places or loans;
+     * bring of an entry ("from_boxes", the quantity "loose" comes on top) and notes. Never numbers, places or loans;
      * boxes are named only if they are entries of the portal or parts were chosen from them.
      *
      * @param  list<array{id: int, quantity: int, box?: int|null}>  $lines
@@ -152,20 +151,28 @@ class SelectionCheck
                     $notes[] = ['type' => 'partial', 'text' => 'Teilweise verliehen: Nicht alles aus der Box ist in dieser Zeit da.'];
                 }
             }
-        } else {
-            // the quantity is the whole wish: what chosen boxes and parts bring counts towards it
-            $max = $entry->total();
+        }
+
+        // the quantity comes on top of what chosen boxes and parts bring of the entry
+        $brought = $entry->kind() === 'box' ? [] : $this->brought($cover, $entry);
+        $bringing = array_sum(array_column($brought, 'quantity'));
+        if ($entry->kind() !== 'box') {
+            $max = max(0, $entry->total() - $bringing);
             if ($from && $to) {
-                $free = $this->entries->freePieces($entry, $from, $to)['free'];
+                $freePieces = $this->entries->freePieces($entry, $from, $to);
+                $free = $entry->kind() === 'bulk'
+                    ? max(0, $freePieces['free'] - $bringing)
+                    : count(array_filter($freePieces['pieces'], fn (int $id) => ! isset($cover['items'][$id]) && ! isset($cover['parts'][$id])));
             }
         }
 
-        $quantity = max(1, min($line['quantity'], max(1, $entry->total())));
-        $brought = $entry->kind() === 'box' ? [] : $this->brought($cover, $entry);
+        $quantity = max(1, min($line['quantity'], max(1, $max)));
         if ($brought !== []) {
             $notes[] = ['type' => 'covered', 'text' => $this->splitText($brought, $quantity, 'name')];
         }
-        if ($free !== null && $quantity > $free) {
+        if ($entry->kind() !== 'box' && $max === 0) {
+            $notes[] = ['type' => 'short', 'text' => 'Mehr gibt es nicht: alle kommen schon mit der Box mit.'];
+        } elseif ($free !== null && $quantity > $free) {
             $notes[] = $this->shortNote($free);
         }
 
@@ -184,7 +191,7 @@ class SelectionCheck
             'gone' => false,
             'covered_by' => $coveredBy,
             'from_boxes' => array_map(fn (array $of) => ['id' => $of['id'], 'name' => $of['name'], 'quantity' => $of['quantity']], $brought),
-            'loose' => max(0, $quantity - array_sum(array_column($brought, 'quantity'))),
+            'loose' => $quantity,
             'notes' => $notes,
         ];
     }
@@ -283,27 +290,20 @@ class SelectionCheck
     }
 
     /**
-     * How a wish is split: "1 aus „Partybox“, 299 einzeln." or "Kommen alle mit „Partybox“ mit."
-     * Guests see names, members numbers ($label "number").
+     * The sum and how it is split: "Insgesamt 17: 12 aus „Partybox“, 5 einzeln." Guests see names,
+     * members numbers ($label "number").
      *
      * @param  list<array{id: int, name: string, number: string, quantity: int}>  $brought
      */
-    private function splitText(array $brought, int $quantity, string $label): string
+    private function splitText(array $brought, int $loose, string $label): string
     {
         $sum = array_sum(array_column($brought, 'quantity'));
-        $loose = max(0, $quantity - $sum);
         $named = fn (array $of) => $label === 'name' ? "„{$of['name']}“" : $of['number'];
-        if ($loose === 0) {
-            $with = count($brought) === 1 ? $named($brought[0]) : 'den gewählten Boxen';
-            $text = $quantity === 1 ? "Kommt mit {$with} mit" : "Kommen alle mit {$with} mit";
-
-            return $sum > $quantity ? "{$text} ({$sum} darin)." : "{$text}.";
-        }
         $from = count($brought) <= 2
             ? array_map(fn (array $of) => "{$of['quantity']} aus {$named($of)}", $brought)
             : ["{$sum} aus ".count($brought).' Boxen'];
 
-        return implode(', ', [...$from, "{$loose} einzeln"]).'.';
+        return 'Insgesamt '.($sum + $loose).': '.implode(', ', [...$from, "{$loose} einzeln"]).'.';
     }
 
     /**
@@ -337,11 +337,12 @@ class SelectionCheck
             return ['items' => [[$item, $item->isBulk() ? $position->quantity : 1]], 'notes' => [], 'info' => []];
         }
 
+        // the quantity comes on top of what boxes and parts bring
         $brought = $this->brought($cover, $entry);
-        $needed = max(0, $position->quantity - array_sum(array_column($brought, 'quantity')));
-        $info = $brought === [] ? [] : ["{$position->name}: ".$this->splitText($brought, $position->quantity, 'number')];
+        $needed = $position->quantity;
+        $info = $brought === [] ? [] : ["{$position->name}: ".$this->splitText($brought, $needed, 'number')];
         if ($entry->kind() === 'bulk') {
-            return ['items' => $needed > 0 ? [[$entry->first(), $needed]] : [], 'notes' => [], 'info' => $info];
+            return ['items' => [[$entry->first(), $needed]], 'notes' => [], 'info' => $info];
         }
 
         $notes = [];
