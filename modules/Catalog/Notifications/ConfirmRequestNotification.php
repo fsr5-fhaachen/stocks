@@ -6,6 +6,7 @@ use App\Notifications\StocksNotification;
 use App\Support\Notifications\NotificationMessage;
 use App\Support\Settings;
 use Modules\Catalog\Models\CatalogRequest;
+use Modules\Catalog\Support\MailText;
 
 /**
  * Mail to the guest after sending a request: the link that confirms the e-mail address. Only then
@@ -33,7 +34,7 @@ class ConfirmRequestNotification extends StocksNotification
             ],
             url: $this->url,
             action: 'Anfrage bestätigen',
-            greeting: "Hallo {$this->catalogRequest->name},",
+            greeting: 'Hallo '.MailText::escape($this->catalogRequest->name).',',
         );
     }
 }

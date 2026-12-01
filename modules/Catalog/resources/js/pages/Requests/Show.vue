@@ -17,6 +17,13 @@
     </template>
   </UiPageHeader>
 
+  <UiAlert
+    v-if="accepting.errors.request || declineForm.errors.request"
+    type="error"
+    :message="accepting.errors.request ?? declineForm.errors.request"
+    class="mb-4"
+  />
+
   <div class="grid gap-4 lg:grid-cols-3">
     <div class="space-y-4 lg:col-span-2">
       <UiCard title="Positionen" flush>
@@ -224,6 +231,6 @@ const accept = () =>
   accepting.post(`/catalog/requests/${props.request.id}/accept`);
 const decline = () =>
   declineForm.post(`/catalog/requests/${props.request.id}/decline`, {
-    onSuccess: () => (declining.value = false),
+    onFinish: () => (declining.value = false),
   });
 </script>

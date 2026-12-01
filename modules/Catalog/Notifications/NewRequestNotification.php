@@ -5,6 +5,7 @@ namespace Modules\Catalog\Notifications;
 use App\Notifications\StocksNotification;
 use App\Support\Notifications\NotificationMessage;
 use Modules\Catalog\Models\CatalogRequest;
+use Modules\Catalog\Support\MailText;
 
 /**
  * Members with "catalog.requests": a guest confirmed a request (event "catalog.request_new",
@@ -27,7 +28,7 @@ class NewRequestNotification extends StocksNotification
         return new NotificationMessage(
             title: "Neue Anfrage {$request->number}",
             lines: array_values(array_filter([
-                "{$request->name} ({$request->affiliation()}) fragt für {$request->pickup_at->format('d.m.Y H:i')} bis {$request->return_at->format('d.m.Y H:i')} an: {$request->purpose}.",
+                MailText::escape("{$request->name} ({$request->affiliation()}) fragt für {$request->pickup_at->format('d.m.Y H:i')} bis {$request->return_at->format('d.m.Y H:i')} an: {$request->purpose}."),
                 $positions > 0 ? ($positions === 1 ? '1 Position' : "{$positions} Positionen").(filled($request->free_text) ? ' und ein Freitext.' : '.') : 'Nur Freitext.',
             ])),
             url: route('catalog.requests.show', $request),

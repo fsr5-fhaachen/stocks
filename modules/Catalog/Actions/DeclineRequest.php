@@ -23,16 +23,17 @@ class DeclineRequest
      */
     public function handle(User $actor, CatalogRequest $request, ?string $reason): void
     {
-        if ($request->status !== RequestStatus::Open) {
-            throw ValidationException::withMessages(['request' => 'Die Anfrage ist nicht mehr offen.']);
-        }
-
-        $request->forceFill([
+        $values = [
             'status' => RequestStatus::Declined,
             'decided_at' => now(),
             'decided_by' => $actor->id,
             'decline_reason' => filled($reason) ? trim($reason) : null,
-        ])->save();
+        ];
+        // one statement with the status as condition: two members declining at once send one mail
+        if (CatalogRequest::whereKey($request->id)->where('status', RequestStatus::Open)->update($values) === 0) {
+            throw ValidationException::withMessages(['request' => 'Die Anfrage ist nicht mehr offen.']);
+        }
+        $request->refresh();
         RequestBadge::forget();
 
         if (! NotificationEvents::isMuted()) {

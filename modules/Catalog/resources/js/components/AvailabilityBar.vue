@@ -19,7 +19,12 @@
       />
     </div>
 
-    <div v-if="days" class="space-y-1">
+    <UiAlert
+      v-if="failed"
+      type="warning"
+      message="Die freien Zeiten lassen sich gerade nicht laden. Versuch es gleich noch einmal."
+    />
+    <div v-else-if="days" class="space-y-1">
       <div
         v-for="day in days"
         :key="day.key"
@@ -87,7 +92,6 @@ const props = defineProps<{
 }>();
 
 type Bar = { from: string; to: string; taken: number; total: number };
-const DAY = 24 * 60 * 60 * 1000;
 
 const offset = ref(0);
 const bars = ref<Bar[] | null>(null);
@@ -98,7 +102,14 @@ const start = computed(() => {
   date.setDate(date.getDate() + offset.value * 7);
   return date;
 });
-const end = computed(() => new Date(start.value.getTime() + 7 * DAY));
+// by calendar days, not by milliseconds: a week with a clock change has 167 or 169 hours
+const end = computed(() => {
+  const date = new Date(start.value);
+  date.setDate(date.getDate() + 7);
+  return date;
+});
+const failed = ref(false);
+let loading = 0;
 
 const dayFormat = new Intl.DateTimeFormat("de-DE", {
   weekday: "short",
@@ -155,16 +166,31 @@ const days = computed(() => {
 });
 
 const load = async () => {
+  const current = ++loading;
   bars.value = null;
+  failed.value = false;
   const query = new URLSearchParams({
     entry: String(props.entry),
     from: start.value.toISOString(),
     to: end.value.toISOString(),
   });
-  const result = await getJson<{ total: number; bars: Bar[] }>(
-    `${props.portalPath}/frei?${query}`,
-  );
-  bars.value = result?.bars ?? [];
+  let result: { total: number; bars: Bar[] } | null = null;
+  try {
+    result = await getJson<{ total: number; bars: Bar[] }>(
+      `${props.portalPath}/frei?${query}`,
+    );
+  } catch {
+    result = null;
+  }
+  // an older week that answers late must not replace the shown one
+  if (current !== loading) {
+    return;
+  }
+  if (result === null) {
+    failed.value = true;
+    return;
+  }
+  bars.value = result.bars;
 };
 
 const move = (weeks: number) => {

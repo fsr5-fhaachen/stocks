@@ -112,7 +112,7 @@
   </div>
 
   <div
-    class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur"
+    class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
   >
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
       <p class="text-sm">
@@ -177,7 +177,7 @@ import {
  * Catalog of a portal: search, time, categories, cards with what is free and a bar at the bottom
  * that leads to the request. The choice stays in the browser (sessionStorage).
  */
-defineOptions({ layout: [PublicLayout, { wide: true }] });
+defineOptions({ layout: [PublicLayout, { wide: true, bottomBar: true }] });
 const props = defineProps<{
   portal: PortalInfo;
   entries: CatalogEntry[];

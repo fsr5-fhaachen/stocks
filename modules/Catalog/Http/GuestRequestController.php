@@ -86,7 +86,7 @@ class GuestRequestController extends Controller
             'phone' => ['required', 'string', 'max:50'],
             'purpose' => ['required', 'string', 'max:200'],
             'free_text' => ['nullable', 'string', 'max:5000'],
-            'pickup_at' => ['required', 'date', 'after:now'],
+            'pickup_at' => ['required', 'date', 'after:now', 'before:+2 years'],
             'return_at' => ['required', 'date', 'after:pickup_at'],
             'items' => ['array', 'max:50'],
             'items.*.id' => ['required', 'integer'],
@@ -112,7 +112,7 @@ class GuestRequestController extends Controller
         if (filled($request->input('website')) || ! $this->tookLongEnough((string) $request->input('started'))) {
             return to_route('catalog.request.sent');
         }
-        $this->limit($request, $validated['email']);
+        $limits = $this->limits($request, $validated['email']);
 
         if ($portal === Portal::Public) {
             $validated['is_external'] = $request->boolean('is_external');
@@ -121,6 +121,10 @@ class GuestRequestController extends Controller
             }
         }
         [$catalogRequest, $token] = $submit->handle($portal, $validated);
+        // counted only now: a request that failed its checks costs no try
+        foreach ($limits as $key => [, $seconds]) {
+            RateLimiter::hit($key, $seconds);
+        }
         // for "Mail erneut senden" on the next page; the token is not in any link the guest has yet
         $request->session()->put('catalog.sent', ['id' => $catalogRequest->id, 'token' => Crypt::encryptString($token)]);
 
@@ -197,25 +201,37 @@ class GuestRequestController extends Controller
     }
 
     /**
-     * Limit sent requests (not tries with mistakes): REQUESTS_PER_HOUR per address,
-     * REQUESTS_PER_DAY per e-mail.
+     * Limits of sent requests (not tries with mistakes): REQUESTS_PER_HOUR per address,
+     * REQUESTS_PER_DAY per e-mail ("+tag" and dots of the local part ignored). Throws when one is
+     * reached; the caller counts the request once it was stored.
+     *
+     * @return array<string, array{0: int, 1: int}> key => [max, seconds]
      *
      * @throws ValidationException
      */
-    private function limit(Request $request, string $email): void
+    private function limits(Request $request, string $email): array
     {
         $keys = [
             'catalog-request:ip:'.$request->ip() => [self::REQUESTS_PER_HOUR, 3600],
-            'catalog-request:email:'.mb_strtolower(trim($email)) => [self::REQUESTS_PER_DAY, 86400],
+            'catalog-request:email:'.$this->mailbox($email) => [self::REQUESTS_PER_DAY, 86400],
         ];
         foreach ($keys as $key => [$max]) {
             if (RateLimiter::tooManyAttempts($key, $max)) {
                 throw ValidationException::withMessages(['email' => 'Von hier kamen gerade viele Anfragen. Bitte versuch es später noch einmal oder schreib uns direkt.']);
             }
         }
-        foreach ($keys as $key => [, $seconds]) {
-            RateLimiter::hit($key, $seconds);
-        }
+
+        return $keys;
+    }
+
+    /**
+     * The mailbox of an address for the limit: "Anna.Muster+1@example.com" → "annamuster@example.com".
+     */
+    private function mailbox(string $email): string
+    {
+        [$local, $domain] = array_pad(explode('@', mb_strtolower(trim($email)), 2), 2, '');
+
+        return str_replace('.', '', explode('+', $local)[0]).'@'.$domain;
     }
 
     /**
@@ -229,7 +245,10 @@ class GuestRequestController extends Controller
             return false;
         }
 
-        return now()->getTimestamp() - $time >= self::MIN_SECONDS;
+        $seconds = now()->getTimestamp() - $time;
+
+        // a form older than a day is a copied one (bots reuse the field)
+        return $seconds >= self::MIN_SECONDS && $seconds <= 86400;
     }
 
     private function portal(Request $request): Portal

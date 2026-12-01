@@ -78,7 +78,7 @@ class CatalogEntries
             ->get();
 
         return $items
-            ->groupBy(fn (Item $item) => $this->isGrouped($item) ? 'kind:'.mb_strtolower($item->name).'|'.$item->category_id : "item:{$item->id}")
+            ->groupBy(fn (Item $item) => $this->groupKey($item))
             ->map(fn (Collection $pieces) => new CatalogEntry($pieces->values()))
             ->sortBy(fn (CatalogEntry $entry) => [$entry->categoryPath() ?? "\u{10FFFF}", mb_strtolower($entry->name())])
             ->values();
@@ -89,22 +89,38 @@ class CatalogEntries
      */
     public function find(Portal $portal, int $id): ?CatalogEntry
     {
-        $first = $this->items($portal)->with(['category.parent', 'photos'])->find($id);
-        if ($first === null) {
-            return null;
-        }
-        if (! $this->isGrouped($first)) {
-            return new CatalogEntry(collect([$first]));
-        }
-
-        $pieces = $this->items($portal)->with(['category.parent', 'photos'])
-            ->where('kind', ItemKind::Single)->where('is_container', false)
-            ->where('category_id', $first->category_id)
-            ->whereRaw('lower(name) = ?', [mb_strtolower($first->name)])
-            ->orderBy('id')->get();
+        $entry = $this->entryWith($portal, $id);
 
         // the id of an entry is its first piece; a later piece is not an entry of its own
-        return $pieces->first()?->id === $first->id ? new CatalogEntry($pieces) : null;
+        return $entry?->id() === $id ? $entry : null;
+    }
+
+    /**
+     * The entry an item belongs to, whichever of its pieces it is (e.g. the stored item of a
+     * request after the first piece broke), null if the portal does not show it.
+     */
+    public function entryWith(Portal $portal, int $itemId): ?CatalogEntry
+    {
+        // the item itself may be gone from the portal (broken, no longer released), its kind not
+        $item = Item::find($itemId);
+        if ($item === null) {
+            return null;
+        }
+        if (! $this->isGrouped($item)) {
+            $shown = $this->items($portal)->with(['category.parent', 'photos'])->find($itemId);
+
+            return $shown ? new CatalogEntry(collect([$shown])) : null;
+        }
+
+        // the same key as all(), compared in PHP: SQL collations differ from mb_strtolower
+        $pieces = $this->items($portal)->with(['category.parent', 'photos'])
+            ->where('kind', ItemKind::Single)->where('is_container', false)
+            ->where('category_id', $item->category_id)
+            ->orderBy('id')->get()
+            ->filter(fn (Item $piece) => $this->groupKey($piece) === $this->groupKey($item))
+            ->values();
+
+        return $pieces->isEmpty() ? null : new CatalogEntry($pieces);
     }
 
     /**
@@ -195,6 +211,14 @@ class CatalogEntries
                 'unit' => $entry['item']->isBulk() ? $entry['item']->unit : null,
                 'contents' => $entry['item']->is_container && $entry['stock'] === null ? $this->contentsOf($entry['item'], $depth + 1) : [],
             ])->values()->all();
+    }
+
+    /**
+     * Key of the entry of an item: equal single pieces (name without case, category) share it.
+     */
+    private function groupKey(Item $item): string
+    {
+        return $this->isGrouped($item) ? 'kind:'.mb_strtolower(trim($item->name)).'|'.$item->category_id : "item:{$item->id}";
     }
 
     /**

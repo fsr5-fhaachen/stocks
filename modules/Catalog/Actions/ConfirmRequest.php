@@ -21,11 +21,12 @@ class ConfirmRequest
 
     public function handle(CatalogRequest $request): void
     {
-        if ($request->status !== RequestStatus::Unconfirmed) {
+        // one statement with the status as condition: two clicks on the link tell the members once
+        if ($request->status !== RequestStatus::Unconfirmed
+            || CatalogRequest::whereKey($request->id)->where('status', RequestStatus::Unconfirmed)->update(['status' => RequestStatus::Open, 'confirmed_at' => now()]) === 0) {
             return;
         }
-
-        $request->forceFill(['status' => RequestStatus::Open, 'confirmed_at' => now()])->save();
+        $request->refresh();
         RequestBadge::forget();
 
         if (NotificationEvents::isMuted()) {

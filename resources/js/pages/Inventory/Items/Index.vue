@@ -192,6 +192,11 @@
         v-model="release.catalog_councils"
         label="Verleih für Fachschaftsräte"
       />
+      <UiAlert
+        v-if="Object.keys(release.errors).length"
+        type="error"
+        :message="Object.values(release.errors)[0]"
+      />
       <UiButton type="submit" class="w-full" :disabled="release.processing"
         >Speichern</UiButton
       >

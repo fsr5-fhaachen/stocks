@@ -56,8 +56,8 @@ class SubmitRequest
                 'is_external' => $data['is_external'] ?? false,
                 'purpose' => $data['purpose'],
                 'free_text' => filled($data['free_text'] ?? null) ? trim($data['free_text']) : null,
-                'pickup_at' => Carbon::parse($data['pickup_at']),
-                'return_at' => Carbon::parse($data['return_at']),
+                'pickup_at' => Carbon::parse($data['pickup_at'])->setTimezone(config('app.timezone')),
+                'return_at' => Carbon::parse($data['return_at'])->setTimezone(config('app.timezone')),
                 'token_hash' => CatalogRequest::hashToken($token),
                 'privacy_accepted_at' => now(),
             ]);

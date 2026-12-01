@@ -37,8 +37,8 @@ class AvailabilityBars
             ->whereIn('loans.status', LoanStatus::reserving())
             ->whereNull('loan_items.returned_at')
             ->whereIn('loan_items.item_id', $ids)
-            ->where('loans.pickup_at', '<', $to)
-            ->where(fn (Builder $query) => $query->where('loans.return_at', '>', $from)
+            ->where('loans.pickup_at', '<', $to->copy()->addHours($buffer))
+            ->where(fn (Builder $query) => $query->where('loans.return_at', '>', $from->copy()->subHours($buffer))
                 ->orWhere(fn (Builder $query) => $query->where('loans.status', LoanStatus::Issued)->where('loans.return_at', '<', now())->whereNotNull('loan_items.issued_at')))
             ->with('loan')
             ->get();
@@ -51,12 +51,14 @@ class AvailabilityBars
                 ? ($row->item_id === $pieces->first()->id ? (int) $row->quantity : 0)
                 : $pieces->filter(fn (Item $piece) => $piece->id === $row->item_id || in_array($row->item_id, $boxesAround[$piece->id] ?? [], true))->pluck('id')->all();
 
-            return ['from' => $loan->pickup_at, 'to' => $overdue ? now()->addHours($buffer) : $loan->return_at, 'taken' => $taken];
+            // the buffer between two loans is taken too, as in Availability
+            return ['from' => $loan->pickup_at->copy()->subHours($buffer), 'to' => $overdue ? now()->addHours($buffer) : $loan->return_at->copy()->addHours($buffer), 'taken' => $taken];
         })->filter(fn (array $interval) => $interval['taken'] !== 0 && $interval['taken'] !== [])->values();
 
         $total = $entry->total();
-        $points = $intervals->flatMap(fn (array $interval) => [$interval['from']->max($from), $interval['to']->min($to)])
-            ->push($from, $to)->map(fn (Carbon $time) => $time->getTimestamp())->unique()->sort()->values();
+        $points = $intervals->flatMap(fn (array $interval) => [$interval['from']->copy()->max($from), $interval['to']->copy()->min($to)])
+            ->push($from, $to)->map(fn (Carbon $time) => $time->getTimestamp())
+            ->filter(fn (int $time) => $time >= $from->getTimestamp() && $time <= $to->getTimestamp())->unique()->sort()->values();
 
         $bars = [];
         for ($index = 0; $index < $points->count() - 1; $index++) {

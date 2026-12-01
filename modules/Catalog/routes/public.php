@@ -18,8 +18,8 @@ foreach (Portal::cases() as $portal) {
             Route::get('/zugang', [UnlockController::class, 'show'])->name('unlock');
             Route::post('/zugang', [UnlockController::class, 'store'])->middleware('throttle:catalog-unlock')->name('unlock.store');
         }
-        Route::get('/', [CatalogController::class, 'index'])->name('index');
-        Route::get('/g/{item}', [CatalogController::class, 'show'])->whereNumber('item')->name('item');
+        Route::get('/', [CatalogController::class, 'index'])->middleware('throttle:120,1')->name('index');
+        Route::get('/g/{item}', [CatalogController::class, 'show'])->whereNumber('item')->middleware('throttle:120,1')->name('item');
         Route::get('/frei', [CatalogController::class, 'availability'])->middleware('throttle:60,1')->name('availability');
         Route::get('/anfrage', [GuestRequestController::class, 'create'])->name('request');
         Route::post('/anfrage', [GuestRequestController::class, 'store'])->middleware('throttle:catalog-requests')->name('request.store');

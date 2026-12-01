@@ -106,7 +106,7 @@ class RequestController extends Controller
      */
     private function availabilityOf(CatalogRequest $request, CatalogRequestItem $position, CatalogEntries $entries): array
     {
-        $entry = $position->item ? $entries->find($request->portal, $position->item->id) : null;
+        $entry = $position->item ? $entries->entryWith($request->portal, $position->item->id) : null;
         if ($entry === null) {
             return ['free' => null, 'total' => null];
         }

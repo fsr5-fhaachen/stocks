@@ -32,7 +32,7 @@
       <UiCard title="Was du brauchst">
         <ul v-if="selection.items.length" class="divide-y divide-line">
           <li
-            v-for="item in selection.items"
+            v-for="(item, index) in selection.items"
             :key="item.id"
             class="flex flex-wrap items-center justify-between gap-3 py-2"
           >
@@ -50,6 +50,13 @@
               :aria-label="`${item.name} entfernen`"
               @click="remove(item.id)"
             />
+            <p
+              v-if="rowError(index)"
+              class="w-full text-sm text-red-600 dark:text-red-400"
+            >
+              {{ rowError(index) }} Entferne die Zeile, um die Anfrage zu
+              senden.
+            </p>
           </li>
         </ul>
         <p v-else class="text-sm text-ink-muted">
@@ -239,11 +246,12 @@ const remove = (id: number) => {
 
 // errors of single positions ("items.0.id") as one message
 const itemsError = computed(
-  () =>
-    Object.entries(form.errors).find(
-      ([key]) => key === "items" || key.startsWith("items."),
-    )?.[1] ?? null,
+  () => (form.errors as Record<string, string>).items ?? null,
 );
+
+// error of one position ("items.2"), shown at its row
+const rowError = (index: number) =>
+  (form.errors as Record<string, string>)[`items.${index}`] ?? null;
 
 const submit = () =>
   form

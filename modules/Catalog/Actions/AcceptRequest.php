@@ -39,11 +39,11 @@ class AcceptRequest
      */
     public function handle(User $actor, CatalogRequest $request): array
     {
-        if ($request->status !== RequestStatus::Open) {
-            throw ValidationException::withMessages(['request' => 'Die Anfrage ist nicht mehr offen.']);
-        }
-
         return DB::transaction(function () use ($actor, $request) {
+            // locked, so two members accepting at once make one loan
+            if (CatalogRequest::whereKey($request->id)->lockForUpdate()->first()?->status !== RequestStatus::Open) {
+                throw ValidationException::withMessages(['request' => 'Die Anfrage ist nicht mehr offen.']);
+            }
             $contact = $this->contactFor($request);
             $loan = $this->saveLoan->handle($actor, null, [
                 'kind' => LoanKind::External->value,
@@ -56,7 +56,11 @@ class AcceptRequest
 
             $skipped = [];
             foreach ($request->items()->with('item')->get() as $position) {
-                foreach ($this->itemsFor($request, $position->item, $position->quantity) as [$item, $quantity]) {
+                $items = $this->itemsFor($request, $position->item, $position->quantity);
+                if ($position->item !== null && array_sum(array_column($items, 1)) < $position->quantity) {
+                    $skipped[] = "{$position->name}: nur ".array_sum(array_column($items, 1))." von {$position->quantity} im Verleih.";
+                }
+                foreach ($items as [$item, $quantity]) {
                     try {
                         $this->positions->add($loan, $item, $quantity);
                     } catch (ValidationException $exception) {
@@ -75,7 +79,7 @@ class AcceptRequest
                 'contact_id' => $contact->id,
                 'loan_id' => $loan->id,
             ])->save();
-            RequestBadge::forget();
+            DB::afterCommit(fn () => RequestBadge::forget());
 
             return [$loan, $skipped];
         });
@@ -114,9 +118,13 @@ class AcceptRequest
         if ($item === null) {
             return [];
         }
-        $entry = $this->entries->find($request->portal, $item->id);
-        if ($entry === null || $entry->kind() !== 'single') {
-            return [[$item, $quantity]];
+        $entry = $this->entries->entryWith($request->portal, $item->id);
+        if ($entry === null) {
+            // no longer released or broken: the members decide in the draft
+            return $item->isBulk() || $item->is_container ? [[$item, $quantity]] : [[$item, 1]];
+        }
+        if ($entry->kind() !== 'single') {
+            return [[$entry->first(), $quantity]];
         }
 
         $pieces = $entry->pieces()->sortBy(fn (Item $piece) => $this->availability->check($piece, 1, $request->pickup_at, $request->return_at)['blocked'] ? 1 : 0);

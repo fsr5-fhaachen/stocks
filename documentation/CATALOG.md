@@ -35,7 +35,7 @@ Jedes Portal ist einzeln ein- und ausschaltbar (Einstellungen oder Kachel im Das
 
 ## Freigabe an Gegenständen
 
-Zwei Häkchen am Gegenstand, Fieldset „Im Verleih zeigen“ (Formular, „Erfassen“, Seite des Gegenstands): `catalog_public`, `catalog_councils` (Spalten im Kern, Migration des Kerns; ohne Modul ignoriert `ItemInput` sie). Mehrere auf einmal: Auswahl in der Gegenstandsliste, „Freigabe setzen“ (`PUT /catalog/release`, Recht `inventory.edit`; jeder Gegenstand einzeln, damit das Protokoll die Änderung zeigt). Filter „Freigabe“ in der Liste (`CatalogReleaseFilter`: öffentlich, für FSR, beide, keine).
+Zwei Häkchen am Gegenstand, Fieldset „Im Verleih zeigen“ (Formular und „Erfassen“; die Seite des Gegenstands zeigt sie an): `catalog_public`, `catalog_councils` (Spalten im Kern, Migration des Kerns; ohne Modul ignoriert `ItemInput` sie). Mehrere auf einmal: Auswahl in der Gegenstandsliste, „Freigabe setzen“ (`PUT /catalog/release`, Recht `inventory.edit`; jeder Gegenstand einzeln, damit das Protokoll die Änderung zeigt). Filter „Freigabe“ in der Liste (`CatalogReleaseFilter`: öffentlich, für FSR, beide, keine).
 
 Im Katalog steht ein Gegenstand nur, wenn er freigegeben, nicht ausgemustert, nicht defekt und nicht in einer Box ist (`CatalogEntries::items()`). Gegenstände in Boxen zeigt die Box selbst als Inhalt.
 
@@ -49,19 +49,19 @@ Im Katalog steht ein Gegenstand nur, wenn er freigegeben, nicht ausgemustert, ni
 
 **Seite eines Eintrags** (`Catalog::Item`): Fotos, Beschreibung, Menge insgesamt und frei im Zeitraum, Inhalt einer Box mit allen Boxen darin (nur mit „Inhalt öffentlich“ der Box), Menge wählen und „Zur Anfrage“, freie Zeiten.
 
-Gäste sehen nur Name, Kategorie, Beschreibung, Einheit, Anzahl, Fotos und freie Zeiten (`CatalogEntries::fields()`), nie Nummern, Orte, Buchungen oder Namen.
+Katalog und Eintragsseite: 120 Aufrufe je Minute und Adresse. Gäste sehen nur Name, Kategorie, Beschreibung, Einheit, Anzahl, Fotos und freie Zeiten (`CatalogEntries::fields()`), nie Nummern, Orte, Buchungen oder Namen.
 
 ## Freie Zeiten
 
 Wie viel frei ist, rechnet `Availability` des Verleihs (bestätigte und ausgegebene Buchungen belegen, Entwürfe nicht; Puffer aus den Einstellungen). Die Zahlen der Katalogseite sind 60 Sekunden gecacht.
 
-Die Balken der Eintragsseite (`AvailabilityBar`) zeigen eine Woche, je Tag ein Balken von 0 bis 24 Uhr: grün frei, gelb teils belegt, rot belegt, darunter die Zeiten als Text („14:00–18:00: 2 von 5 Stück frei“). Woche vor und zurück. Daten von `GET <portal>/frei` (`AvailabilityBars`): nur Zeitspannen mit belegter Menge, höchstens sechs Wochen je Abfrage, 60 Abfragen je Minute. Eine überfällige Buchung belegt bis jetzt plus Puffer.
+Die Balken der Eintragsseite (`AvailabilityBar`) zeigen eine Woche, je Tag ein Balken von 0 bis 24 Uhr: grün frei, gelb teils belegt, rot belegt, darunter die Zeiten als Text („14:00–18:00: 2 von 5 Stück frei“). Woche vor und zurück. Der Puffer zwischen zwei Buchungen zählt als belegt. Daten von `GET <portal>/frei` (`AvailabilityBars`): nur Zeitspannen mit belegter Menge, höchstens sechs Wochen je Abfrage, 60 Abfragen je Minute. Eine überfällige Buchung belegt bis jetzt plus Puffer.
 
 ## Anfrage
 
 **Formular** (`Catalog::Request`): Zeitraum, Positionen mit Menge (aus der Auswahl), Freitext, Name, E-Mail, Telefon, Zweck; im öffentlichen Verleih Fachschaft oder „Extern“, im Verleih für Fachschaftsräte der Fachschaftsrat. Häkchen für die Datenschutzerklärung (Pflicht, Link aus Verwaltung › Einstellungen › Rechtliches). Mindestens eine Position oder Freitext. Positionen, die gerade nicht frei sind, blockieren nicht; die Mitglieder sehen es.
 
-**Spamschutz ohne Dritte:** verstecktes Feld `website` (Menschen lassen es leer), Mindestzeit von 3 Sekunden zwischen Laden und Senden (verschlüsselte Zeit im Formular), 20 Versuche je Minute und Adresse, 5 gesendete Anfragen je Stunde und Adresse, 3 je Tag und E-Mail. Bots bekommen dieselbe Antwort wie Menschen, gespeichert wird nichts.
+**Spamschutz ohne Dritte:** verstecktes Feld `website` (Menschen lassen es leer), Mindestzeit von 3 Sekunden zwischen Laden und Senden (verschlüsselte Zeit im Formular), 20 Versuche je Minute und Adresse, 5 gesendete Anfragen je Stunde und Adresse, 3 je Tag und Postfach (ohne „+…“ und Punkte vor dem @); gezählt wird erst, wenn die Anfrage gespeichert ist. Ein Formular gilt höchstens einen Tag. Bots bekommen dieselbe Antwort wie Menschen, gespeichert wird nichts.
 
 **Bestätigen:** Die Anfrage wird unbestätigt gespeichert, der Gast bekommt eine Mail mit einem Link (`/anfrage/{id}/{token}`, Token 43 Zeichen, gespeichert nur als SHA-256). Danach die Seite „Schau in dein Postfach“ mit „Mail erneut senden“ (nur in diesem Browser, 3 je 10 Minuten). Der erste Aufruf des Links bestätigt die Anfrage: sie ist offen, die Mitglieder mit `catalog.requests` bekommen „Neue Anfrage“ (Push; ohne solche Mitglieder eine Mail an die Kontaktadresse). Derselbe Link zeigt später den Stand, nach Ablehnung mit Begründung, und führt zur Verleihseite, sobald die Buchung bestätigt ist.
 
@@ -110,7 +110,7 @@ Ohne Anmeldung (`routes/public.php`), je Portal unter `/verleih` und `/verleih/f
 
 ## Sicherheit und Datenschutz
 
-Gäste bekommen keine Daten von Buchungen, Kontakten oder Orten; Fotos nur freigegebener Gegenstände über signierte, ablaufende Links. Gespeichert wird nur, was die Anfrage braucht; unbestätigte und abgelehnte Anfragen verschwinden nach der Löschfrist. Kein Captcha, keine Dienste Dritter.
+Gäste bekommen keine Daten von Buchungen, Kontakten oder Orten; Fotos nur freigegebener Gegenstände über signierte, ablaufende Links. Gespeichert wird nur, was die Anfrage braucht; unbestätigte und abgelehnte Anfragen verschwinden nach der Löschfrist. Kein Captcha, keine Dienste Dritter. Text von Gästen steht in Mails mit maskierten Markdown-Zeichen (`MailText`), damit ein Name wie „[Konto sichern](https://…)“ kein Link in einer echten Mail der Organisation wird. Passwörter in den Einstellungen (auch der Hash des FSR-Passworts) stehen im Protokoll nur als „(verborgen)“.
 
 ## Code
 

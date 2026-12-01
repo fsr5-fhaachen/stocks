@@ -155,7 +155,7 @@ Seit Phase 6, Modul `catalog`, siehe [CATALOG.md](CATALOG.md). Spalte „Gast“
 | Anfragen sehen, annehmen (Entwurf), ablehnen | ✓ | ✓ | – | n. v. | Verleih › Anfragen mit Abzeichen; Annehmen braucht `loans.manage`; am Kiosk nicht geplant |
 | Einstellungen der öffentlichen Seite (Portale, Passwort, Text, Löschfrist) | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Öffentliche Seite |
 | Portale ein- und ausschalten, Stand sehen | ✓ | ✓ | – | n. v. | Kachel im Dashboard (Stand für alle, Schalter mit `catalog.manage`) |
-| Gegenstand im Verleih zeigen (öffentlich, für FSR) | ✓ | ✓ | – | n. v. | Formular, „Erfassen“, Seite des Gegenstands; „Freigabe setzen“ für die Auswahl der Liste; Filter „Freigabe“ |
+| Gegenstand im Verleih zeigen (öffentlich, für FSR) | ✓ | ✓ | – | n. v. | Formular und „Erfassen“, Anzeige auf der Seite des Gegenstands; „Freigabe setzen“ für die Auswahl der Liste; Filter „Freigabe“ |
 | Fachschaften und Fachschaftsräte pflegen | ✓ | ✓ | n. v. | n. v. | Verleih › Fachschaften; Kontakt mit Fachschaft im Kontaktformular |
 | Webseite der Organisation | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Allgemein; Knopf „Zur Webseite“ der Startseite |
 

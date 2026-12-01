@@ -105,7 +105,7 @@
   </div>
 
   <div
-    class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur"
+    class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
   >
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
       <p class="text-sm">
@@ -126,7 +126,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import PublicLayout from "@/layouts/PublicLayout.vue";
 import CatalogAvailabilityBar from "../components/AvailabilityBar.vue";
@@ -140,7 +140,7 @@ import { useSelection } from "../selection";
  * Page of a catalog entry: photos, description, how much there is and is free in the chosen time,
  * contents of a box (with boxes inside it) and the free times of the next weeks.
  */
-defineOptions({ layout: [PublicLayout, { wide: true }] });
+defineOptions({ layout: [PublicLayout, { wide: true, bottomBar: true }] });
 const props = defineProps<{
   portal: PortalInfo;
   entry: CatalogEntry & { photos: string[]; contents: BoxContent[] | null };
@@ -157,6 +157,10 @@ const chosen = computed(
       ?.quantity ?? 0,
 );
 const quantity = ref(Math.max(1, Math.min(chosen.value || 1, max.value)));
+// the time of the catalog arrives after the first render and can lower the maximum
+watch(max, (value) => {
+  quantity.value = Math.max(1, Math.min(quantity.value, value));
+});
 
 const add = () => {
   const item = selection.value.items.find(

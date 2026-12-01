@@ -75,6 +75,17 @@ class RequestsTest extends CatalogTestCase
         $this->assertEqualsCanonicalizing([$pieces[1]->id, $pieces[2]->id, $beamer->id], $loan->loanItems()->pluck('item_id')->all());
     }
 
+    public function test_accepting_finds_the_kind_when_the_first_piece_broke(): void
+    {
+        $pieces = collect(range(1, 3))->map(fn () => $this->released(['name' => 'Stehtisch']));
+        $request = $this->request([['id' => $pieces[0]->id, 'quantity' => 3]], confirmed: true);
+        $pieces[0]->forceFill(['condition_id' => $this->conditionId('defekt')])->save();
+
+        $this->actingAs($this->admin())->post("/catalog/requests/{$request->id}/accept")->assertRedirect()->assertSessionHas('warning');
+
+        $this->assertEqualsCanonicalizing([$pieces[1]->id, $pieces[2]->id], $request->refresh()->loan->loanItems()->pluck('item_id')->all());
+    }
+
     public function test_accepting_reuses_the_contact_with_the_same_email(): void
     {
         $contact = $this->contact(['email' => 'Gast@Example.com']);

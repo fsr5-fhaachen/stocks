@@ -22,7 +22,7 @@ class ReleaseController extends Controller
         ]);
 
         // one by one, so the audit log of every item shows the change
-        $items = Item::whereIn('id', $validated['ids'])->get();
+        $items = Item::active()->whereIn('id', $validated['ids'])->get();
         $items->each(fn (Item $item) => $item->update([
             'catalog_public' => $request->boolean('catalog_public'),
             'catalog_councils' => $request->boolean('catalog_councils'),

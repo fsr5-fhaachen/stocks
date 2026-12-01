@@ -102,6 +102,14 @@ const form = useForm({
 const submit = () =>
   form.put("/catalog/settings", {
     preserveScroll: true,
-    onSuccess: () => form.reset("password", "remove_password"),
+    // the server may change more than was sent (deleting the password closes the portal)
+    onSuccess: () => {
+      form.defaults({
+        ...props.settings,
+        password: "",
+        remove_password: false,
+      });
+      form.reset();
+    },
   });
 </script>

@@ -142,6 +142,40 @@ class GuestRequestTest extends CatalogTestCase
         $this->get("/anfrage/{$request->id}/{$token}")->assertRedirect();
     }
 
+    public function test_times_from_the_browser_in_utc_are_stored_in_local_time(): void
+    {
+        $pickup = now()->addDays(3)->setTime(10, 0);
+        $this->post('/verleih/anfrage', $this->requestFields(overrides: [
+            'free_text' => 'x',
+            'pickup_at' => $pickup->copy()->utc()->format('Y-m-d\TH:i:s.v\Z'),
+            'return_at' => $pickup->copy()->addDay()->utc()->format('Y-m-d\TH:i:s.v\Z'),
+        ]))->assertRedirect('/anfrage/gesendet');
+
+        $this->assertSame($pickup->format('Y-m-d H:i'), CatalogRequest::sole()->pickup_at->format('Y-m-d H:i'));
+    }
+
+    public function test_a_failed_request_costs_no_try_and_tags_share_the_mailbox(): void
+    {
+        foreach (range(1, 4) as $ignored) {
+            $this->post('/verleih/anfrage', $this->requestFields())->assertSessionHasErrors('items');
+        }
+        foreach (['gast+1@example.com', 'gast+2@example.com', 'g.ast@example.com'] as $email) {
+            $this->post('/verleih/anfrage', $this->requestFields(overrides: ['free_text' => 'x', 'email' => $email]))->assertRedirect('/anfrage/gesendet');
+        }
+        $this->post('/verleih/anfrage', $this->requestFields(overrides: ['free_text' => 'x', 'email' => 'gast+3@example.com']))->assertSessionHasErrors('email');
+    }
+
+    public function test_names_of_guests_become_no_links_in_mails(): void
+    {
+        $this->post('/verleih/anfrage', $this->requestFields(overrides: ['free_text' => 'x', 'name' => '[Konto sichern](https://evil.example/x)']));
+
+        Notification::assertSentTo(new AnonymousNotifiable, ConfirmRequestNotification::class, function (ConfirmRequestNotification $notification, $channels, $notifiable) {
+            $html = (string) $notification->toMail($notifiable)->render();
+
+            return ! str_contains($html, 'href="https://evil.example/x"') && str_contains($html, 'Konto sichern');
+        });
+    }
+
     /**
      * Send a request and take its token out of the mail.
      *
