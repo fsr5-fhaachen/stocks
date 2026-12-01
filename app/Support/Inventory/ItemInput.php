@@ -7,6 +7,7 @@ use App\Http\Controllers\Inventory\ItemPhotoController;
 use App\Models\Item;
 use App\Models\ItemPhoto;
 use App\Models\Location;
+use App\Support\Modules\ModuleRegistry;
 use App\Support\Products\Gtin;
 use Closure;
 use Illuminate\Validation\Rule;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ItemInput
 {
-    public function __construct(private readonly CodeLookup $codes) {}
+    public function __construct(private readonly CodeLookup $codes, private readonly ModuleRegistry $modules) {}
 
     /**
      * Rules of the fields an item has when it is created or changed.
@@ -38,6 +39,9 @@ class ItemInput
             'min_quantity' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'is_container' => ['boolean'],
             'public_contents' => ['boolean'],
+            // release for the public page (module "catalog")
+            'catalog_public' => ['boolean'],
+            'catalog_councils' => ['boolean'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'label_hint' => ['nullable', 'string', 'max:100'],
             // "Kein Etikett nötig", see App\Enums\LabelStatus
@@ -85,6 +89,8 @@ class ItemInput
             'is_container' => $validated['is_container'] ?? false,
             'public_contents' => $validated['public_contents'] ?? true,
             'no_label' => $validated['no_label'] ?? false,
+            // the release only while the public page is active and when sent, otherwise the stored one stays
+            ...($this->modules->isActive('catalog') ? array_intersect_key($validated, array_flip(['catalog_public', 'catalog_councils'])) : []),
             'ean' => isset($validated['ean']) ? Gtin::normalize($validated['ean']) : null,
             // not a column: the actions store it with ItemComponents::sync()
             'components' => array_key_exists('components', $validated) ? ($validated['components'] ?? []) : null,

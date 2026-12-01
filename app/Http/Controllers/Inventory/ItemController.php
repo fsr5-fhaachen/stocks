@@ -110,7 +110,7 @@ class ItemController extends Controller
 
         return Inertia::render('Inventory/Items/Show', [
             'item' => [
-                ...$item->only(['id', 'number', 'name', 'description', 'quantity', 'unit', 'is_container', 'public_contents', 'notes', 'retired_note', 'label_hint', 'ean']),
+                ...$item->only(['id', 'number', 'name', 'description', 'quantity', 'unit', 'is_container', 'public_contents', 'catalog_public', 'catalog_councils', 'notes', 'retired_note', 'label_hint', 'ean']),
                 // pieces of a bulk item that are there ("vorhanden"), without those lent or missing
                 'quantity_here' => $item->kind === ItemKind::Bulk ? $this->extensions->quantityHere($item) : null,
                 'label_printed_at' => $item->label_printed_at?->toIso8601String(),
@@ -429,7 +429,7 @@ class ItemController extends Controller
 
         return Inertia::render('Inventory/Items/Form', [
             'item' => $item ? [
-                ...$item->only(['id', 'number', 'name', 'description', 'category_id', 'quantity', 'min_quantity', 'unit', 'is_container', 'public_contents', 'notes', 'label_hint', 'ean', 'no_label']),
+                ...$item->only(['id', 'number', 'name', 'description', 'category_id', 'quantity', 'min_quantity', 'unit', 'is_container', 'public_contents', 'catalog_public', 'catalog_councils', 'notes', 'label_hint', 'ean', 'no_label']),
                 'kind' => $item->kind->value,
                 'home' => Item::placeSummary($item->home()),
                 'components' => $item->components()->get(['name', 'quantity'])->map(fn ($component) => $component->only(['name', 'quantity']))->values(),

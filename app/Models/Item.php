@@ -49,6 +49,8 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property string|null $retired_note
  * @property string|null $label_hint short text for the label, e.g. "Achtung, zerbrechlich"
  * @property Carbon|null $label_printed_at time of the last printed label
+ * @property bool $catalog_public released for the public loan portal (module "catalog")
+ * @property bool $catalog_councils released for the loan portal of the councils (module "catalog")
  * @property bool $no_label marked as "Kein Etikett nötig": left out of "Etikett fehlt", see App\Support\Labels\LabelStatus
  */
 class Item extends Model implements Auditable, AuditSubject
@@ -72,6 +74,8 @@ class Item extends Model implements Auditable, AuditSubject
         'unit',
         'is_container',
         'public_contents',
+        'catalog_public',
+        'catalog_councils',
         'notes',
         'label_hint',
         'ean',
@@ -102,6 +106,8 @@ class Item extends Model implements Auditable, AuditSubject
             'retired_reason' => RetireReason::class,
             'is_container' => 'boolean',
             'public_contents' => 'boolean',
+            'catalog_public' => 'boolean',
+            'catalog_councils' => 'boolean',
             'no_label' => 'boolean',
             'quantity' => 'integer',
             'min_quantity' => 'integer',

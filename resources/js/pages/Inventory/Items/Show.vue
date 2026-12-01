@@ -177,6 +177,20 @@
               </UiBadge>
             </dd>
           </div>
+          <div v-if="page.props.modules.includes('catalog')">
+            <dt class="text-sm text-ink-muted">Im Verleih</dt>
+            <dd class="flex flex-wrap gap-1">
+              <UiBadge v-if="item.catalog_public" variant="accent"
+                >Öffentlich</UiBadge
+              >
+              <UiBadge v-if="item.catalog_councils" variant="accent"
+                >Fachschaftsräte</UiBadge
+              >
+              <span v-if="!item.catalog_public && !item.catalog_councils"
+                >nein</span
+              >
+            </dd>
+          </div>
           <div v-if="item.is_container">
             <dt class="text-sm text-ink-muted">Inhalt öffentlich</dt>
             <dd>{{ item.public_contents ? "ja" : "nein" }}</dd>
@@ -838,6 +852,8 @@ type Props = {
     unit: string | null;
     is_container: boolean;
     public_contents: boolean;
+    catalog_public: boolean;
+    catalog_councils: boolean;
     condition_id: number;
     condition: string;
     condition_is_defect: boolean;

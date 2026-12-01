@@ -518,6 +518,10 @@
             <dt class="text-ink-muted">Zustand</dt>
             <dd>{{ labelOf(conditions, form.condition_id) }}</dd>
           </div>
+          <div v-if="page.props.modules.includes('catalog')">
+            <dt class="text-ink-muted">Im Verleih</dt>
+            <dd>{{ catalogRelease }}</dd>
+          </div>
           <div v-if="form.description" class="sm:col-span-2">
             <dt class="text-ink-muted">Beschreibung</dt>
             <dd class="whitespace-pre-line">{{ form.description }}</dd>
@@ -643,7 +647,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
-import { router } from "@inertiajs/vue3";
+import { router, usePage } from "@inertiajs/vue3";
 import type { PrintLabel } from "../../labels/drivers";
 import type { CaptureForm } from "../../composables/useCapture";
 import type { ProductSuggestion } from "../../components/inventory/capture/ProductLookup.vue";
@@ -710,6 +714,8 @@ const defaults = (): CaptureForm => ({
   count: 1,
   is_container: false,
   public_contents: true,
+  catalog_public: false,
+  catalog_councils: false,
   label_hint: "",
   no_label: false,
   place_code: "",
@@ -802,6 +808,17 @@ const startNew = (name: string) => {
   }
 };
 
+const page = usePage<SharedProps>();
+// release for the public page in the summary
+const catalogRelease = computed(
+  () =>
+    [
+      form.catalog_public ? "öffentlich" : null,
+      form.catalog_councils ? "für Fachschaftsräte" : null,
+    ]
+      .filter(Boolean)
+      .join(", ") || "nein",
+);
 const countNumber = computed(() =>
   form.kind === "single"
     ? Math.max(1, Math.min(props.maxCount, Number(form.count) || 1))
