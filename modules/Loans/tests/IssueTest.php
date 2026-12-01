@@ -138,6 +138,21 @@ class IssueTest extends LoansTestCase
         $this->assertSame(20, ItemStock::for($benches, $this->shelf)->quantity);
     }
 
+    public function test_the_places_of_a_bulk_position_start_with_eingang_then_by_code(): void
+    {
+        $benches = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück']);
+        $hall = Location::forceCreate(['type' => 'room', 'code' => 'R0', 'full_code' => 'R0']);
+        $stock = app(StockBook::class);
+        $stock->transfer($this->admin(), $benches, $this->shelf, $hall, 10);
+        $stock->transfer($this->admin(), $benches, $this->shelf, null, 5);
+        $loan = $this->confirmed([[$benches, 8]], now()->subHour());
+
+        $this->actingAs($this->admin())->get("/loans/{$loan->id}/issue")->assertInertia(fn ($page) => $page
+            ->where('rows.0.sources.0.key', ItemStock::INCOMING)
+            ->where('rows.0.sources.1.key', ItemStock::keyOf($hall))
+            ->where('rows.0.sources.2.key', ItemStock::keyOf($this->shelf)));
+    }
+
     public function test_the_issue_takes_bulk_pieces_from_their_place(): void
     {
         $benches = $this->item(['kind' => 'bulk', 'quantity' => 40, 'unit' => 'Stück', 'name' => 'Bierbank']);

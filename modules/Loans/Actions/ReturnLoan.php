@@ -459,6 +459,9 @@ class ReturnLoan
             }
             if ($row->parent_id !== null && $row->stowed_at === null) {
                 $this->backIntoBox($actor, $loan, $row, $returned);
+            } elseif ($row->parent_id === null && $returned === 0 && $row->stowed_at === null) {
+                // nothing came back (all used up or missing): nothing waits to be put away
+                $row->forceFill(['stowed_at' => now()])->save();
             }
 
             return;
