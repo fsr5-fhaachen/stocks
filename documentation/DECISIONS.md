@@ -11,6 +11,7 @@ Wunsch von Maurice: Kollisionen im Warenkorb direkt erkennen und sichtbar umrech
 - **Die Zeile bleibt oben auf eigener Ebene**, unter der Box stehen nur ihre Teile.
 - **Ganze Box statt Teile:** Box mit 300 Bechern, 6 daraus plus 300 über die Zeile: die ganze Box wird gebucht, 6 aus dem übrigen Bestand, aber nur wenn nur dieser Artikel in der Box liegt; sonst werden die Stücke gebucht. Verworfen: immer die ganze Box (brächte ungefragt anderes mit) und nie (die Box würde nur angebrochen).
 - Gespeichert wird weiter die Menge der Zeile, die Aufteilung rechnet `SelectionCheck` jedes Mal neu; keine Spalte, keine Migration. Dabei behoben: Box in gewählter Box zählte ihren Bestand doppelt, eine als Teil gewählte Box zählte im Warenkorb nicht als Box, Teil und Zeile konnten dasselbe Stück zweimal planen, und im Verleih zählte der Bestand einer gebuchten Box nicht, sobald die Buchung denselben Mengenartikel auch einzeln hatte.
+
 ## 2026-12-01 · Storno des Entwurfs einer Anfrage meldet sich beim Gast
 
 Fehler von Maurice: Wurde eine Anfrage angenommen und ihr Entwurf dann storniert, bekam der Gast keine Mail (ein Entwurf hat keine Verleihseite, also schickt der Verleih nichts). Jetzt wird die Anfrage dabei „abgelehnt“ mit dem Grund der Stornierung, und der Gast bekommt die bekannte Mail der Ablehnung, genau einmal. Eine bestätigte Buchung meldet sich wie bisher selbst. Verworfen: „Buchung storniert“ an den Kontakt eines Entwurfs schicken (der Gast kennt keine Buchung, nur seine Anfrage).
