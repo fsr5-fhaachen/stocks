@@ -23,8 +23,10 @@ use Modules\Loans\Support\Availability;
  * along, a chosen box or part inside another chosen box is shown under it. The quantity of a line
  * of an entry always comes on top of what chosen boxes and parts bring of it (decision of Maurice):
  * the cart shows the sum and how it is split ("Insgesamt 17: 12 aus „Partybox“, 5 einzeln."). A
- * box of which something is lent elsewhere stays free, with a note. Accepting books boxes first,
- * then parts, then entries, and never books a piece twice.
+ * box of which something is lent elsewhere stays free, with a note. Parts of a bulk item chosen
+ * from a box that holds only that item: if all asked of the item is at least what lies in the box,
+ * the whole box is booked and the rest comes from the other stock (decision of Maurice). Accepting
+ * books boxes first, then parts, then entries, and never books a piece twice.
  */
 class SelectionCheck
 {
@@ -65,6 +67,7 @@ class SelectionCheck
                 ];
             }
         }
+        $cover['whole'] = $this->wholeBoxesForGuests($resolved, $cover);
 
         return array_map(fn (array $line) => $line['entry'] ? $this->entryLine($line, $cover, $from, $to) : ($line['part'] ? $this->partLine($line, $cover, $from, $to) : [
             'id' => $line['asked_ids'][0], 'box' => $line['box'], 'asked_ids' => $line['asked_ids'], 'name' => null, 'kind' => null, 'unit' => null,
@@ -108,6 +111,44 @@ class SelectionCheck
 
         // parts of boxes, then entries (they count what boxes and parts bring)
         [$parts, $rest] = $positions->reject($isBox)->partition(fn (CatalogRequestItem $position) => $position->item !== null && $entries[$position->id] === null);
+
+        // a bulk item asked as parts of a box holding only it: if all asked of it is at least what
+        // lies in the box, the whole box, the rest from the other stock, on its first position
+        $handled = [];
+        foreach ($parts->filter(fn (CatalogRequestItem $position) => $position->item->isBulk())->groupBy('item_id') as $itemParts) {
+            $item = $itemParts->first()->item;
+            $ofItem = $positions->reject($isBox)->where('item_id', $item->id);
+            $wanted = (int) $ofItem->sum('quantity');
+            $wholeBoxes = [];
+            foreach ($itemParts as $position) {
+                $box = $this->partBox($position);
+                $inBox = $box && ! isset($cover['boxes'][$box->id]) && ! isset($cover['items'][$box->id]) ? $this->onlyStockOf($box, $item) : null;
+                if ($inBox === null || $wanted < $inBox || $this->availability->check($box->loadMissing('condition'), 1, $request->pickup_at, $request->return_at)['blocked']) {
+                    continue;
+                }
+                $wholeBoxes[] = [$box, $inBox];
+                $cover['boxes'][$box->id] = true;
+                $wanted -= $inBox;
+            }
+            if ($wholeBoxes === []) {
+                continue;
+            }
+            $first = $ofItem->first();
+            $named = implode(', ', array_map(fn (array $whole) => "{$whole[0]->number} {$whole[0]->name} ({$whole[1]})", $wholeBoxes));
+            foreach ($ofItem as $position) {
+                $handled[] = $position->id;
+                $result[$position->id] = $position->is($first)
+                    ? [
+                        'items' => [...array_map(fn (array $whole) => [$whole[0], 1], $wholeBoxes), ...$wanted > 0 ? [[$item, $wanted]] : []],
+                        'notes' => [],
+                        'info' => ["{$position->name}: ganze Box {$named} genommen, {$wanted} {$item->unit} aus dem übrigen Bestand, insgesamt ".$ofItem->sum('quantity').'.'],
+                    ]
+                    : ['items' => [], 'notes' => [], 'info' => ["{$position->name}: steckt in der Buchung von {$first->name}."]];
+            }
+        }
+        $parts = $parts->reject(fn (CatalogRequestItem $position) => in_array($position->id, $handled, true));
+        $rest = $rest->reject(fn (CatalogRequestItem $position) => in_array($position->id, $handled, true));
+
         $partItems = [];
         foreach ($parts as $position) {
             $result[$position->id] = $this->allocatePosition($request, $position, null, $cover, []);
@@ -170,6 +211,9 @@ class SelectionCheck
         if ($brought !== []) {
             $notes[] = ['type' => 'covered', 'text' => $this->splitText($brought, $quantity, 'name')];
         }
+        foreach ($entry->kind() === 'bulk' ? $cover['whole'][$entry->first()->id] ?? [] : [] as $whole) {
+            $notes[] = ['type' => 'covered', 'text' => "Die ganze Box „{$whole['name']}“ ({$whole['quantity']}) wird genommen, der Rest kommt aus dem Lager."];
+        }
         if ($entry->kind() !== 'box' && $max === 0) {
             $notes[] = ['type' => 'short', 'text' => 'Mehr gibt es nicht: alle kommen schon mit der Box mit.'];
         } elseif ($free !== null && $quantity > $free) {
@@ -212,6 +256,8 @@ class SelectionCheck
         $free = null;
         if ($coveredBy !== null) {
             $notes[] = ['type' => 'covered', 'text' => 'Kommt mit der Box mit.'];
+        } elseif (collect($cover['whole'][$item->id] ?? [])->contains('id', $box->id())) {
+            $notes[] = ['type' => 'covered', 'text' => 'Die ganze Box wird genommen, weil du insgesamt so viele wählst.'];
         } elseif ($from && $to) {
             $check = $this->availability->check($item->loadMissing('condition'), 1, $from, $to);
             $free = $item->isBulk() ? min($total, (int) $check['free']) : ($check['blocked'] ? 0 : 1);
@@ -333,6 +379,10 @@ class SelectionCheck
             if (isset($cover['items'][$item->id])) {
                 return ['items' => [], 'notes' => [], 'info' => ["{$position->name}: kommt mit {$cover['items'][$item->id]['number']} mit."]];
             }
+            $box = $item->isBulk() ? $this->partBox($position) : null;
+            if ($box && (isset($cover['boxes'][$box->id]) || isset($cover['items'][$box->id]))) {
+                return ['items' => [], 'notes' => [], 'info' => ["{$position->name}: kommt mit {$box->number} {$box->name} mit."]];
+            }
 
             return ['items' => [[$item, $item->isBulk() ? $position->quantity : 1]], 'notes' => [], 'info' => []];
         }
@@ -357,6 +407,65 @@ class SelectionCheck
         }
 
         return ['items' => $pieces->take($needed)->map(fn (Item $piece) => [$piece, 1])->values()->all(), 'notes' => $notes, 'info' => $info];
+    }
+
+    /**
+     * Boxes from which guests chose parts of a bulk item that are taken whole: the box holds only
+     * that item and all asked of it (parts and line) is at least what lies in the box.
+     *
+     * @param  list<array{entry: CatalogEntry|null, part: array{item: Item, box: CatalogEntry, quantity: int}|null, quantity: int}>  $resolved
+     * @param  array{items: array<int, mixed>, boxes: array<int, true>}  $cover
+     * @return array<int, list<array{id: int, name: string, quantity: int}>> by item id
+     */
+    private function wholeBoxesForGuests(array $resolved, array $cover): array
+    {
+        $whole = [];
+        $parts = collect($resolved)->filter(fn (array $line) => $line['part'] !== null && $line['part']['item']->isBulk() && $this->partCoveredBy($line['part'], $cover) === null);
+        foreach ($parts->groupBy(fn (array $line) => $line['part']['item']->id) as $itemId => $itemParts) {
+            $item = $itemParts->first()['part']['item'];
+            $wanted = $itemParts->sum(fn (array $line) => min($line['quantity'], $line['part']['quantity']))
+                + collect($resolved)->filter(fn (array $line) => $line['entry']?->kind() === 'bulk' && $line['entry']->first()->id === $itemId)->sum('quantity');
+            foreach ($itemParts as $line) {
+                $box = $line['part']['box']->first();
+                $inBox = $this->onlyStockOf($box, $item);
+                if ($inBox !== null && $wanted >= $inBox) {
+                    $whole[$itemId][] = ['id' => $box->id, 'name' => $box->name, 'quantity' => $inBox];
+                    $wanted -= $inBox;
+                }
+            }
+        }
+
+        return $whole;
+    }
+
+    /**
+     * The pieces of a bulk item in a box that holds nothing else (also no boxes), else null.
+     */
+    private function onlyStockOf(Item $box, Item $item): ?int
+    {
+        if ($this->availability->contentsOf($box) !== []) {
+            return null;
+        }
+        $rows = ItemStock::where('container_id', $box->id)->where('quantity', '>', 0)->get(['item_id', 'quantity']);
+        if ($rows->isEmpty() || $rows->contains(fn (ItemStock $row) => $row->item_id !== $item->id)) {
+            return null;
+        }
+
+        return (int) $rows->sum('quantity');
+    }
+
+    /**
+     * The box a stored part of a bulk item was chosen from (its name says "(aus „Box“)"): a box
+     * of that name holding pieces of the item.
+     */
+    private function partBox(CatalogRequestItem $position): ?Item
+    {
+        if (! preg_match('/ \(aus „([^“]*)“\)$/u', $position->name, $match)) {
+            return null;
+        }
+        $containers = ItemStock::where('item_id', $position->item_id)->where('quantity', '>', 0)->whereNotNull('container_id')->pluck('container_id');
+
+        return Item::whereIn('id', $containers)->where('name', $match[1])->orderBy('id')->first();
     }
 
     /**

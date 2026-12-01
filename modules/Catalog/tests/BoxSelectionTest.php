@@ -300,6 +300,34 @@ class BoxSelectionTest extends CatalogTestCase
         $this->assertSame(5, (int) $rows->firstWhere('item_id', $cups->id)->quantity);
     }
 
+    public function test_a_box_holding_only_the_asked_bulk_item_is_taken_whole(): void
+    {
+        $box = $this->released(['name' => 'Becherkiste', 'is_container' => true, 'public_contents' => true]);
+        $cups = $this->released(['name' => 'Becher', 'kind' => 'bulk', 'quantity' => 0, 'unit' => 'Stück']);
+        app(StockBook::class)->receive($this->admin(), $cups, 300, $box);
+        app(StockBook::class)->receive($this->admin(), $cups, 50, $this->shelf);
+        $items = [['id' => $cups->id, 'quantity' => 6, 'box' => $box->id], ['id' => $cups->id, 'quantity' => 300]];
+
+        $lines = $this->check($items);
+        $this->assertSame('Die ganze Box wird genommen, weil du insgesamt so viele wählst.', $lines[0]['notes'][0]['text']);
+        $this->assertSame('Die ganze Box „Becherkiste“ (300) wird genommen, der Rest kommt aus dem Lager.', $lines[1]['notes'][1]['text']);
+
+        $request = $this->submit($items, open: true);
+        $this->actingAs($this->admin())->post("/catalog/requests/{$request->id}/accept")->assertSessionMissing('warning');
+        $rows = $request->refresh()->loan->loanItems()->whereNull('parent_id')->get();
+        $this->assertSame([$box->id, $cups->id], $rows->pluck('item_id')->all());
+        $this->assertSame(6, (int) $rows->firstWhere('item_id', $cups->id)->quantity);
+
+        // with something else in the box only the cups are booked
+        $this->item(['name' => 'Deckel', 'container_id' => $box->id, 'location_id' => null]);
+        $request = $this->submit($items, open: true);
+        $this->assertCount(1, $this->check($items)[1]['notes']);
+        $this->actingAs($this->admin())->post("/catalog/requests/{$request->id}/accept");
+        $rows = $request->refresh()->loan->loanItems()->whereNull('parent_id')->get();
+        $this->assertSame([$cups->id], $rows->pluck('item_id')->unique()->values()->all());
+        $this->assertSame(306, (int) $rows->sum('quantity'));
+    }
+
     /**
      * A released box with cups in it and a released bulk entry of cups beside it.
      *
