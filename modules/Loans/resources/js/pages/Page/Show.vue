@@ -309,6 +309,9 @@
                 >
                   · {{ row.amount }}</template
                 >
+                <UiBadge v-if="row.pending" class="ml-1"
+                  >kommt noch, bei der nächsten Abholung</UiBadge
+                >
               </span>
               <!-- what was missing when it left: nobody answers for it -->
               <UiNote v-if="row.issue_defect" tone="danger" size="xs"
@@ -530,6 +533,8 @@ type Row = {
   incomplete?: string[];
   // defect noted at the issue
   issue_defect?: string | null;
+  // rest that did not leave yet, comes with the next issue
+  pending?: boolean;
 };
 
 type Person = {

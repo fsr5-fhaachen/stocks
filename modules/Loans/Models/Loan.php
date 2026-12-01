@@ -430,6 +430,7 @@ class Loan extends Model implements Auditable, AuditSubject
             'defects_closed_at' => 'Mängel abgeschlossen am', 'defects_note' => 'Notiz zu den Mängeln', 'purpose' => 'Anlass', 'notes' => 'Notiz',
             'cancelled_at' => 'Storniert am', 'cancelled_reason' => 'Grund der Stornierung',
             'archived_at' => 'Archiviert am', 'archived_by' => 'Archiviert von', 'borrower_name' => 'Entleiher (gelöscht)', 'responsible_name' => 'Verantwortlich (gelöscht)',
+            'positions' => 'Positionen',
         ];
     }
 }

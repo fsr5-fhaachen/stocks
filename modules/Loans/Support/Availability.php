@@ -70,15 +70,18 @@ class Availability
     }
 
     /**
-     * Check every position of a loan for its time.
+     * Check every position of a loan for its time; of an issued loan its rest, from now on.
      *
      * @return array<int, array{problem: string|null, conflicts: list<array<string, mixed>>, drafts: list<array<string, mixed>>, hints: list<string>, free: int|null, next_free: string|null, blocked: bool, incomplete: bool}> by loan item id
      */
     public function forLoan(Loan $loan): array
     {
+        // an issued loan: only its rest, which reserves from now on
+        $issued = $loan->status === LoanStatus::Issued;
+        $from = $issued ? now()->max($loan->pickup_at) : $loan->pickup_at;
         $result = [];
-        foreach ($loan->positions()->with('item.condition')->get() as $position) {
-            $result[$position->id] = $this->check($position->item, $position->quantity, $loan->pickup_at, $loan->return_at, $loan);
+        foreach ($loan->positions()->when($issued, fn ($query) => $query->whereNull('issued_at'))->with('item.condition')->get() as $position) {
+            $result[$position->id] = $this->check($position->item, $position->quantity, $from, $loan->return_at, $loan);
         }
 
         return $result;

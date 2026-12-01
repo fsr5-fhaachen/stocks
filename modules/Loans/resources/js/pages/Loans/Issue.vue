@@ -221,6 +221,20 @@
         oder gestrichen wird.
       </p>
     </UiCard>
+
+    <!-- something more by search (scanning a foreign item offers it too); not on the kiosk, it
+         has no search of items -->
+    <UiCard
+      v-if="!kiosk && can('loans.manage')"
+      title="Hinzufügen"
+      :description="
+        loan.supplement
+          ? 'Kommt als Rest dazu und geht mit dieser Nachausgabe raus, wenn du es abhakst.'
+          : 'Kommt in die Buchung und steht dann oben zum Abhaken.'
+      "
+    >
+      <LoansItemPicker :loan-id="loan.id" />
+    </UiCard>
   </div>
 
   <!-- step: what does not leave now (partial issue, no defect) -->
@@ -490,6 +504,7 @@ import { router, useForm, usePage } from "@inertiajs/vue3";
 import { formatDateTime, type Contact, type LoanSummary } from "../../http";
 import LoansScanInput from "../../components/ScanInput.vue";
 import LoansSignaturePad from "../../components/SignaturePad.vue";
+import LoansItemPicker from "../../components/ItemPicker.vue";
 import LoansContactPicker from "../../components/ContactPicker.vue";
 import LoansComponentChecks, {
   type RowComponents,

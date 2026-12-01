@@ -8,6 +8,7 @@ use App\Enums\RetireReason;
 use App\Models\Item;
 use App\Models\ItemUnit;
 use App\Models\User;
+use App\Support\Audit\AuditRecorder;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,12 +18,15 @@ use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Support\Availability;
 
 /**
- * Add, change and remove positions while nothing is issued. A draft takes everything and shows the
- * collisions; a confirmed loan only takes what is free, so it never holds an item twice.
+ * Add, change and remove positions. A draft takes everything and shows the collisions; a confirmed
+ * loan only takes what is free, so it never holds an item twice. An issued loan takes more until its
+ * return time: what is added is rest, it reserves from now on and leaves with the next issue
+ * ("Nachausgabe", material list "Nachtrag"); only the rest can be changed or removed there, what is
+ * out only gets less by the return. Every change is written to the audit log of the loan.
  */
 class ChangePositions
 {
-    public function __construct(private readonly Availability $availability, private readonly StockBook $stock) {}
+    public function __construct(private readonly Availability $availability, private readonly StockBook $stock, private readonly ReturnLoan $returnLoan) {}
 
     /**
      * Add an item or a box. A bulk item that is already a position gets the quantity added.
@@ -31,7 +35,7 @@ class ChangePositions
      */
     public function add(Loan $loan, Item $item, int $quantity = 1, ?string $source = null): LoanItem
     {
-        $this->ensureOpen($loan);
+        $this->ensureChangeable($loan);
         // a bulk item: the place its pieces will leave from at the issue ("Einpacken" into a loan);
         // the loan only reserves, the pieces stay there until then
         if ($source !== null && $item->isBulk()) {
@@ -54,12 +58,15 @@ class ChangePositions
         }
 
         return $this->reserving($loan, fn () => DB::transaction(function () use ($loan, $item, $quantity, $positions, $source) {
-            $position = $positions->firstWhere('item_id', $item->id);
-            if ($position && $item->kind !== ItemKind::Bulk) {
+            if ($item->kind !== ItemKind::Bulk && $positions->contains('item_id', $item->id)) {
                 throw ValidationException::withMessages(['item' => "{$item->number} ist schon in der Buchung."]);
             }
 
-            $position ??= $loan->loanItems()->make(['item_id' => $item->id, 'quantity' => 0]);
+            // more pieces of a bulk item: the position grows; on an issued loan only a rest, what
+            // is out stays as it left and the new pieces become a rest of their own
+            $position = $positions->first(fn (LoanItem $position) => $position->item_id === $item->id && $position->issued_at === null)
+                ?? $loan->loanItems()->make(['item_id' => $item->id, 'quantity' => 0]);
+            $before = $position->exists ? self::describe($loan, $position) : null;
             $position->quantity += $quantity;
             if ($source !== null && $item->isBulk()) {
                 $position->source_key = $source;
@@ -67,6 +74,7 @@ class ChangePositions
             $this->ensureQuantity($item, $position->quantity);
             $position->save();
             $this->ensureFree($loan, $position);
+            self::log($loan, $before, self::describe($loan, $position));
 
             return $position;
         }));
@@ -79,12 +87,15 @@ class ChangePositions
      */
     public function setQuantity(Loan $loan, LoanItem $position, int $quantity): void
     {
-        $this->ensureOpen($loan);
+        $this->ensureChangeable($loan, $position);
         $this->ensureQuantity($position->item, $quantity);
 
         $this->reserving($loan, fn () => DB::transaction(function () use ($loan, $position, $quantity) {
+            $this->lockRest($loan, $position);
+            $before = self::describe($loan, $position);
             $position->update(['quantity' => $quantity]);
             $this->ensureFree($loan, $position);
+            self::log($loan, $before, self::describe($loan, $position));
         }));
     }
 
@@ -98,7 +109,7 @@ class ChangePositions
      */
     public function takeOff(User $actor, Loan $loan, LoanItem $position, int $quantity, RetireReason $reason, ?string $note = null): void
     {
-        $this->ensureOpen($loan);
+        $this->ensureChangeable($loan, $position);
         if (! $position->isBulk() || $position->parent_id !== null || $position->issued_at !== null) {
             throw ValidationException::withMessages(['quantity' => 'Nur Stücke eines Mengenartikels, die noch nicht ausgegeben sind.']);
         }
@@ -113,17 +124,19 @@ class ChangePositions
             // a request sent twice must not take the pieces off twice: check the position again
             // under the lock of the loan
             $loan->lockForTask();
-            $this->ensureOpen($loan);
+            $this->ensureChangeable($loan);
             $current = LoanItem::whereKey($position->id)->lockForUpdate()->first();
             if ($current === null || $current->issued_at !== null || $quantity > $current->quantity) {
                 throw ValidationException::withMessages(['quantity' => 'Die Position hat sich inzwischen geändert. Lade die Seite neu.']);
             }
             $position->setRawAttributes($current->getAttributes(), true);
+            $before = self::describe($loan, $position);
             $item = $position->item;
             $source = StockBook::sourceOf($item, $position->source_key, 'quantity');
             $this->stock->remove($actor, $item, $source, $quantity, $reason, trim("Aus {$loan->number}. ".(string) $note));
             $position->quantity -= $quantity;
             $position->quantity === 0 ? $position->delete() : $position->save();
+            self::log($loan, $before, $position->quantity === 0 ? null : self::describe($loan, $position), "{$quantity} {$item->unit} als {$reason->label()} ausgebucht");
         });
     }
 
@@ -138,28 +151,88 @@ class ChangePositions
      */
     private function reserving(Loan $loan, Closure $change): mixed
     {
-        return $loan->status === LoanStatus::Confirmed ? Availability::exclusively($change) : $change();
+        return in_array($loan->status, [LoanStatus::Confirmed, LoanStatus::Issued], true) ? Availability::exclusively($change) : $change();
     }
 
     /**
-     * Take a position out of the loan.
+     * Take a position out of the loan. On an issued loan only a rest; once nothing else is out the
+     * loan is back.
      *
      * @throws ValidationException
      */
     public function remove(Loan $loan, LoanItem $position): void
     {
-        $this->ensureOpen($loan);
-        $position->delete();
+        $this->ensureChangeable($loan, $position);
+
+        DB::transaction(function () use ($loan, $position) {
+            $this->lockRest($loan, $position);
+            $before = self::describe($loan, $position);
+            $position->delete();
+            self::log($loan, $before, null);
+            $this->returnLoan->finishIfBack($loan);
+        });
     }
 
     /**
+     * A draft and a confirmed loan change freely; an issued one only its rest, until its return time.
+     *
      * @throws ValidationException
      */
-    private function ensureOpen(Loan $loan): void
+    private function ensureChangeable(Loan $loan, ?LoanItem $position = null): void
     {
-        if (! $loan->status->isOpen()) {
-            throw ValidationException::withMessages(['item' => 'Nach der Ausgabe sind die Positionen fest. Was dazukommen soll, wird eine zweite Buchung in derselben Veranstaltung.']);
+        if ($loan->status->isOpen()) {
+            return;
         }
+        if ($loan->status !== LoanStatus::Issued) {
+            throw ValidationException::withMessages(['item' => 'Die Positionen lassen sich nur bis zur Rückgabe ändern.']);
+        }
+        if ($loan->return_at->isPast()) {
+            throw ValidationException::withMessages(['item' => 'Der Rückgabetermin ist vorbei. Verlängere erst die Buchung.']);
+        }
+        if ($position !== null && ($position->issued_at !== null || $position->parent_id !== null)) {
+            throw ValidationException::withMessages(['item' => 'Was ausgegeben ist, wird nur über die Rückgabe weniger.']);
+        }
+    }
+
+    /**
+     * Lock the loan and read the position again: a rest that left with a "Nachausgabe" meanwhile
+     * is no longer changed here.
+     *
+     * @throws ValidationException
+     */
+    private function lockRest(Loan $loan, LoanItem $position): void
+    {
+        if ($loan->status !== LoanStatus::Issued) {
+            return;
+        }
+        $loan->lockForTask();
+        $current = LoanItem::whereKey($position->id)->lockForUpdate()->first();
+        if ($current === null || $current->issued_at !== null) {
+            throw ValidationException::withMessages(['item' => 'Die Position wurde inzwischen ausgegeben. Lade die Seite neu.']);
+        }
+        $this->ensureChangeable($loan, $current);
+        $position->setRawAttributes($current->getAttributes(), true);
+    }
+
+    /**
+     * A position as it appears in the audit log of the loan, e.g. "MA-0003 Gaffa-Tape, 6 Rollen (Rest)".
+     */
+    public static function describe(Loan $loan, LoanItem $position): string
+    {
+        $item = $position->item;
+        $quantity = $item->isBulk() ? ", {$position->quantity} {$item->unit}" : '';
+        $rest = $loan->status === LoanStatus::Issued && $position->issued_at === null ? ' (Rest)' : '';
+
+        return "{$item->number} {$item->name}{$quantity}{$rest}";
+    }
+
+    /**
+     * Write a change of a position to the audit log of the loan (field "Positionen").
+     */
+    public static function log(Loan $loan, ?string $before, ?string $after, ?string $note = null): void
+    {
+        $after = $note !== null && $after !== null ? "{$after}; {$note}" : ($after ?? $note);
+        AuditRecorder::record($loan, 'updated', ['positions' => $before], ['positions' => $after]);
     }
 
     /**
@@ -173,17 +246,19 @@ class ChangePositions
     }
 
     /**
-     * A confirmed loan only takes what is free in its time.
+     * A confirmed loan only takes what is free in its time, an issued one from now on.
      *
      * @throws ValidationException
      */
     private function ensureFree(Loan $loan, LoanItem $position): void
     {
-        if ($loan->status !== LoanStatus::Confirmed) {
+        if (! in_array($loan->status, [LoanStatus::Confirmed, LoanStatus::Issued], true)) {
             return;
         }
 
-        $check = $this->availability->check($position->item, $position->quantity, $loan->pickup_at, $loan->return_at, $loan);
+        // the rest of an issued loan reserves from now on (its time has begun)
+        $from = $loan->status === LoanStatus::Issued ? now()->max($loan->pickup_at) : $loan->pickup_at;
+        $check = $this->availability->check($position->item, $position->quantity, $from, $loan->return_at, $loan);
         if ($check['blocked']) {
             throw ValidationException::withMessages(['item' => $this->availability->message($position->item, $check)]);
         }

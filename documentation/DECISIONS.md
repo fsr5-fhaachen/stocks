@@ -2,6 +2,20 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Positionen nachträglich ändern
+
+Antworten von Maurice (Übergabe `handoffs/buchung-bearbeiten-teilausgabe-2026-12-01.md`, Entwurf `entwuerfe/buchung-bearbeiten-entwurf.html` in den Projektdateien). Einzelheiten in [LOANS.md](LOANS.md#buchungen-und-positionen).
+
+**Positionen auch unter „Bearbeiten“** (Entscheidungskarte): Die Karte „Positionen“ der Buchung steht unter dem Formular, als gemeinsame Komponente. Änderungen gelten sofort wie auf der Buchung. Verworfen: nur ein Hinweis im Formular.
+
+**Nach der Ausgabe kommt Neues als Rest dazu** und geht über die vorhandene Nachausgabe raus (Materialliste „Nachtrag“, beide unterschreiben, kein neuer Vertrag). Ausgegebene Zeilen bleiben, wie sie unterschrieben sind; weniger nur über die Rückgabe. Mehr Stück eines ausgegebenen Mengenartikels werden eine eigene Rest-Zeile. Bis zum Rückgabetermin, danach erst verlängern. Verworfen: zweite Buchung in derselben Veranstaltung (bisheriger Weg).
+
+**Änderungsprotokoll:** Hinzufügen, Menge, Entfernen, Ausbuchen und „Streichen“ schreiben einen Eintrag „Positionen: alt → neu“ an der Buchung (`AuditRecorder`, Ereignis „Geändert“). Die Positionen selbst werden nicht auditiert (zu viele technische Felder).
+
+**Keine Nachricht an den Entleiher** bei geänderten Positionen (Maurice). Die Verleihseite zeigt den Rest als „kommt noch“ (Annahme, nicht ausdrücklich bestätigt).
+
+**„Hinzufügen“ per Suche bei der Ausgabe** mit `loans.manage`, nicht am Kiosk (dort gibt es keine Suche von Gegenständen).
+
 ## 2026-12-01 · Anzahl für Mengenartikel im Inhalt einer Box bei der Ausgabe
 
 Rückmeldung von Maurice: Bei der Ausgabe ließ sich bei Mengenartikeln die Stückzahl nicht bestimmen, gemeint waren Stücke im Inhalt einer Box, auch in Boxen in Boxen (Übergabe in den Projektdateien, `handoffs/buchung-bearbeiten-teilausgabe-2026-12-01.md`).

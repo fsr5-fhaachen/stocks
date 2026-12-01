@@ -7,6 +7,7 @@ use App\Support\Notifications\NotificationEvents;
 use App\Support\Notifications\WebPush;
 use App\Support\Settings;
 use Modules\Loans\Enums\DocumentType;
+use Modules\Loans\Actions\IssueLoan;
 use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Models\Contact;
@@ -95,7 +96,8 @@ class LoanPageData
 
     /**
      * Rows of the material: the positions with the current contents of boxes before the issue
-     * (read only), afterwards the rows that left with their tick of the checklist.
+     * (read only), afterwards the rows that left with their tick of the checklist and the rest that
+     * is still to come ("kommt noch", read only) until the return time.
      *
      * @return list<array<string, mixed>>
      */
@@ -119,7 +121,7 @@ class LoanPageData
             ], $this->documents->positions($loan));
         }
 
-        return array_map(fn (array $row) => [
+        $rows = array_map(fn (array $row) => [
             'id' => $row['id'],
             'parent_id' => $row['parent_id'],
             'depth' => $row['depth'],
@@ -142,6 +144,30 @@ class LoanPageData
             // documented when it left, so nobody answers for it
             'issue_defect' => $row->issueDefect(),
         ]));
+
+        // the rest of a partial issue or added later: leaves with the next issue
+        if (IssueLoan::restExpired($loan) || ! IssueLoan::hasRest($loan)) {
+            return $rows;
+        }
+        foreach ($loan->positions()->whereNull('issued_at')->with('item')->get() as $rest) {
+            $rows[] = [
+                'id' => null,
+                'parent_id' => null,
+                'depth' => 0,
+                'number' => $rest->item->number,
+                'name' => $rest->item->name,
+                'amount' => $rest->isBulk() ? "{$rest->quantity} {$rest->item->unit}" : null,
+                'is_container' => $rest->item->is_container,
+                'checked' => false,
+                'components' => [],
+                'set' => false,
+                'incomplete' => [],
+                'issue_defect' => null,
+                'pending' => true,
+            ];
+        }
+
+        return $rows;
     }
 
     /**

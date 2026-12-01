@@ -36,6 +36,7 @@ class PositionController extends Controller
             'quantity' => ['nullable', 'integer', 'min:1'],
             // bulk item: the place its pieces leave from at the issue (item_stocks.place_key)
             'from' => ['nullable', 'string', 'max:20'],
+            'stay' => ['nullable', 'boolean'],
         ]);
 
         $item = isset($validated['item_id']) ? Item::findOrFail($validated['item_id']) : $this->codes->find((string) ($validated['code'] ?? ''));
@@ -45,8 +46,9 @@ class PositionController extends Controller
 
         $this->positions->add($loan, $item->load('condition'), $validated['quantity'] ?? 1, $validated['from'] ?? null);
 
-        // on the kiosk (no loan page) the page that added it, e.g. the issue
-        $target = Surface::link('loans.show', $loan);
+        // the page of the loan, unless the page that added it stays ("stay": the picker on the loan,
+        // its form and the issue); on the kiosk (no loan page) always the page that added it
+        $target = $request->boolean('stay') ? null : Surface::link('loans.show', $loan);
 
         return ($target ? redirect($target) : back())->with('success', "{$item->number} {$item->name} ist in der Buchung.");
     }

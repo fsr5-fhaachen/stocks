@@ -106,16 +106,35 @@
       >
     </div>
   </form>
+
+  <!-- positions change at once, apart from "Speichern" -->
+  <UiAlert
+    v-if="summary && positionErrors.length"
+    type="error"
+    class="mt-6 max-w-3xl"
+    >{{ positionErrors.join(" ") }}</UiAlert
+  >
+  <LoansPositionsCard
+    v-if="summary && positions"
+    class="mt-6 max-w-3xl"
+    :loan="summary"
+    :positions="positions"
+    :take-off-reasons="takeOffReasons ?? []"
+  />
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { useForm } from "@inertiajs/vue3";
-import type { Contact } from "../../http";
+import { computed, ref } from "vue";
+import { useForm, usePage } from "@inertiajs/vue3";
+import type { Contact, LoanSummary } from "../../http";
 import LoansContactPicker from "../../components/ContactPicker.vue";
+import LoansPositionsCard, {
+  type Position,
+} from "../../components/PositionsCard.vue";
 
 /**
- * Form of a loan. A new loan starts as draft; its positions are added on its page.
+ * Form of a loan. A new loan starts as draft; its positions are added on its page. An existing
+ * loan shows its positions below the form, they change at once (as on its page).
  */
 const props = defineProps<{
   loan: {
@@ -138,11 +157,23 @@ const props = defineProps<{
   events: Option[];
   members: Option[];
   councils: Option[];
+  // existing loan: its summary and positions
+  summary?: LoanSummary;
+  positions?: Position[];
+  takeOffReasons?: Option[];
 }>();
 
 // after the issue kind, time and persons are fixed (the contract names them)
 const fixed =
   !props.isNew && !["draft", "confirmed"].includes(props.loan.status ?? "");
+
+// refused changes of positions (ChangePositions)
+const page = usePage<SharedProps>();
+const positionErrors = computed(() =>
+  ["item", "quantity", "reason"]
+    .map((key) => page.props.errors?.[key])
+    .filter(Boolean),
+);
 
 const responsible = ref<Contact | null>(props.loan.responsible);
 const borrower = ref<Contact | null>(props.loan.borrower);

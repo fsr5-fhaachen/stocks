@@ -119,13 +119,13 @@ class LoanController extends Controller
     {
         $loan->load(['borrower.council', 'responsible.council', 'responsible.faculty.council', 'borrower.faculty.council', 'responsibleUser', 'issuer', 'event', 'creator', 'archiver', 'documents.signatures']);
         $canManage = $request->user()->can('loans.manage');
-        $checks = $loan->status->isOpen() ? $availability->forLoan($loan) : [];
+        $checks = $this->checks($loan, $availability);
         // signed papers carry contact data and signatures: only for those who issue or manage
         $documentsVisible = self::canSeeDocuments($request->user());
 
         return Inertia::render('Loans::Loans/Show', [
             // "Verbraucht" or "Ausmustern" of pieces of a bulk position before the issue
-            'takeOffReasons' => array_values(array_filter(RetireReason::options(), fn (array $option) => $option['value'] !== RetireReason::Merged->value)),
+            'takeOffReasons' => $this->takeOffReasons(),
             'loan' => [
                 ...$loan->summary(),
                 ...$loan->only(['purpose', 'notes', 'cancelled_reason', 'defects_note']),
@@ -269,9 +269,9 @@ class LoanController extends Controller
     }
 
     /**
-     * Display the form of a loan.
+     * Display the form of a loan, with its positions (they change at once, apart from the form).
      */
-    public function edit(Loan $loan): Response
+    public function edit(Loan $loan, Availability $availability): Response
     {
         $loan->load(['borrower.council', 'responsible.council', 'responsible.faculty.council', 'borrower.faculty.council']);
 
@@ -284,6 +284,10 @@ class LoanController extends Controller
             'responsible' => $loan->responsible?->summary(true),
             'borrower' => $loan->borrower?->summary(true),
             'item_id' => null,
+        ], [
+            'summary' => $loan->summary(),
+            'positions' => $this->positions($loan, $this->checks($loan, $availability)),
+            'takeOffReasons' => $this->takeOffReasons(),
         ]);
     }
 
@@ -483,10 +487,12 @@ class LoanController extends Controller
      * Form of a loan.
      *
      * @param  array<string, mixed>  $values
+     * @param  array<string, mixed>  $extra  props beside the form, e.g. the positions of a loan
      */
-    private function form(?Loan $loan, array $values): Response
+    private function form(?Loan $loan, array $values, array $extra = []): Response
     {
         return Inertia::render('Loans::Loans/Form', [
+            ...$extra,
             'loan' => $values,
             'isNew' => $loan === null,
             'kinds' => LoanKind::options(),
@@ -514,6 +520,27 @@ class LoanController extends Controller
             'purpose' => ['nullable', 'string', 'max:200'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
+    }
+
+    /**
+     * Availability of the positions that can still change, by loan item id.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function checks(Loan $loan, Availability $availability): array
+    {
+        // what can still change: all positions until the issue, then the rest until the return time
+        return $loan->status->isOpen() || ($loan->status === LoanStatus::Issued && ! $loan->return_at->isPast()) ? $availability->forLoan($loan) : [];
+    }
+
+    /**
+     * Reasons to take pieces of a bulk position off before the issue ("verbraucht", "ausmustern").
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private function takeOffReasons(): array
+    {
+        return array_values(array_filter(RetireReason::options(), fn (array $option) => $option['value'] !== RetireReason::Merged->value));
     }
 
     /**

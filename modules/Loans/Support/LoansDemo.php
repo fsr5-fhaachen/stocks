@@ -341,6 +341,10 @@ class LoansDemo implements DemoPart
         $issued = $this->draft($issuedPickup, $this->demo->today->addDays(3)->setTime(12, 0), [$issuedBox, $issuedItem, ...($issuedBulk ? [[$issuedBulk, $issuedPieces]] : [])]);
         // no label of its own: the sheet holds exactly TestSheet::LABELS
         $this->issue($issued, $issuedPickup);
+        // added after the issue: rest that leaves with "Rest ausgeben" (Nachtrag)
+        if ($later = $this->takeLendable()) {
+            $this->tryTo(fn () => $this->positions->add($issued->refresh(), $later->load('condition')));
+        }
         $this->demo->label($issuedBox->number, $issuedBox->name, 'Box, ausgegeben: für die Rückgabe', "In {$issued->number}; im Scan-Tab „Rückgabe dieser Buchung“, gesperrt fürs Umlagern.");
         $this->demo->label($issuedItem->number, $issuedItem->name, 'Ausgegeben, zum Zurücknehmen', "Hakt in der Rückgabe von {$issued->number} ab.");
         $this->pageLoan = $issued;
@@ -357,7 +361,7 @@ class LoansDemo implements DemoPart
         $internal = $this->draft($internalPickup, $this->demo->today->addDays(2)->setTime(18, 0), [$internalItem], internal: true);
         $this->issue($internal, $internalPickup);
         // the place of this label on the sheet went to the borrower page (Phase 5)
-        $this->demo->label($issued->number, "Verleihseite {$issued->number}", 'Verleihseite ohne Anmeldung', 'Öffnet die Seite des Entleihers: Reiter Chat (eine ungelesene Antwort), Übersicht, Material zum Abhaken; offene Verlängerungsanfrage.', LoanPage::url($issued));
+        $this->demo->label($issued->number, "Verleihseite {$issued->number}", 'Verleihseite ohne Anmeldung', 'Öffnet die Seite des Entleihers: Reiter Chat (eine ungelesene Antwort), Übersicht, Material zum Abhaken mit einem Rest „kommt noch“; offene Verlängerungsanfrage.', LoanPage::url($issued));
 
         // one more issued loan with a partial return
         $partialItems = [$this->takeLendable(), $this->takeLendable()];
