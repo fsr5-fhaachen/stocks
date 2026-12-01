@@ -147,7 +147,7 @@ class ItemBatchTest extends TestCase
         $items = Item::factory()->count(2)->create();
         $current = $items[0]->condition;
         $other = ItemCondition::where('is_defect', false)->whereKeyNot($current->id)->firstOrFail();
-        $items[1]->update(['condition_id' => $other->id]);
+        $items[1]->forceFill(['condition_id' => $other->id])->save();
 
         $this->actingAs($this->admin())
             ->post('/inventory/batch/condition', ['ids' => $items->pluck('id')->all(), 'condition_id' => $current->id, 'reason' => 'Inventur'])
