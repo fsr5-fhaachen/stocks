@@ -138,6 +138,20 @@ class IssueTest extends LoansTestCase
         $this->assertSame(20, ItemStock::for($benches, $this->shelf)->quantity);
     }
 
+    public function test_a_box_that_leaves_with_the_loan_is_no_place_for_its_bulk_position(): void
+    {
+        $box = $this->item(['is_container' => true]);
+        $cups = $this->item(['kind' => 'bulk', 'quantity' => 20, 'unit' => 'Stück']);
+        app(StockBook::class)->transfer($this->admin(), $cups, $this->shelf, $box, 12);
+        $loan = $this->confirmed([$box, [$cups->refresh(), 5]], now()->subHour());
+        $admin = $this->admin();
+        $row = $loan->positions()->where('item_id', $cups->id)->firstOrFail();
+
+        $this->actingAs($admin)->get("/loans/{$loan->id}/issue")->assertInertia(fn ($page) => $page->where('rows', fn ($rows) => collect($rows)->firstWhere('id', $row->id)['sources'] === [ItemStock::for($cups, $this->shelf)->summary()]));
+        $this->actingAs($admin)->post("/loans/{$loan->id}/issue/check", ['row_id' => $row->id, 'quantity' => 5, 'from' => ItemStock::keyOf($box)])->assertSessionHasErrors(['from' => "Die Stücke in {$box->number} gehen schon mit der Box mit. Wähle eine andere Stelle."]);
+        $this->actingAs($admin)->post("/loans/{$loan->id}/issue/check", ['row_id' => $row->id, 'quantity' => 5, 'from' => ItemStock::keyOf($this->shelf)])->assertSessionHasNoErrors();
+    }
+
     public function test_the_places_of_a_bulk_position_start_with_eingang_then_by_code(): void
     {
         $benches = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück']);

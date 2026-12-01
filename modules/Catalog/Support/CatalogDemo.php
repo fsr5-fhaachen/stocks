@@ -3,9 +3,11 @@
 namespace Modules\Catalog\Support;
 
 use App\Actions\Inventory\CreateItem;
+use App\Actions\Inventory\StockBook;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemCondition;
+use App\Models\ItemStock;
 use App\Support\Demo\DemoContext;
 use App\Support\Demo\DemoPart;
 use App\Support\Settings;
@@ -69,6 +71,7 @@ class CatalogDemo implements DemoPart
         private readonly AcceptRequest $accept,
         private readonly DeclineRequest $decline,
         private readonly Settings $settings,
+        private readonly StockBook $stock,
     ) {}
 
     /**
@@ -88,6 +91,7 @@ class CatalogDemo implements DemoPart
         try {
             $this->createEqualPieces();
             $this->release();
+            $this->createBoxOfOneBulkItem();
             $this->createRequests();
         } finally {
             Carbon::setTestNow();
@@ -151,6 +155,26 @@ class CatalogDemo implements DemoPart
                 }
             }
         }
+    }
+
+    /**
+     * A released box with public contents that holds only pieces of a released bulk item (half of
+     * its stock from a place): parts of it and a line of the same item make the whole box be taken
+     * (documentation/CATALOG.md#boxen-und-inhalt).
+     */
+    private function createBoxOfOneBulkItem(): void
+    {
+        $stock = ItemStock::query()->whereNotNull('location_id')->where('quantity', '>=', 20)
+            ->whereHas('item', fn ($query) => $query->active()->where('kind', 'bulk')->where('catalog_public', true))
+            ->orderBy('id')->first();
+        if ($stock === null) {
+            return;
+        }
+        $item = $stock->item;
+        $condition = ItemCondition::where('name', 'gut')->firstOrFail();
+        $box = $this->createItem->handle($this->demo->actor, ['name' => "Kiste {$item->name}", 'kind' => 'single', 'is_container' => true], $condition, $stock->location, $stock->location);
+        $box->forceFill(['catalog_public' => true, 'public_contents' => true])->saveQuietly();
+        $this->stock->transfer($this->demo->actor, $item, $stock->location, $box, intdiv($stock->quantity, 2), 'Kiste gepackt');
     }
 
     /**

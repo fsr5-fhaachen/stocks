@@ -38,8 +38,8 @@
       <UiStepper
         v-if="editable"
         :model-value="line.quantity"
-        :label="`Menge ${name}`"
-        hide-label
+        :label="line.from_boxes.length ? 'Einzeln dazu' : `Menge ${name}`"
+        :hide-label="!line.from_boxes.length"
         :min="1"
         :max="Math.max(1, line.max)"
         :unit="line.kind === 'bulk' ? (line.unit ?? 'Stück') : null"
@@ -70,7 +70,9 @@ import type { CartLine } from "../http";
 
 /**
  * One line of the cart: preview (an icon if there is none or the link expired), name, quantity
- * and notes. Lines that come with a chosen box or are gone have no quantity to change.
+ * and notes. Lines that come with a chosen box or are gone have no quantity to change. When chosen
+ * boxes bring pieces of the entry too, the quantity is what comes on top ("Einzeln dazu") and a
+ * note shows the sum.
  */
 const props = defineProps<{ line: CartLine; name: string; small?: boolean }>();
 defineEmits<{ quantity: [value: number]; remove: [] }>();
