@@ -46,7 +46,7 @@ class SelectionCheck
      * boxes are named only if they are entries of the portal or parts were chosen from them.
      *
      * @param  list<array{id: int, quantity: int, box?: int|null}>  $lines
-     * @return list<array{id: int, box: int|null, asked_ids: list<int>, name: string|null, kind: string|null, unit: string|null, total: int, free: int|null, max: int, quantity: int, photo: string|null, gone: bool, covered_by: int|null, from_boxes: list<array{id: int, name: string, quantity: int}>, loose: int, notes: list<array{type: string, text: string}>}>
+     * @return list<array{id: int, box: int|null, asked_ids: list<int>, name: string|null, kind: string|null, unit: string|null, total: int, free: int|null, max: int, quantity: int, photo: string|null, gone: bool, covered_by: int|null, from_boxes: list<array{id: int, name: string, quantity: int}>, loose: int, contents: list<array<string, mixed>>, notes: list<array{type: string, text: string}>}>
      */
     public function check(Portal $portal, array $lines, ?Carbon $from = null, ?Carbon $to = null): array
     {
@@ -72,7 +72,7 @@ class SelectionCheck
         return array_map(fn (array $line) => $line['entry'] ? $this->entryLine($line, $cover, $from, $to) : ($line['part'] ? $this->partLine($line, $cover, $from, $to) : [
             'id' => $line['asked_ids'][0], 'box' => $line['box'], 'asked_ids' => $line['asked_ids'], 'name' => null, 'kind' => null, 'unit' => null,
             'total' => 0, 'free' => null, 'max' => 0, 'quantity' => $line['quantity'], 'photo' => null, 'gone' => true, 'covered_by' => null,
-            'from_boxes' => [], 'loose' => $line['quantity'],
+            'from_boxes' => [], 'loose' => $line['quantity'], 'contents' => [],
             'notes' => [['type' => 'gone', 'text' => 'Nicht mehr im Verleih. Entferne die Zeile.']],
         ]), $resolved);
     }
@@ -244,6 +244,8 @@ class SelectionCheck
             'covered_by' => $coveredBy,
             'from_boxes' => array_map(fn (array $of) => ['id' => $of['id'], 'name' => $of['name'], 'quantity' => $of['quantity']], $brought),
             'loose' => $quantity,
+            // what a box brings, as on its page (only with "Inhalt öffentlich")
+            'contents' => $entry->kind() === 'box' && $entry->first()->public_contents ? $this->entries->contentsOf($entry->first()) : [],
             'notes' => $notes,
         ];
     }
@@ -292,6 +294,8 @@ class SelectionCheck
             'covered_by' => $coveredBy,
             'from_boxes' => [],
             'loose' => $quantity,
+            // a box chosen as a part: its contents (the box around it has public contents)
+            'contents' => $item->is_container ? $this->entries->contentsOf($item) : [],
             'notes' => $notes,
         ];
     }

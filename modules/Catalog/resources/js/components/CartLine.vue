@@ -48,6 +48,16 @@
       <p v-else-if="!line.gone" class="text-sm text-ink-muted">
         {{ line.quantity }} {{ line.unit ?? "Stück" }}
       </p>
+      <details
+        v-if="line.contents.length"
+        class="text-xs text-ink-muted"
+        :open="!small"
+      >
+        <summary class="cursor-pointer select-none">
+          Inhalt ({{ line.contents.length }})
+        </summary>
+        <CatalogBoxContents :contents="line.contents" class="mt-1" />
+      </details>
       <ul v-if="line.notes.length" class="space-y-1">
         <li v-for="note in line.notes" :key="note.text" class="text-xs">
           <UiBadge
@@ -67,12 +77,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { CartLine } from "../http";
+import CatalogBoxContents from "./BoxContents.vue";
 
 /**
  * One line of the cart: preview (an icon if there is none or the link expired), name, quantity
  * and notes. Lines that come with a chosen box or are gone have no quantity to change. When chosen
  * boxes bring pieces of the entry too, the quantity is what comes on top ("Einzeln dazu") and a
- * note shows the sum.
+ * note shows the sum. A box shows what is in it (only with public contents).
  */
 const props = defineProps<{ line: CartLine; name: string; small?: boolean }>();
 defineEmits<{ quantity: [value: number]; remove: [] }>();

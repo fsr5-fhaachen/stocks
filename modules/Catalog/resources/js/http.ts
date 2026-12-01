@@ -1,6 +1,7 @@
 /**
  * Small json requests of the public page (dashboard tile, free times of an entry).
  */
+import type { BoxContent } from "./components/BoxContents.vue";
 
 /**
  * Get json, null if the request failed.
@@ -73,5 +74,7 @@ export type CartLine = {
   // what chosen boxes and parts bring of an entry (they count towards its quantity), the rest
   from_boxes: { id: number; name: string; quantity: number }[];
   loose: number;
+  // what a chosen box brings (only boxes with public contents)
+  contents: BoxContent[];
   notes: { type: "covered" | "short" | "partial" | "gone"; text: string }[];
 };

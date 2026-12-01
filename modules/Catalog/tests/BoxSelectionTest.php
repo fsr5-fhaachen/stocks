@@ -79,6 +79,23 @@ class BoxSelectionTest extends CatalogTestCase
         $this->assertStringNotContainsString($box->number, json_encode($lines));
     }
 
+    public function test_a_chosen_box_shows_its_contents_only_if_they_are_public(): void
+    {
+        $box = $this->released(['name' => 'Partybox', 'is_container' => true, 'public_contents' => true]);
+        $this->item(['name' => 'Kabel', 'container_id' => $box->id, 'location_id' => null]);
+
+        $cups = $this->item(['name' => 'Becher', 'kind' => 'bulk', 'quantity' => 0, 'unit' => 'Stück']);
+        app(StockBook::class)->receive($this->admin(), $cups, 40, $box);
+
+        // single items and the pieces of bulk items in it
+        $line = $this->check([['id' => $box->id, 'quantity' => 1]])[0];
+        $this->assertSame(['Kabel', 'Becher'], array_column($line['contents'], 'name'));
+        $this->assertSame(40, $line['contents'][1]['quantity']);
+
+        $box->forceFill(['public_contents' => false])->save();
+        $this->assertSame([], $this->check([['id' => $box->id, 'quantity' => 1]])[0]['contents']);
+    }
+
     public function test_a_box_with_lent_contents_stays_free_with_a_note(): void
     {
         $box = $this->released(['name' => 'Partybox', 'is_container' => true]);
