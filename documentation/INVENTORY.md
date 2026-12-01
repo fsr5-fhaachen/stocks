@@ -60,7 +60,7 @@ Fünf Ebenen: Adresse → (Gebäude) → Raum → Lagerplatz → Fach. Das Gebä
 
 ## Gegenstände, Boxen, Mengenartikel
 
-**Im Verleih zeigen** (seit Phase 6, nur mit Modul `catalog`): zwei Häkchen „Öffentlicher Verleih“ und „Verleih für Fachschaftsräte“ in Formular und „Erfassen“, auf der Seite des Gegenstands als zwei Schalter (ein Klick genügt), „Freigabe setzen“ für die Auswahl der Liste, Filter „Freigabe“. Siehe [CATALOG.md](CATALOG.md#freigabe-an-gegenständen).
+**Im Verleih zeigen** (seit Phase 6, nur mit Modul `catalog`): zwei Häkchen „Öffentlicher Verleih“ und „Verleih für Fachschaftsräte“ in Formular und „Erfassen“, auf der Seite des Gegenstands je Portal Status „Online“ oder „Offline“ mit Knopf „Einschalten“ / „Ausschalten“, „Freigabe setzen“ für die Auswahl der Liste, Filter „Freigabe“. Siehe [CATALOG.md](CATALOG.md#freigabe-an-gegenständen).
 
 Ort und Stammplatz zeigen jeweils auf einen Standort **oder** eine Box (`location_id`/`container_id`, `home_location_id`/`home_container_id`), nie auf beides.
 
