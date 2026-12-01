@@ -25,7 +25,7 @@ class DuplicateTest extends TestCase
 
     /**
      * @param  list<string>|null  $contents
-     * @return array{renamed: string|null, items: list<Item>, short: list<string>}
+     * @return array{renamed: string|null, items: list<Item>, short: list<string>, photos: list<array{0: Item, 1: Item}>}
      */
     private function duplicate(Item $item, int $copies = 1, ?array $contents = null, bool $short = false, array $take = self::ALL, bool $numberNames = true): array
     {
@@ -220,5 +220,35 @@ class DuplicateTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertSessionHas('created', fn (array $created) => count($created) === 2 && $created[0]['name'] === 'Beamer 2');
         $this->assertSame(3, Item::where('name', 'like', 'Beamer %')->count());
+    }
+
+    public function test_a_home_anywhere_in_the_copied_box_points_to_its_copy(): void
+    {
+        $box = Item::factory()->container()->create(['name' => 'Kiste']);
+        $inner = Item::factory()->container()->at($box)->create(['name' => 'Fach']);
+        $microphone = Item::factory()->at($inner)->create(['name' => 'Mikrofon']);
+        $microphone->forceFill(['home_container_id' => $box->id])->save();
+        $stand = Item::factory()->at($box)->create(['name' => 'Stativ']);
+        $stand->forceFill(['home_container_id' => $inner->id])->save();
+
+        foreach ([self::ALL, []] as $take) {
+            $copy = $this->duplicate($box->fresh(), take: $take, numberNames: false)['items'][0];
+            $innerCopy = $copy->contents()->where('name', 'Fach')->firstOrFail();
+
+            $this->assertSame($copy->id, $innerCopy->contents()->where('name', 'Mikrofon')->value('home_container_id'));
+            $this->assertSame($innerCopy->id, $copy->contents()->where('name', 'Stativ')->value('home_container_id'));
+        }
+    }
+
+    public function test_photos_wait_for_the_commit(): void
+    {
+        $item = Item::factory()->create(['name' => 'Beamer']);
+
+        $result = $this->duplicate($item);
+
+        $this->assertSame([[$item->id, $result['items'][0]->id]], array_map(fn (array $pair) => [$pair[0]->id, $pair[1]->id], $result['photos']));
+        $this->assertSame(0, app(DuplicateItem::class)->copyPhotos($result['photos']));
+        $this->assertNull(DuplicateItem::photosMessage(0));
+        $this->assertStringContainsString('Bei 2 Kopien', (string) DuplicateItem::photosMessage(2));
     }
 }

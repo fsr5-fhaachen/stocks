@@ -2,6 +2,17 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Review Duplizieren: Sperren, Fotos nach dem Speichern, Löschen fragt die Module
+
+Review nach dem Merge (`reviews/review-duplizieren-2026-12-01.md` in den Projektdateien). Selbst entschieden, da Review-Korrekturen kein „Los“ brauchen:
+
+- **Bestandszeilen werden für Änderungen gesperrt gelesen** (`ItemStock::for(..., lock: true)` in `StockBook`). Grund: Unter MySQL liest eine Transaktion ohne Sperre ihren alten Schnappschuss; zwei gleichzeitige Kopien aus dem Eingang hätten Stücke erfunden. Verworfen: alle Mengenartikel vorab sperren (deckt die Mehrfachaktion nicht).
+- **Fotos der Kopien erst nach dem Speichern** (`DuplicateItem::copyPhotos`). Grund: kein Datei-Müll nach einem Abbruch, die Sperre der Artikelnummern hält nur so lange wie die Zeilen. Folge: Fällt der Speicher dabei aus, bleiben die Kopien ohne Fotos, die Meldung sagt es. Verworfen: Fotos in der Transaktion und Dateien beim Fehler löschen (hält die Nummernsperre weiter lang).
+- **Nummerieren sperrt den Namen ohne Zahl bis zum Speichern** (`ItemNames::locked`, Cache-Sperre). Verworfen: eindeutiger Index auf Namen (gleiche Namen sind erlaubt).
+- **Löschen fragt die Module** (`ItemInfoProvider::usedBy`): Ein Gegenstand in einem Verleih, auch im Entwurf, wird nur ausgemustert. Vorher brach das Löschen am Fremdschlüssel mit einem Fehler ab.
+- **Häkchen in der Liste mit jedem Recht der Leiste**, nicht nur mit `labels.print`. **Filter oder Suche leeren die Auswahl**, damit Ausmustern und Löschen nichts Unsichtbares treffen.
+- In der Mehrfachaktion zählt „nichts zu tun“ als übersprungen, Inhalt kommt beim Ausmustern vor seiner Box, ein Gegenstand in einer mitgewählten Box wird nicht doppelt dupliziert.
+
 ## 2026-12-01 · Duplizieren und Mehrfachaktionen in der Liste
 
 Antworten von Maurice auf die Rückfragen und den Entwurf (Übergabe in den Projektdateien, `stocks-kontext/artefakte/duplizieren-uebergabe.md`). Einzelheiten in [INVENTORY.md](INVENTORY.md#duplizieren).

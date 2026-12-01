@@ -22,6 +22,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Actions on the items chosen in the list (documentation/INVENTORY.md#mehrfachaktionen). Each
@@ -52,15 +53,18 @@ class ItemBatchController extends Controller
             'with_contents' => ['boolean'],
             'short' => ['boolean'],
         ]);
-        $items = $this->items($validated['ids']);
-        $bulk = $items->filter(fn (Item $item) => $item->isBulk());
-        $items = $items->reject(fn (Item $item) => $item->isBulk() || $item->isRetired());
+        $chosen = $this->items($validated['ids']);
+        $skipped = $chosen->filter(fn (Item $item) => $item->isBulk() || $item->isRetired());
+        $items = $chosen->diff($skipped);
+        $contents = $request->boolean('with_contents') ? null : [];
+        // with contents, an item in a chosen box comes along with the box's copy anyway
+        $inside = $contents === null ? $items->filter(fn (Item $item) => $this->liesInAny($item, $items)) : collect();
+        $items = $items->diff($inside);
         if ($items->isEmpty()) {
-            throw ValidationException::withMessages(['ids' => 'Unter den gewählten ist nichts, was sich duplizieren lässt (Mengenartikel gehen nicht).']);
+            throw ValidationException::withMessages(['ids' => 'Unter den gewählten ist nichts, was sich duplizieren lässt (Mengenartikel und Ausgemustertes gehen nicht).']);
         }
 
         $copies = (int) $validated['copies'];
-        $contents = $request->boolean('with_contents') ? null : [];
         $total = $items->sum(fn (Item $item) => $duplicate->plan($item, $copies, $contents)['items']);
         if ($total > DuplicateItem::MAX_ITEMS) {
             throw ValidationException::withMessages(['copies' => "Das wären {$total} neue Gegenstände, höchstens ".DuplicateItem::MAX_ITEMS.' gehen auf einmal.']);
@@ -68,7 +72,8 @@ class ItemBatchController extends Controller
 
         $count = 0;
         $lacking = [];
-        DB::transaction(function () use ($request, $duplicate, $items, $copies, $contents, $validated, &$count, &$lacking) {
+        $photos = [];
+        DB::transaction(function () use ($request, $duplicate, $items, $copies, $contents, $validated, &$count, &$lacking, &$photos) {
             foreach ($items as $item) {
                 $result = $duplicate->handle(
                     $request->user(),
@@ -82,15 +87,21 @@ class ItemBatchController extends Controller
                 );
                 $count += count($result['items']);
                 $lacking = [...$lacking, ...$result['short']];
+                $photos = [...$photos, ...$result['photos']];
             }
         });
+        $photosMissing = DuplicateItem::photosMessage($duplicate->copyPhotos($photos));
 
         return back()
             ->with('success', ($count === 1 ? '1 Gegenstand wurde' : "{$count} Gegenstände wurden").' angelegt, noch ohne Etikett.')
-            ->with('warning', $this->warning([
-                ...$bulk->map(fn (Item $item) => "{$item->number}: Mengenartikel lassen sich nicht duplizieren.")->all(),
-                ...($lacking ? ['Nicht genug im Eingang für '.implode(', ', array_unique($lacking)).': Die Kopien haben eine Sollmenge und zeigen „Mangel“.'] : []),
-            ]));
+            ->with('warning', implode(' ', array_filter([
+                $this->warning([
+                    ...$skipped->map(fn (Item $item) => "{$item->number}: ".($item->isBulk() ? 'Mengenartikel lassen sich nicht duplizieren.' : 'ausgemustert.'))->values()->all(),
+                    ...$inside->map(fn (Item $item) => "{$item->number}: kommt mit seiner Box mit.")->values()->all(),
+                ]),
+                $lacking ? 'Nicht genug im Eingang für '.implode(', ', array_unique($lacking)).': Die Kopien haben eine Sollmenge und zeigen „Mangel“.' : null,
+                $photosMissing,
+            ])) ?: null);
     }
 
     /**
@@ -114,11 +125,20 @@ class ItemBatchController extends Controller
             if ($item->isBulk()) {
                 throw ValidationException::withMessages(['item' => 'Mengenartikel lagert man je Stelle um.']);
             }
-            DB::transaction(function () use ($request, $moveItem, $item, $target, $mode) {
-                if ($mode !== 'home' && ! $item->place()?->is($target)) {
+            if ($item->isRetired()) {
+                throw ValidationException::withMessages(['item' => 'ausgemustert.']);
+            }
+            $there = $item->place()?->is($target) ?? false;
+            $home = $item->home()?->is($target) ?? false;
+            // nothing to do counts as skipped, like on the item's own page
+            if (($mode === 'place' && $there) || ($mode === 'home' && $home) || ($mode === 'both' && $there && $home)) {
+                throw ValidationException::withMessages(['item' => $mode === 'home' ? 'hat schon diesen Stammplatz.' : 'liegt schon dort.']);
+            }
+            DB::transaction(function () use ($request, $moveItem, $item, $target, $mode, $there, $home) {
+                if ($mode !== 'home' && ! $there) {
                     $moveItem->handle($request->user(), $item, $target);
                 }
-                if ($mode !== 'place') {
+                if ($mode !== 'place' && ! $home) {
                     Placement::check($item, $target, 'target');
                     $item->setHome($target);
                     $item->save();
@@ -155,7 +175,7 @@ class ItemBatchController extends Controller
 
         return $this->each($validated['ids'], 'geändert', function (Item $item) use ($request, $changeCondition, $condition, $validated) {
             if ($item->condition_id === $condition->id) {
-                return;
+                throw ValidationException::withMessages(['item' => 'hat schon diesen Zustand.']);
             }
             if ($condition->is_defect && ! $item->condition->is_defect) {
                 $this->ensureNotBooked($item, 'als defekt markieren');
@@ -189,7 +209,8 @@ class ItemBatchController extends Controller
         ]);
         $reason = RetireReason::from($validated['reason']);
 
-        return $this->each($validated['ids'], 'ausgemustert', function (Item $item) use ($request, $retireItem, $reason, $validated) {
+        // contents before their boxes: a box whose contents are retired in the same run is empty then
+        return $this->each($validated['ids'], 'ausgemustert', contentsFirst: true, action: function (Item $item) use ($request, $retireItem, $reason, $validated) {
             if ($item->isBulk()) {
                 throw ValidationException::withMessages(['item' => 'Mengenartikel mustert man je Stelle aus.']);
             }
@@ -241,21 +262,72 @@ class ItemBatchController extends Controller
     }
 
     /**
+     * Check if the item lies in one of the boxes, on any level.
+     *
+     * @param  Collection<int, Item>  $boxes
+     */
+    private function liesInAny(Item $item, Collection $boxes): bool
+    {
+        $ids = $boxes->where('is_container', true)->modelKeys();
+
+        return $ids !== [] && array_intersect($this->boxesAround($item), $ids) !== [];
+    }
+
+    /**
+     * How many of the chosen items lie around the item, for contents before their boxes.
+     *
+     * @param  Collection<int, Item>  $items
+     */
+    private function depthIn(Item $item, Collection $items): int
+    {
+        return count(array_intersect($this->boxesAround($item), $items->modelKeys()));
+    }
+
+    /**
+     * Ids of the boxes the item lies in, the nearest first.
+     *
+     * @return list<int>
+     */
+    private function boxesAround(Item $item): array
+    {
+        $ids = [];
+        $box = $item->container_id;
+        // the limit only protects against broken data
+        while ($box !== null && count($ids) < 20) {
+            $ids[] = $box;
+            $box = Item::whereKey($box)->value('container_id');
+        }
+
+        return $ids;
+    }
+
+    /**
      * Run an action on each chosen item; what fails is skipped and named with its reason.
      *
      * @param  list<int>  $ids
      * @param  Closure(Item): mixed  $action
      */
-    private function each(array $ids, string $done, Closure $action): RedirectResponse
+    private function each(array $ids, string $done, Closure $action, bool $contentsFirst = false): RedirectResponse
     {
+        $items = $this->items($ids);
+        if ($contentsFirst) {
+            $items = $items->sortByDesc(fn (Item $item) => $this->depthIn($item, $items))->values();
+        }
+
         $count = 0;
         $skipped = [];
-        foreach ($this->items($ids) as $item) {
+        foreach ($items as $item) {
             try {
                 $action($item);
                 $count++;
             } catch (ValidationException $exception) {
-                $skipped[] = "{$item->number}: ".Arr::first(Arr::flatten($exception->errors()));
+                $message = (string) Arr::first(Arr::flatten($exception->errors()));
+                // most actions name the item themselves
+                $skipped[] = str_starts_with($message, $item->number) ? $message : "{$item->number}: {$message}";
+            } catch (Throwable $exception) {
+                // one item that fails does not stop the others; what was done stays done
+                report($exception);
+                $skipped[] = "{$item->number}: unerwarteter Fehler, bitte am Gegenstand versuchen.";
             }
         }
 

@@ -3,6 +3,10 @@
 namespace App\Support\Inventory;
 
 use App\Models\Item;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -11,7 +15,8 @@ use Illuminate\Validation\ValidationException;
  *
  * A name ends in a number when its last word is a number ("Rechner 3"); the rest is its stem.
  * Numbers in use are those of active items with the same stem; retired items free their number.
- * Free numbers are filled from the smallest up, gaps first (decision of 01.12.2026).
+ * Free numbers are filled from the smallest up, gaps first (decision of 01.12.2026). Runs that
+ * number names hold a lock on the stem (locked()), so two at once never hand out the same number.
  */
 class ItemNames
 {
@@ -19,6 +24,68 @@ class ItemNames
      * Longest name of an item, see ItemInput::rules().
      */
     public const MAX_LENGTH = 150;
+
+    /**
+     * Seconds a lock on a stem lasts at most, also when a surrounding transaction is rolled back
+     * and the release after the commit never comes.
+     */
+    private const LOCK_SECONDS = 30;
+
+    /**
+     * Stems this process holds the lock of, until the commit; empty again after every run.
+     *
+     * @var array<string, true>
+     */
+    private static array $held = [];
+
+    /**
+     * Run a numbering with the stem of the name locked. Inside a transaction the lock stays until
+     * the commit: before, other runs would not see the new names yet.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $run
+     * @return T
+     *
+     * @throws ValidationException
+     */
+    public static function locked(string $name, Closure $run): mixed
+    {
+        [$stem] = self::split($name);
+        $key = 'item-names:'.md5(mb_strtolower($stem));
+        // the same request already holds it (several items of one stem chosen in the list)
+        if (isset(self::$held[$key])) {
+            return $run();
+        }
+
+        $lock = Cache::lock($key, self::LOCK_SECONDS);
+        try {
+            $lock->block(self::LOCK_SECONDS / 2);
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages(['name' => 'Gerade werden Gegenstände mit diesem Namen angelegt. Versuch es gleich noch einmal.']);
+        }
+        self::$held[$key] = true;
+        $release = function () use ($key, $lock): void {
+            unset(self::$held[$key]);
+            $lock->release();
+        };
+
+        try {
+            $result = $run();
+        } catch (\Throwable $exception) {
+            $release();
+
+            throw $exception;
+        }
+        if (DB::transactionLevel() > 0) {
+            DB::afterCommit($release);
+            DB::afterRollBack($release);
+        } else {
+            $release();
+        }
+
+        return $result;
+    }
 
     /**
      * Stem and number of a name: "Rechner 3" → ["Rechner", 3], "Rechner" → ["Rechner", null].

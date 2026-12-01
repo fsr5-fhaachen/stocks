@@ -1,11 +1,14 @@
 <template>
-  <!-- on phones above the bar at the bottom, like the buttons of the capture -->
+  <!-- on phones fixed above the bar at the bottom (the list leaves room for it), on wider screens
+       above the list, sticking to the top while scrolling -->
   <div
     v-if="selected.length"
-    class="sticky bottom-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+0.5rem)] z-10 mb-4 space-y-2 rounded-lg bg-surface/95 p-3 shadow ring-1 ring-line backdrop-blur lg:top-4 lg:bottom-auto"
+    role="region"
+    aria-label="Auswahl"
+    class="fixed inset-x-4 bottom-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+0.5rem)] z-10 space-y-2 rounded-lg bg-surface/95 p-3 shadow ring-1 ring-line backdrop-blur lg:sticky lg:inset-x-auto lg:top-4 lg:bottom-auto lg:mb-4"
   >
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span class="text-sm font-semibold"
+      <span class="text-sm font-semibold" aria-live="polite"
         >{{ selected.length }} ausgewählt</span
       >
       <UiButton variant="ghost" size="sm" @click="selected = []">
@@ -184,7 +187,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useForm, usePage } from "@inertiajs/vue3";
 
 /**
@@ -202,7 +205,7 @@ type Action =
   | "retire"
   | "delete";
 
-defineProps<{
+const props = defineProps<{
   categories: Option[];
   conditions: Option[];
   retireReasons: Option[];
@@ -315,6 +318,9 @@ const open = (action: Action) => {
   form.clearErrors();
   // a retire reason must be one of the list, the condition reason is free text
   form.reason = action === "retire" ? "defective" : "";
+  // the select shows no empty choice: start with the first condition
+  form.condition_id =
+    (props.conditions[0]?.value as number | undefined) ?? null;
   current.value = action;
 };
 
@@ -333,8 +339,31 @@ const submitLabel = computed(
       delete: "Löschen",
     })[current.value ?? "category"],
 );
-const firstError = computed(
-  () => form.errors.short ?? form.errors.ids ?? form.errors.item ?? null,
+// fields that show their own error; any other error (also of a select, which shows none) goes
+// to the alert, so a refused request never stays silent
+const shown: Partial<Record<Action, string[]>> = {
+  duplicate: ["copies"],
+  move: ["target_code", "mode"],
+  category: ["category_id"],
+  condition: ["condition_id", "reason"],
+  retire: ["reason", "note"],
+};
+const firstError = computed(() => {
+  const errors = form.errors as Record<string, string | undefined>;
+  const own = shown[current.value ?? "delete"] ?? [];
+  return (
+    errors.short ??
+    errors.ids ??
+    errors.item ??
+    Object.entries(errors).find(([key]) => !own.includes(key))?.[1] ??
+    null
+  );
+});
+
+// a shortage confirmed for other numbers would book more than was shown
+watch(
+  () => [form.copies, form.with_contents],
+  () => form.clearErrors("short"),
 );
 
 // only the fields of the action go to the server

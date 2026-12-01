@@ -101,6 +101,11 @@
         {{ preview?.max_items }} gehen auf einmal.
       </UiAlert>
       <UiAlert v-if="firstError" type="error" :message="firstError" />
+      <UiAlert
+        v-else-if="previewError"
+        type="warning"
+        :message="previewError"
+      />
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-ink-muted">
@@ -109,10 +114,12 @@
         </p>
         <UiButton
           type="submit"
-          :disabled="form.processing || !preview || tooMany"
+          :disabled="
+            form.processing || loading || (!preview && !previewError) || tooMany
+          "
         >
           {{
-            preview?.short.length
+            preview?.short.length || form.errors.short
               ? "Trotzdem erstellen, Sollmenge festlegen"
               : form.copies === 1
                 ? "Kopie anlegen"
@@ -230,12 +237,13 @@ const preview = ref<Preview | null>(null);
 const tooMany = computed(
   () => !!preview.value && preview.value.items > preview.value.max_items,
 );
+// the condition shows its own error, every other one goes to the alert
 const firstError = computed(
   () =>
     form.errors.short ??
-    form.errors.item ??
-    form.errors.photos ??
-    form.errors.name ??
+    Object.entries(form.errors as Record<string, string | undefined>).find(
+      ([key]) => key !== "condition_id",
+    )?.[1] ??
     null,
 );
 
@@ -245,30 +253,53 @@ const xsrfToken = () =>
   );
 let timer: ReturnType<typeof setTimeout> | undefined;
 let request = 0;
+// while a preview loads, the one shown may belong to other numbers: no submit until it is fresh
+const loading = ref(true);
+const previewError = ref<string | null>(null);
 const loadPreview = () => {
   clearTimeout(timer);
+  loading.value = true;
+  // a shortage confirmed for other numbers would book more than was shown
+  form.clearErrors("short");
   timer = setTimeout(async () => {
     const current = ++request;
-    const response = await fetch(
-      `/inventory/items/${props.item.id}/duplicate/preview`,
-      {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          "X-XSRF-TOKEN": xsrfToken(),
+    let response: Response | null = null;
+    try {
+      response = await fetch(
+        `/inventory/items/${props.item.id}/duplicate/preview`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            "X-XSRF-TOKEN": xsrfToken(),
+          },
+          body: JSON.stringify({
+            copies: form.copies ?? 1,
+            number_names: form.number_names,
+            contents: props.item.contents.length ? form.contents : null,
+          }),
         },
-        body: JSON.stringify({
-          copies: form.copies ?? 1,
-          number_names: form.number_names,
-          contents: props.item.contents.length ? form.contents : null,
-        }),
-      },
-    );
-    // an older answer that comes late must not replace a newer one
-    if (current === request && response.ok) {
-      preview.value = await response.json();
+      );
+    } catch {
+      // no connection: handled like a refused answer below
     }
+    // an older answer that comes late must not replace a newer one
+    if (current !== request) {
+      return;
+    }
+    loading.value = false;
+    if (response?.ok) {
+      preview.value = await response.json();
+      previewError.value = null;
+      return;
+    }
+    // without a preview the server still checks everything when creating
+    preview.value = null;
+    previewError.value =
+      response?.status === 419 || response?.status === 401
+        ? "Die Sitzung ist abgelaufen. Lade die Seite neu."
+        : "Die Vorschau ließ sich nicht laden. Anlegen geht trotzdem, der Server prüft alles.";
   }, 250);
 };
 watch(() => [form.copies, form.number_names, form.contents], loadPreview, {
@@ -281,8 +312,10 @@ const submit = () =>
     .transform((data) => ({
       ...data,
       contents: props.item.contents.length ? data.contents : null,
-      // the dialog showed what "Eingang" lacks: the button says "trotzdem"
-      short: (preview.value?.short.length ?? 0) > 0,
+      // the dialog showed what "Eingang" lacks for exactly these numbers: the button says "trotzdem"
+      short:
+        !loading.value &&
+        ((preview.value?.short.length ?? 0) > 0 || !!form.errors.short),
     }))
     .post(`/inventory/items/${props.item.id}/duplicate`, {
       preserveScroll: true,

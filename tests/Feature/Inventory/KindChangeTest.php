@@ -102,6 +102,11 @@ class KindChangeTest extends TestCase
             {
                 return [];
             }
+
+            public function usedBy(Item $item): ?string
+            {
+                return null;
+            }
         };
         app()->instance($provider::class, $provider);
         app(ItemExtensions::class)->addInfo($provider::class);

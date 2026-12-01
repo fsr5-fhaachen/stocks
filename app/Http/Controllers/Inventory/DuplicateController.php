@@ -78,6 +78,7 @@ class DuplicateController extends Controller
             $request->boolean('short'),
         );
 
+        $photosMissing = DuplicateItem::photosMessage($this->duplicate->copyPhotos($result['photos']));
         $count = count($result['items']);
         $message = ($count === 1 ? '1 Gegenstand wurde' : "{$count} Gegenstände wurden").' angelegt, noch ohne Etikett.';
         if ($result['renamed'] !== null) {
@@ -86,7 +87,10 @@ class DuplicateController extends Controller
 
         return back()
             ->with('success', $message)
-            ->with('warning', $result['short'] !== [] ? 'Nicht genug im Eingang für '.implode(', ', $result['short']).': Die Kopien haben eine Sollmenge und zeigen „Mangel“.' : null)
+            ->with('warning', implode(' ', array_filter([
+                $result['short'] !== [] ? 'Nicht genug im Eingang für '.implode(', ', $result['short']).': Die Kopien haben eine Sollmenge und zeigen „Mangel“.' : null,
+                $photosMissing,
+            ])) ?: null)
             ->with('created', array_map(fn (Item $new) => $new->only(['id', 'number', 'name']), $result['items']));
     }
 }

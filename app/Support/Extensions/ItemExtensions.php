@@ -253,6 +253,21 @@ class ItemExtensions
     }
 
     /**
+     * Why a module keeps records of the item, so it can not be deleted; null if none does.
+     * Modules that are off are asked too: their records stay in the database.
+     */
+    public function usedBy(Item $item): ?string
+    {
+        foreach ($this->providers as $provider) {
+            if (($reason = app($provider['class'])->usedBy($item)) !== null) {
+                return $reason;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Ask before an action that takes the item from a booking: without "confirmed" the action
      * stops with the bookings as error "confirm", the page asks and sends it again confirmed.
      *

@@ -341,7 +341,8 @@ class InventoryDemo implements DemoPart
         $cables = $this->createBulk($demo, 'Kabel', null, 12);
         $this->stock->transfer($demo->actor, $cables, null, $box, 4);
         $this->stock->setTarget($cables, $box, 4);
-        $this->duplicateItem->handle($demo->actor, $box, 1, $this->conditions['gut'], array_fill_keys(DuplicateItem::TAKE, true), null, true);
+        $copy = $this->duplicateItem->handle($demo->actor, $box, 1, $this->conditions['gut'], array_fill_keys(DuplicateItem::TAKE, true), null, true);
+        $this->duplicateItem->copyPhotos($copy['photos']);
     }
 
     /**

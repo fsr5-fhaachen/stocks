@@ -133,7 +133,7 @@ class StockBook
             if ($quantity < 0) {
                 throw ValidationException::withMessages(['quantity' => 'Die Menge darf nicht negativ sein.']);
             }
-            $stock = ItemStock::for($item, $at);
+            $stock = ItemStock::for($item, $at, lock: true);
             $difference = $quantity - $stock->quantity;
             if ($difference === 0) {
                 return;
@@ -158,7 +158,7 @@ class StockBook
                 throw ValidationException::withMessages(['target_quantity' => 'Die Sollmenge muss mindestens 1 sein.']);
             }
             Placement::check($item, $at, 'at');
-            $stock = ItemStock::for($item, $at);
+            $stock = ItemStock::for($item, $at, lock: true);
             $stock->target_quantity = $target;
             $this->save($stock, $stock->quantity);
 
@@ -211,7 +211,7 @@ class StockBook
      */
     private function take(Item $item, Location|Item|null $from, int $quantity): void
     {
-        $stock = ItemStock::for($item, $from);
+        $stock = ItemStock::for($item, $from, lock: true);
         if ($stock->quantity < $quantity) {
             throw ValidationException::withMessages(['quantity' => self::notThereMessage($item, $from, $stock->quantity)]);
         }
@@ -220,7 +220,7 @@ class StockBook
 
     private function add(Item $item, Location|Item|null $to, int $quantity): ItemStock
     {
-        $stock = ItemStock::for($item, $to);
+        $stock = ItemStock::for($item, $to, lock: true);
         $this->save($stock, $stock->quantity + $quantity);
 
         return $stock;

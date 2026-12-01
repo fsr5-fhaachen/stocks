@@ -33,4 +33,11 @@ interface ItemInfoProvider
      * @return list<string>
      */
     public function reservations(Item $item): array;
+
+    /**
+     * Why the module still keeps records of the item (e.g. a loan that lists it, also a draft or an
+     * archived one), as a short reason; null if it keeps none. Such an item can not be deleted,
+     * only retired.
+     */
+    public function usedBy(Item $item): ?string;
 }
