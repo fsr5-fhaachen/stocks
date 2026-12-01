@@ -132,7 +132,7 @@ abstract class LoanEventNotification extends StocksNotification
 
     /**
      * Greeting of the borrower side: everyone the mail goes to (responsible person and a borrower
-     * that is another contact), e.g. "Hallo Erika Muster, hallo Fachschaft 5!".
+     * that is another contact), e.g. "Hallo Erika Muster, hallo FSR 5!".
      */
     private function greeting(): string
     {

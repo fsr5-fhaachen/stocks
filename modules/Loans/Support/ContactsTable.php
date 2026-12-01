@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Modules\Loans\Models\Contact;
 
 /**
- * List of contacts with their council and the number of loans.
+ * List of contacts with their faculty or council and the number of loans.
  */
 class ContactsTable extends Table
 {
@@ -17,7 +17,7 @@ class ContactsTable extends Table
      */
     protected function query(): Builder
     {
-        return Contact::query()->with('council')->withCount('loans');
+        return Contact::query()->with('council', 'faculty.council')->withCount('loans');
     }
 
     /**
@@ -45,7 +45,7 @@ class ContactsTable extends Table
      */
     protected function searchColumns(): array
     {
-        return ['name', 'email', 'phone', 'city', 'council.name'];
+        return ['name', 'email', 'phone', 'city', 'council.name', 'faculty.name'];
     }
 
     /**

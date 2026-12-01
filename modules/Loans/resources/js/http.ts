@@ -70,6 +70,7 @@ export type Contact = {
   zip?: string | null;
   city?: string | null;
   council_id?: number | null;
+  faculty_id?: number | null;
   notes?: string | null;
   address?: string;
   affiliation?: string;

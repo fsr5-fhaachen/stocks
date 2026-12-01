@@ -35,8 +35,21 @@
         />
       </div>
       <UiSelect
-        v-model="form.council_id"
+        v-if="facultyOptions.length"
+        v-model="form.faculty_id"
         label="Fachschaft"
+        :options="facultyOptions"
+        placeholder="keine"
+        @update:model-value="chooseFaculty"
+      />
+      <!-- with a faculty the council follows from it -->
+      <p v-if="form.faculty_id" class="text-sm text-ink-muted">
+        Fachschaftsrat: {{ councilName }}
+      </p>
+      <UiSelect
+        v-else
+        v-model="form.council_id"
+        label="Fachschaftsrat"
         :options="councils"
         placeholder="privat"
       />
@@ -53,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import { sendJson, type Contact } from "../http";
 
 const { url } = useSurface();
@@ -63,7 +76,8 @@ const { url } = useSurface();
  */
 const props = defineProps<{
   contact?: Contact | null;
-  councils: Option[];
+  // active councils, each with its active faculties
+  councils: (Option & { faculties?: Option[] })[];
   // name typed in the search field, taken over for a new contact
   name?: string;
 }>();
@@ -77,8 +91,31 @@ const form = reactive({
   zip: props.contact?.zip ?? "",
   city: props.contact?.city ?? "",
   council_id: (props.contact?.council_id ?? null) as number | null,
+  faculty_id: (props.contact?.faculty_id ?? null) as number | null,
   notes: props.contact?.notes ?? "",
 });
+// faculties as "Informatik (FSR 5)", sorted like the councils
+const facultyOptions = computed<(Option & { council: Option })[]>(() =>
+  props.councils.flatMap((council) =>
+    (council.faculties ?? []).map((faculty) => ({
+      value: faculty.value,
+      label: `${faculty.label} (${council.label})`,
+      council,
+    })),
+  ),
+);
+const councilName = computed(
+  () =>
+    facultyOptions.value.find((faculty) => faculty.value === form.faculty_id)
+      ?.council.label,
+);
+// the new value comes as argument: the model is not updated yet (see CLAUDE.md)
+const chooseFaculty = (value: string | number | null | undefined) => {
+  const council = facultyOptions.value.find((f) => f.value === value)?.council;
+  if (council) {
+    form.council_id = Number(council.value);
+  }
+};
 const errors = ref<Record<string, string>>({});
 const processing = ref(false);
 

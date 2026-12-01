@@ -20,6 +20,7 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property string|null $zip
  * @property string|null $city
  * @property int|null $council_id empty: private person
+ * @property int|null $faculty_id faculty ("Fachschaft"); sets council_id to its council when saved
  * @property string|null $notes
  */
 class Contact extends Model implements Auditable, AuditSubject
@@ -39,7 +40,7 @@ class Contact extends Model implements Auditable, AuditSubject
     /**
      * @var list<string>
      */
-    protected $fillable = ['name', 'email', 'phone', 'street', 'zip', 'city', 'council_id', 'notes'];
+    protected $fillable = ['name', 'email', 'phone', 'street', 'zip', 'city', 'council_id', 'faculty_id', 'notes'];
 
     /**
      * The audit of the deletion keeps no personal data, otherwise it would not be deleted.
@@ -54,6 +55,26 @@ class Contact extends Model implements Auditable, AuditSubject
         }
 
         return $data;
+    }
+
+    /**
+     * A contact with a faculty belongs to the council of the faculty: one source for "which council".
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Contact $contact) {
+            if ($contact->faculty_id !== null && $contact->isDirty('faculty_id', 'council_id')) {
+                $contact->council_id = Faculty::whereKey($contact->faculty_id)->value('council_id');
+            }
+        });
+    }
+
+    /**
+     * @return BelongsTo<Faculty, $this>
+     */
+    public function faculty(): BelongsTo
+    {
+        return $this->belongsTo(Faculty::class);
     }
 
     /**
@@ -111,11 +132,11 @@ class Contact extends Model implements Auditable, AuditSubject
     }
 
     /**
-     * Council name or "privat".
+     * Faculty with its council ("Informatik (FSR 5)"), the council alone or "privat".
      */
     public function affiliation(): string
     {
-        return $this->council?->name ?? 'privat';
+        return $this->faculty?->label() ?? $this->council?->name ?? 'privat';
     }
 
     /**
@@ -129,7 +150,7 @@ class Contact extends Model implements Auditable, AuditSubject
 
         return $withDetails ? [
             ...$summary,
-            ...$this->only(['email', 'phone', 'street', 'zip', 'city', 'council_id', 'notes']),
+            ...$this->only(['email', 'phone', 'street', 'zip', 'city', 'council_id', 'faculty_id', 'notes']),
             'address' => $this->address(),
             'affiliation' => $this->affiliation(),
             'missing' => $this->missingFields(),

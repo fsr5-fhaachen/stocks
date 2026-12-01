@@ -1,7 +1,7 @@
 <template>
   <UiPageHeader
     title="Verleih"
-    description="Leihvertrag, Verleiher, Puffer zwischen Buchungen, Buchungsnummern und Fachschaften."
+    description="Leihvertrag, Verleiher, Puffer zwischen Buchungen, Buchungsnummern und Nachrichten. Fachschaftsräte und Fachschaften stehen bei den Kontakten."
   />
 
   <div class="grid gap-6 lg:grid-cols-2">
@@ -159,65 +159,6 @@
     </form>
 
     <div class="space-y-6">
-      <UiCard
-        title="Fachschaften"
-        description="Kontakte gehören zu einer aktiven Fachschaft oder sind privat."
-        flush
-      >
-        <ul class="divide-y divide-line">
-          <li
-            v-for="council in councils"
-            :key="council.id"
-            class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6"
-          >
-            <span
-              :class="council.is_active ? '' : 'text-ink-muted line-through'"
-            >
-              {{ council.name }}
-              <span class="text-xs text-ink-muted"
-                >· {{ council.contacts_count }} Kontakte</span
-              >
-            </span>
-            <span class="flex gap-1">
-              <UiButton variant="ghost" size="sm" @click="toggle(council)">{{
-                council.is_active ? "Ausschalten" : "Einschalten"
-              }}</UiButton>
-              <UiButton
-                v-if="!council.contacts_count"
-                variant="ghost"
-                size="sm"
-                icon="trash"
-                :aria-label="`${council.name} löschen`"
-                @click="
-                  router.delete(`/loans/councils/${council.id}`, {
-                    preserveScroll: true,
-                  })
-                "
-              />
-            </span>
-          </li>
-        </ul>
-        <form
-          class="flex flex-wrap items-end gap-2 border-t border-line p-4 sm:px-6"
-          @submit.prevent="addCouncil"
-        >
-          <UiStepper
-            v-model="councilForm.number"
-            label="Nummer"
-            :min="1"
-            :max="999"
-            :error="councilForm.errors.number"
-          />
-          <UiInput
-            v-model="councilForm.name"
-            label="Name"
-            class="min-w-[12rem] flex-1"
-            :error="councilForm.errors.name"
-          />
-          <UiButton type="submit" icon="plus">Anlegen</UiButton>
-        </form>
-      </UiCard>
-
       <UiCard title="Vorschau mit Beispielwerten">
         <!-- html from the server: escaped text with headings and lists (ContractTemplate::render) -->
         <div
@@ -230,15 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { router, useForm } from "@inertiajs/vue3";
-
-type Council = {
-  id: number;
-  number: number;
-  name: string;
-  is_active: boolean;
-  contacts_count: number;
-};
+import { useForm } from "@inertiajs/vue3";
 
 /**
  * Settings of the loan module.
@@ -248,7 +181,6 @@ const props = defineProps<{
   isDefaultText: boolean;
   variables: { name: string; label: string }[];
   example: string;
-  councils: Council[];
   // messages with an extra text of their own
   mailTexts: { type: string; label: string }[];
 }>();
@@ -287,23 +219,6 @@ const form = useForm({
   reset_text: false,
 });
 const save = () => form.put("/loans/settings", { preserveScroll: true });
-
-const councilForm = useForm({ number: null as number | null, name: "" });
-const addCouncil = () =>
-  councilForm.post("/loans/councils", {
-    preserveScroll: true,
-    onSuccess: () => councilForm.reset(),
-  });
-const toggle = (council: Council) =>
-  router.put(
-    `/loans/councils/${council.id}`,
-    {
-      number: council.number,
-      name: council.name,
-      is_active: !council.is_active,
-    },
-    { preserveScroll: true },
-  );
 </script>
 
 <style scoped>

@@ -24,6 +24,8 @@ declare global {
       permissions: string[];
     } | null;
     navigation: NavigationSection[];
+    // keys of the active modules (logged in only), e.g. "loans", "catalog"
+    modules: string[];
     organization: {
       name: string;
       short_name: string;

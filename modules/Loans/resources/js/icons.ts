@@ -32,6 +32,7 @@ import {
   faRightFromBracket,
   faRotate,
   faRotateLeft,
+  faUsersRectangle,
   faWarehouse,
 } from "@fortawesome/free-solid-svg-icons";
 
@@ -72,5 +73,6 @@ export default [
   faRightFromBracket,
   faRotate,
   faRotateLeft,
+  faUsersRectangle,
   faWarehouse,
 ];

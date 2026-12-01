@@ -49,7 +49,7 @@ class ContactController extends Controller
             return response()->json([]);
         }
 
-        return response()->json(Contact::with('council')
+        return response()->json(Contact::with('council', 'faculty.council')
             ->where(fn (Builder $query) => $query->whereLike('name', "%{$search}%")->orWhereLike('email', "%{$search}%"))
             ->orderBy('name')->limit(10)->get()->map(fn (Contact $contact) => $contact->summary(true)));
     }
@@ -63,7 +63,7 @@ class ContactController extends Controller
         $contact = Contact::create($this->validated($request));
 
         return $request->wantsJson()
-            ? response()->json($contact->load('council')->summary(true), 201)
+            ? response()->json($contact->load('council', 'faculty.council')->summary(true), 201)
             : to_route('loans.contacts.show', $contact)->with('success', "{$contact->name} wurde angelegt.");
     }
 
@@ -73,7 +73,7 @@ class ContactController extends Controller
     public function show(Contact $contact): Response
     {
         return Inertia::render('Loans::Contacts/Show', [
-            'contact' => $contact->load('council')->summary(true),
+            'contact' => $contact->load('council', 'faculty.council')->summary(true),
             'loans' => $contact->allLoans()->with('responsible', 'responsibleUser', 'borrower')->limit(200)->get()->map(fn (Loan $loan) => $loan->summary()),
             'councils' => Council::options(),
             // what deleting means: how many loans and events keep the name, which loans are open
@@ -93,7 +93,7 @@ class ContactController extends Controller
         $contact->update($this->validated($request));
 
         return $request->wantsJson()
-            ? response()->json($contact->load('council')->summary(true))
+            ? response()->json($contact->load('council', 'faculty.council')->summary(true))
             : back()->with('success', "{$contact->name} wurde gespeichert.");
     }
 
@@ -120,6 +120,7 @@ class ContactController extends Controller
             'zip' => ['nullable', 'string', 'max:10'],
             'city' => ['nullable', 'string', 'max:100'],
             'council_id' => ['nullable', 'integer', 'exists:councils,id'],
+            'faculty_id' => ['nullable', 'integer', 'exists:faculties,id'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
     }

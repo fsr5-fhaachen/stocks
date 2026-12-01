@@ -115,7 +115,7 @@ class LoanController extends Controller
      */
     public function show(Request $request, Loan $loan, Availability $availability, LoanDocuments $documents, ConfirmLoan $confirmLoan, LoanPage $page, LoanPageData $pageData): Response
     {
-        $loan->load(['borrower.council', 'responsible.council', 'responsibleUser', 'issuer', 'event', 'creator', 'archiver', 'documents.signatures']);
+        $loan->load(['borrower.council', 'responsible.council', 'responsible.faculty.council', 'borrower.faculty.council', 'responsibleUser', 'issuer', 'event', 'creator', 'archiver', 'documents.signatures']);
         $canManage = $request->user()->can('loans.manage');
         $checks = $loan->status->isOpen() ? $availability->forLoan($loan) : [];
         // signed papers carry contact data and signatures: only for those who issue or manage
@@ -269,7 +269,7 @@ class LoanController extends Controller
      */
     public function edit(Loan $loan): Response
     {
-        $loan->load(['borrower.council', 'responsible.council']);
+        $loan->load(['borrower.council', 'responsible.council', 'responsible.faculty.council', 'borrower.faculty.council']);
 
         return $this->form($loan, [
             ...$loan->only(['id', 'number', 'event_id', 'responsible_user_id', 'purpose', 'notes']),

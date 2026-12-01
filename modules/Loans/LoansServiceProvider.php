@@ -25,6 +25,7 @@ use Modules\Loans\Http\LoanPageAccess;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
 use Modules\Loans\Models\Event;
+use Modules\Loans\Models\Faculty;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanExtensionRequest;
 use Modules\Loans\Support\LoanAwayItems;
@@ -96,6 +97,7 @@ class LoansServiceProvider extends ServiceProvider
         $navigation->add('loans', 'Rückgaben', 'loans.returns', 'rotate-left', 'loans.issue', self::KEY, order: 30);
         $navigation->add('loans', 'Veranstaltungen', 'loans.events.index', 'champagne-glasses', 'loans.view', self::KEY, order: 40);
         $navigation->add('loans', 'Kontakte', 'loans.contacts.index', 'address-book', 'loans.manage', self::KEY, order: 50);
+        $navigation->add('loans', 'Fachschaften', 'loans.contacts.settings', 'users-rectangle', 'loans.settings', self::KEY, order: 55);
         $navigation->add('admin', 'Verleih', 'loans.settings', 'file-signature', 'loans.settings', self::KEY, order: 48, group: 'settings');
 
         // the kiosk: one tile per task, with how much there is to do
@@ -118,7 +120,7 @@ class LoansServiceProvider extends ServiceProvider
         $items->addPublicBoxSection('Loans::PublicPackPin', PackPinSection::class, self::KEY);
         $demoData->add(LoansDemo::class, self::KEY, order: 50);
 
-        foreach ([Loan::class, Contact::class, Event::class, Council::class, LoanExtensionRequest::class] as $class) {
+        foreach ([Loan::class, Contact::class, Event::class, Council::class, Faculty::class, LoanExtensionRequest::class] as $class) {
             $auditSubjects->register($class);
         }
     }
