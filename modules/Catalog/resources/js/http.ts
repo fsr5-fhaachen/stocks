@@ -41,5 +41,34 @@ export type PortalInfo = { key: string; label: string; path: string };
 export type Selection = {
   from: string | null;
   to: string | null;
-  items: { id: number; name: string; quantity: number; max: number }[];
+  // "box": a part chosen from that box (id of the box entry)
+  items: SelectionItem[];
+};
+
+export type SelectionItem = {
+  id: number;
+  name: string;
+  quantity: number;
+  box?: number | null;
+};
+
+/**
+ * One line of the cart as the server checks it (route "<portal>/auswahl", SelectionCheck).
+ */
+export type CartLine = {
+  id: number;
+  box: number | null;
+  asked_ids: number[];
+  name: string | null;
+  kind: "single" | "bulk" | "box" | null;
+  unit: string | null;
+  total: number;
+  free: number | null;
+  max: number;
+  quantity: number;
+  photo: string | null;
+  gone: boolean;
+  // the chosen box this line comes with
+  covered_by: number | null;
+  notes: { type: "covered" | "short" | "partial" | "gone"; text: string }[];
 };

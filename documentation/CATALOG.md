@@ -9,6 +9,8 @@ Modul `catalog` (`modules/Catalog`, Phase 6): Startseite für Gäste, öffentlic
 - [Freigabe an Gegenständen](#freigabe-an-gegenständen)
 - [Katalog](#katalog)
 - [Freie Zeiten](#freie-zeiten)
+- [Boxen und Inhalt](#boxen-und-inhalt)
+- [Warenkorb](#warenkorb)
 - [Anfrage](#anfrage)
 - [Anfragen bearbeiten](#anfragen-bearbeiten)
 - [Einstellungen](#einstellungen)
@@ -37,17 +39,17 @@ Jedes Portal ist einzeln ein- und ausschaltbar (Einstellungen oder Kachel im Das
 
 Zwei Häkchen am Gegenstand, Fieldset „Im Verleih zeigen“ (Formular und „Erfassen“; auf der Seite des Gegenstands je Portal eine Zeile wie in der Kachel des Dashboards („Öffentlicher Verleih“ / „Verleih für Fachschaftsräte“, Abzeichen „Online“ oder „Offline“, Knopf „Einschalten“ / „Ausschalten“), ein Klick schaltet ein Portal um über `PUT /catalog/release`; ohne `inventory.edit` oder ausgemustert nur Anzeige): `catalog_public`, `catalog_councils` (Spalten im Kern, Migration des Kerns; ohne Modul ignoriert `ItemInput` sie). Mehrere auf einmal: Auswahl in der Gegenstandsliste, „Freigabe setzen“ (`PUT /catalog/release`, Recht `inventory.edit`; jeder Gegenstand einzeln, damit das Protokoll die Änderung zeigt). Filter „Freigabe“ in der Liste (`CatalogReleaseFilter`: öffentlich, für FSR, beide, keine).
 
-Im Katalog steht ein Gegenstand nur, wenn er freigegeben, nicht ausgemustert, nicht defekt und nicht in einer Box ist (`CatalogEntries::items()`). Gegenstände in Boxen zeigt die Box selbst als Inhalt.
+Im Katalog steht ein Gegenstand nur, wenn er freigegeben, nicht ausgemustert, nicht defekt und nicht vermisst ist (`CatalogEntries::items()`). Ein freigegebener Gegenstand in einer Box ist ein eigener Eintrag (oder ein Stück seiner Gruppe); die Box wird dabei nirgends genannt. Siehe [Boxen und Inhalt](#boxen-und-inhalt).
 
 ## Katalog
 
 **Einträge** (`CatalogEntry`): Einzelstücke mit gleichem Namen (ohne Groß- und Kleinschreibung) und gleicher Kategorie sind ein Eintrag mit Anzahl („15 Stehtische“). Mengenartikel und Boxen sind je ein Eintrag. Foto und Beschreibung kommen vom ersten Stück mit Foto. Die Kennung eines Eintrags ist die des ersten Stücks.
 
-**Seite des Katalogs** (`Catalog::Index`): oben feststehend Suche, Zeitraum (Fenster mit Abholung und Rückgabe) und Kategorien als Chips (Hauptkategorien; die gewählte zeigt ihre Unterkategorien). Raster mit 2 bis 5 Spalten; jede Karte mit Foto, Name, Kategorie, Abzeichen „x von y frei“ (mit Zeitraum) und rundem „+“ (44 Pixel). 24 Einträge je Seite. Unten eine Leiste „n Positionen gewählt · Anfrage“. Nichts gefunden: Hinweis mit Link zur freien Anfrage.
+**Seite des Katalogs** (`Catalog::Index`): oben feststehend Suche, Zeitraum (Fenster mit Abholung und Rückgabe) und Kategorien als Chips (Hauptkategorien; die gewählte zeigt ihre Unterkategorien). Raster mit 2 bis 4 Spalten; jede Karte mit Foto, Name, Kategorie, Abzeichen „x von y frei“ (mit Zeitraum) und rundem „+“ (44 Pixel). 24 Einträge je Seite. Rechts der [Warenkorb](#warenkorb) (ab `lg`), am Handy unten eine Leiste „n Positionen gewählt · Warenkorb“, die ihn als Fenster öffnet. Nichts gefunden: Hinweis mit Link zur freien Anfrage.
 
-**Auswahl:** Zeitraum und Positionen liegen im Browser (`sessionStorage`, je Portal, `selection.ts`), ohne Konto und ohne Cookie. Katalog, Seite eines Eintrags und Anfrage teilen sie.
+**Auswahl:** Zeitraum und Positionen (Kennung, Name, Menge, bei Teilen einer Box die Box) liegen im Browser (`sessionStorage`, je Portal und Tab, `selection.ts`), ohne Konto und ohne Cookie. Katalog, Seite eines Eintrags und Anfrage teilen sie über `useCart()` (`cart.ts`).
 
-**Seite eines Eintrags** (`Catalog::Item`): Fotos, Beschreibung, Menge insgesamt und frei im Zeitraum, Inhalt einer Box mit allen Boxen darin (nur mit „Inhalt öffentlich“ der Box), Menge wählen und „Zur Anfrage“, freie Zeiten.
+**Seite eines Eintrags** (`Catalog::Item`): Fotos, Beschreibung, Menge insgesamt und frei im Zeitraum, Inhalt einer Box mit allen Boxen darin und den Bestandteilen je Teil (nur mit „Inhalt öffentlich“ der Box; ohne defekte und vermisste Teile), dort „Ganze Box“ oder „Einzelne Teile“ (Häkchen, bei Mengenartikeln Anzahl), Menge wählen und „In den Warenkorb“, freie Zeiten, rechts der Warenkorb. Ein alter Link mit der Kennung eines anderen Stücks der Gruppe leitet auf die aktuelle um.
 
 Katalog und Eintragsseite: 120 Aufrufe je Minute und Adresse. Gäste sehen nur Name, Kategorie, Beschreibung, Einheit, Anzahl, Fotos und freie Zeiten (`CatalogEntries::fields()`), nie Nummern, Orte, Buchungen oder Namen.
 
@@ -56,6 +58,22 @@ Katalog und Eintragsseite: 120 Aufrufe je Minute und Adresse. Gäste sehen nur N
 Wie viel frei ist, rechnet `Availability` des Verleihs (bestätigte und ausgegebene Buchungen belegen, Entwürfe nicht; Puffer aus den Einstellungen). Die Zahlen der Katalogseite sind 60 Sekunden gecacht.
 
 Die Balken der Eintragsseite (`AvailabilityBar`) zeigen eine Woche, je Tag ein Balken von 0 bis 24 Uhr: grün frei, gelb teils belegt, rot belegt, darunter die Zeiten als Text („14:00–18:00: 2 von 5 Stück frei“). Woche vor und zurück. Der Puffer zwischen zwei Buchungen zählt als belegt. Daten von `GET <portal>/frei` (`AvailabilityBars`): nur Zeitspannen mit belegter Menge, höchstens sechs Wochen je Abfrage, 60 Abfragen je Minute. Eine überfällige Buchung belegt bis jetzt plus Puffer.
+
+## Boxen und Inhalt
+
+Eine Box und was in ihr liegt können beide freigegeben sein (Entscheidung von Maurice, 01.12.2026). Regeln, in `Support/SelectionCheck` für Warenkorb, Senden, Ansicht der Mitglieder und Annehmen:
+
+- **Box gebucht:** was in ihr liegt (auch in Boxen darin, auch Stücke von Mengenartikeln) ist in der Zeit belegt (`Availability`).
+- **Etwas aus der Box gebucht:** die Box bleibt frei, der Rest kann verliehen werden; Warenkorb und Mitglieder sehen „Teilweise verliehen“ (`Availability::check()['incomplete']`).
+- **Box und Teil im selben Warenkorb:** die ganze Box gewinnt. Ein Teil aus ihr (oder ein Eintrag, dessen Stücke in ihr liegen) steht eingerückt unter der Box mit „Kommt mit der Box mit“; bei gleichen Stücken zählt die Zeile nur die Stücke außerhalb der Box („In … sind noch 2 weitere, sie kommen mit der Box“). Eine gewählte Box in einer gewählten Box kommt mit.
+- **Einzelne Teile einer Box** (nur Boxen mit „Inhalt öffentlich“): Zeile mit der Box (`box` = Kennung der Box), gespeichert als „Name (aus „Box“)“. Bestandteile eines Teils gehen immer komplett mit, sie sind nicht einzeln wählbar. Die eigenen Bestandteile der Box gehen nur mit der ganzen Box.
+- **Annehmen** bucht erst die Boxen (äußere vor inneren), dann den Rest: was eine Box schon bringt, wird nicht noch einmal gebucht, sondern als Hinweis gemeldet; bei gleichen Stücken erst freie lose, dann freie aus Boxen, dann belegte.
+
+## Warenkorb
+
+Eine Komponente `CatalogCart` an drei Stellen: rechts neben Katalog und Eintragsseite (ab `lg`, klebt beim Scrollen, Liste scrollt in sich), am Handy als Fenster aus der unteren Leiste, im ersten Schritt der Anfrage. Je Zeile Vorschaubild (sonst Symbol), Name, Menge (Stepper bis zur Höchstmenge), Entfernen und Hinweise: „Teilweise verliehen“, „In dieser Zeit sind nur x frei“ / „belegt“ (blockiert nicht), „Nicht mehr im Verleih“ (blockiert „Weiter“). Höchstens 50 Zeilen.
+
+Die Zeilen prüft der Server bei jeder Änderung (300 ms entprellt): `GET <portal>/auswahl` (`CatalogController::selection`, `SelectionCheck::check()`, 60 je Minute) mit `items[i][id|quantity|box]`, `from`, `to`. Er liefert die aktuelle Kennung (zwei Zeilen eines Eintrags werden eine), Name, Art, Gesamt, frei, Höchstmenge, ein frisch signiertes Vorschaubild (im Browser wird keins gespeichert, die Links laufen nach 60 Minuten ab), die Box, mit der die Zeile kommt, und Hinweise. Nie Nummern, Orte oder Buchungen.
 
 ## Anfrage
 
