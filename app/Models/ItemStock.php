@@ -81,11 +81,13 @@ class ItemStock extends Model
     }
 
     /**
-     * Row of an item at a place, new (not saved) if there is none yet.
+     * Row of an item at a place, new (not saved) if there is none yet. $lock reads it locked for
+     * a change: inside a transaction a plain read may return an older state (MySQL keeps the
+     * snapshot of the first read), a locked one always the latest.
      */
-    public static function for(Item $item, Location|Item|null $place): self
+    public static function for(Item $item, Location|Item|null $place, bool $lock = false): self
     {
-        $stock = self::query()->where('item_id', $item->id)->at($place)->first();
+        $stock = self::query()->where('item_id', $item->id)->at($place)->when($lock, fn (Builder $query) => $query->lockForUpdate())->first();
         if ($stock !== null) {
             return $stock;
         }

@@ -45,7 +45,7 @@ class CreateItems
             throw ValidationException::withMessages(['count' => 'Mehrere gleiche Stücke gibt es nur bei Einzelstücken. Für eine Menge wähle „Menge“ und gib die Anzahl dort an.']);
         }
 
-        return DB::transaction(function () use ($actor, $data, $condition, $place, $home, $photos, $count, $photoSources, $numberNames) {
+        $run = fn () => DB::transaction(function () use ($actor, $data, $condition, $place, $home, $photos, $count, $photoSources, $numberNames) {
             $names = $numberNames && $count > 1 ? ItemNames::forPieces($data['name'], $count) : array_fill(0, $count, $data['name']);
             $first = $this->createItem->handle($actor, [...$data, 'name' => $names[0]], $condition, $place, $home, $photos, null, $photoSources);
             $items = [$first];
@@ -62,5 +62,8 @@ class CreateItems
 
             return $items;
         });
+
+        // numbered names: the stem stays locked until the pieces are committed (ItemNames::locked)
+        return $numberNames && $count > 1 ? ItemNames::locked($data['name'], $run) : $run();
     }
 }

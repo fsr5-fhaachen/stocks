@@ -31,7 +31,8 @@
     @release="releasing = true"
   />
 
-  <UiCard flush>
+  <!-- phones: room below the list for the fixed bar of the selection -->
+  <UiCard flush :class="selected.length ? 'mb-40 lg:mb-0' : ''">
     <UiTable
       ref="table"
       data="items"
@@ -379,8 +380,11 @@ const countOf = (key: string) => {
   return Array.isArray(value) ? value.length : value ? 1 : 0;
 };
 
-const applyFilters = () =>
-  table.value?.reload({
+// other filters or another search show other items: the selection starts anew, so retiring or
+// deleting never hits items that are no longer in view
+const applyFilters = () => {
+  selected.value = [];
+  return table.value?.reload({
     ...Object.fromEntries(
       groups.value.map((group) => {
         const value = filter.value[group.key];
@@ -400,6 +404,7 @@ const applyFilters = () =>
     unlabeled: null,
     short: null,
   });
+};
 const setFilter = (key: string, value: FilterValue) => {
   filter.value[key] = value;
   applyFilters();
@@ -511,6 +516,7 @@ const toggle = (id: number) => {
 const found = ref<Found | null>(null);
 const lookup = async (search: string) => {
   found.value = null;
+  selected.value = [];
   if (!search.trim()) {
     return;
   }

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Inventory\BoxContents;
 use App\Support\Inventory\ItemComponents;
 use App\Support\Inventory\ItemNames;
+use App\Support\Modules\ModuleRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -22,7 +23,9 @@ use Illuminate\Validation\ValidationException;
  * confirms ($short): then the copy gets what is there and a target quantity ("Sollmenge"), so
  * "Mangel" and "Auffüllen" show what is missing. The condition history is not copied.
  *
- * All or nothing: one transaction for the whole run.
+ * All or nothing: one transaction for the whole run. Photos are copied only after the commit
+ * (copyPhotos()), so a run that fails leaves no files behind and the lock on the item numbers is
+ * held only as long as the rows take.
  */
 class DuplicateItem
 {
@@ -41,7 +44,14 @@ class DuplicateItem
      */
     public const TAKE = ['place', 'home', 'category', 'description', 'notes', 'label_hint', 'ean', 'photos', 'components', 'catalog'];
 
-    public function __construct(private readonly CreateItem $createItem, private readonly StockBook $stock) {}
+    /**
+     * Photos still to copy in the current run: source item and its copy.
+     *
+     * @var list<array{0: Item, 1: Item}>
+     */
+    private array $photos = [];
+
+    public function __construct(private readonly CreateItem $createItem, private readonly StockBook $stock, private readonly ModuleRegistry $modules) {}
 
     /**
      * What a run would do: how many items it creates and which bulk items lack pieces in "Eingang".
@@ -83,7 +93,7 @@ class DuplicateItem
      * @param  list<string>|null  $contents  keys of the chosen contents, null for all
      * @param  bool  $numberNames  number the names ("Rechner 1", "Rechner 2", …, see ItemNames)
      * @param  bool  $short  confirmed: create even if "Eingang" lacks pieces
-     * @return array{renamed: string|null, items: list<Item>, short: list<string>} the original's new name, all new items (copies first), names of bulk items that lacked pieces
+     * @return array{renamed: string|null, items: list<Item>, short: list<string>, photos: list<array{0: Item, 1: Item}>} the original's new name, all new items (copies first), names of bulk items that lacked pieces, photos to copy after the commit (copyPhotos())
      *
      * @throws ValidationException
      */
@@ -99,8 +109,12 @@ class DuplicateItem
             throw ValidationException::withMessages(['copies' => 'Es gehen 1 bis '.self::MAX_COPIES.' Kopien auf einmal.']);
         }
 
-        return DB::transaction(function () use ($actor, $original, $copies, $condition, $take, $contents, $numberNames, $short) {
+        // the names are taken while the stem is locked, until the run is committed (ItemNames::locked)
+        $run = fn () => DB::transaction(function () use ($actor, $original, $copies, $condition, $take, $contents, $numberNames, $short) {
             $original = Item::query()->lockForUpdate()->findOrFail($original->id);
+            if ($original->isRetired()) {
+                throw ValidationException::withMessages(['item' => "{$original->number} ist ausgemustert."]);
+            }
             $plan = $this->plan($original, $copies, $contents);
             if ($plan['items'] > self::MAX_ITEMS) {
                 throw ValidationException::withMessages(['copies' => "Das wären {$plan['items']} neue Gegenstände, höchstens ".self::MAX_ITEMS.' gehen auf einmal.']);
@@ -117,6 +131,7 @@ class DuplicateItem
                 $original->update(['name' => $names['original']]);
             }
 
+            $this->photos = [];
             $created = [];
             $inside = [];
             $lacking = [];
@@ -125,11 +140,63 @@ class DuplicateItem
                     $take['place'] ?? false ? $original->place() : null,
                     $take['home'] ?? false ? $original->home() : null);
                 $created[] = $copy;
-                $this->copyContents($actor, $original, $copy, $take, $contents, $inside, $lacking);
+                $copied = [$original->id => $copy];
+                $homes = [];
+                $this->copyContents($actor, $original, $copy, $take, $contents, $inside, $lacking, $copied, $homes);
+                $this->pointHomes($copied, $homes);
             }
 
-            return ['renamed' => $names['original'], 'items' => [...$created, ...$inside], 'short' => array_values(array_unique($lacking))];
+            return ['renamed' => $names['original'], 'items' => [...$created, ...$inside], 'short' => array_values(array_unique($lacking)), 'photos' => $this->photos];
         });
+
+        return $numberNames ? ItemNames::locked($original->name, $run) : $run();
+    }
+
+    /**
+     * Copy the photos of a run after its commit. A copy that fails leaves the item without those
+     * photos; the storage is not reachable then.
+     *
+     * @param  list<array{0: Item, 1: Item}>  $photos  from handle()
+     * @return int number of items whose photos could not all be copied
+     */
+    public function copyPhotos(array $photos): int
+    {
+        $failed = 0;
+        foreach ($photos as [$source, $copy]) {
+            foreach ($source->photos()->get() as $photo) {
+                if ($photo->copyTo($copy) === null) {
+                    $failed++;
+
+                    break;
+                }
+            }
+        }
+
+        return $failed;
+    }
+
+    /**
+     * Message for copies that lack photos, null if all were copied.
+     */
+    public static function photosMessage(int $failed): ?string
+    {
+        return $failed === 0 ? null : ($failed === 1 ? 'Bei 1 Kopie' : "Bei {$failed} Kopien").' fehlen Fotos: Der Speicher war nicht erreichbar. Lade sie dort neu hoch.';
+    }
+
+    /**
+     * Homes that lay in the copied box (on any level) point to the copies of those boxes.
+     *
+     * @param  array<int, Item>  $copied  copy by id of the original box
+     * @param  list<array{0: Item, 1: Item}>  $homes  original item and its copy
+     */
+    private function pointHomes(array $copied, array $homes): void
+    {
+        foreach ($homes as [$item, $piece]) {
+            if ($item->home_container_id !== null && isset($copied[$item->home_container_id])) {
+                $piece->setHome($copied[$item->home_container_id]);
+                $piece->save();
+            }
+        }
     }
 
     /**
@@ -139,8 +206,10 @@ class DuplicateItem
      * @param  list<string>|null  $contents
      * @param  list<Item>  $created
      * @param  list<string>  $lacking
+     * @param  array<int, Item>  $copied  copy by id of the original box, for the homes
+     * @param  list<array{0: Item, 1: Item}>  $homes  original item and its copy, for the homes
      */
-    private function copyContents(User $actor, Item $box, Item $copy, array $take, ?array $contents, array &$created, array &$lacking, int $depth = 0): void
+    private function copyContents(User $actor, Item $box, Item $copy, array $take, ?array $contents, array &$created, array &$lacking, array &$copied, array &$homes, int $depth = 0): void
     {
         // the limit only protects against broken data, boxes are never nested this deep
         if (! $box->is_container || $depth > 20) {
@@ -155,11 +224,14 @@ class DuplicateItem
                 continue;
             }
 
-            // a home in the original box points to the copy
+            // a home in the copied box (on any level) points to its copy, set by pointHomes() once
+            // all boxes are copied; other homes only if taken over
             $home = $item->home_container_id === $box->id ? $copy : (($take['home'] ?? false) ? $item->home() : null);
             $piece = $this->copy($actor, $item, $item->name, $item->condition, $take, $copy, $home);
             $created[] = $piece;
-            $this->copyContents($actor, $item, $piece, $take, $contents, $created, $lacking, $depth + 1);
+            $copied[$item->id] = $piece;
+            $homes[] = [$item, $piece];
+            $this->copyContents($actor, $item, $piece, $take, $contents, $created, $lacking, $copied, $homes, $depth + 1);
         }
     }
 
@@ -172,7 +244,9 @@ class DuplicateItem
     private function copyStock(User $actor, Item $item, ItemStock $source, Item $copy, array &$lacking): void
     {
         $wanted = $source->quantity;
-        $incoming = ItemStock::for($item, null)->quantity;
+        // item first, then its row, in the order of StockBook: the latest pieces, no deadlock
+        Item::query()->lockForUpdate()->findOrFail($item->id);
+        $incoming = ItemStock::for($item, null, lock: true)->quantity;
         $moved = min($wanted, $incoming);
         if ($moved > 0) {
             $this->stock->transfer($actor, $item, null, $copy, $moved, "Kopie von {$source->container?->number}");
@@ -205,8 +279,9 @@ class DuplicateItem
             'notes' => $with('notes') ? $source->notes : null,
             'label_hint' => $with('label_hint') ? $source->label_hint : null,
             'ean' => $with('ean') ? $source->ean : null,
-            'catalog_public' => $with('catalog') && $source->catalog_public,
-            'catalog_councils' => $with('catalog') && $source->catalog_councils,
+            // the release only counts while the catalog is on; without it the copies stay unreleased
+            'catalog_public' => $with('catalog') && $this->modules->isActive('catalog') && $source->catalog_public,
+            'catalog_councils' => $with('catalog') && $this->modules->isActive('catalog') && $source->catalog_councils,
             // a first list counts as checked complete (ItemComponents::sync)
             'components' => $with('components') && ItemComponents::allowed($source)
                 ? $source->components()->get(['name', 'quantity'])->map(fn ($component) => $component->only(['name', 'quantity']))->all()
@@ -214,13 +289,8 @@ class DuplicateItem
         ];
 
         $item = $this->createItem->handle($actor, $data, $condition, $place, $home, note: "Kopie von {$source->number}");
-
         if ($with('photos')) {
-            foreach ($source->photos()->get() as $photo) {
-                if ($photo->copyTo($item) === null) {
-                    throw ValidationException::withMessages(['photos' => 'Die Fotos konnten nicht kopiert werden, der Speicher ist gerade nicht erreichbar. Versuch es später noch einmal.']);
-                }
-            }
+            $this->photos[] = [$source, $item];
         }
 
         return $item;

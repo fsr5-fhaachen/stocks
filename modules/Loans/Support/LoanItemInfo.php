@@ -154,6 +154,16 @@ class LoanItemInfo implements ItemInfoProvider
     }
 
     /**
+     * {@inheritDoc}
+     */
+    public function usedBy(Item $item): ?string
+    {
+        $row = LoanItem::where('item_id', $item->id)->with('loan')->first();
+
+        return $row === null ? null : "steht im Verleih {$row->loan->number}";
+    }
+
+    /**
      * An action of the scan card as list, empty if the current surface (kiosk) lacks the page.
      *
      * @return list<array{title: string, href: string, icon: string}>

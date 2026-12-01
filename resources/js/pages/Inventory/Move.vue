@@ -60,7 +60,6 @@
             label="Von"
             :options="sourceOptions"
             :placeholder="null"
-            :error="form.errors.from"
             @update:model-value="quantity = stockAt(from)"
           />
           <UiStepper

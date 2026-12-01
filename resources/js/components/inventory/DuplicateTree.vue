@@ -21,6 +21,7 @@
         v-if="entry.contents.length"
         v-model:selected="selected"
         :items="entry.contents"
+        :parents="[...parents, entry.key]"
         nested
       />
     </li>
@@ -30,9 +31,17 @@
 <script setup lang="ts">
 /**
  * Contents of a box with a tick per entry, for duplicating: a box left out takes its contents
- * with it, a box ticked again takes them back.
+ * with it, a box ticked again takes them back. Ticking a part ticks the boxes around it, since
+ * the contents of a box left out are not copied.
  */
-defineProps<{ items: ContentsItem[]; nested?: boolean }>();
+const props = withDefaults(
+  defineProps<{
+    items: ContentsItem[];
+    nested?: boolean;
+    parents?: string[];
+  }>(),
+  { nested: false, parents: () => [] },
+);
 const selected = defineModel<string[]>("selected", { required: true });
 
 const keysOf = (entry: ContentsItem): string[] => [
@@ -43,7 +52,7 @@ const toggle = (entry: ContentsItem, checked: boolean) => {
   const keys = keysOf(entry);
   // a new array: the parent's ref keeps its old value until it renders again (CLAUDE.md)
   selected.value = checked
-    ? [...new Set([...selected.value, ...keys])]
+    ? [...new Set([...selected.value, ...props.parents, ...keys])]
     : selected.value.filter((key) => !keys.includes(key));
 };
 </script>

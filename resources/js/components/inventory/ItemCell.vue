@@ -19,9 +19,9 @@
       />
     </button>
     <span v-else-if="expandable" class="-ml-1 w-5 shrink-0" />
-    <!-- selection for printing several labels at once -->
+    <!-- selection for the actions on several items (InventoryBatchActions) -->
     <input
-      v-if="can('labels.print') && !row.retired"
+      v-if="selectable"
       v-model="selected"
       type="checkbox"
       :value="row.id"
@@ -170,17 +170,26 @@ const props = defineProps({
 
 const emit = defineEmits<{ toggle: [] }>();
 
-// ids of the items chosen for printing labels
+// ids of the items chosen for the actions of the bar (InventoryBatchActions)
 const selected = defineModel<number[]>("selected", { required: true });
 
 const { can } = usePermissions();
 
+// a row can be chosen as soon as one action of the bar is allowed; retired items have none
+const selectable = computed(
+  () =>
+    !props.row.retired &&
+    [
+      "labels.print",
+      "inventory.edit",
+      "inventory.move",
+      "inventory.retire",
+    ].some((permission) => can(permission)),
+);
+
 // "card": the lines below the name start where the name starts (arrow, box to tick, photo)
 const cardIndent = computed(
-  () =>
-    (props.expandable ? 1.75 : 0) +
-    (can("labels.print") && !props.row.retired ? 1.75 : 0) +
-    3.25,
+  () => (props.expandable ? 1.75 : 0) + (selectable.value ? 1.75 : 0) + 3.25,
 );
 
 // "card": quantity of bulk items, category and the places of bulk items in one line; the place of
