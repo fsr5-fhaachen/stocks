@@ -138,11 +138,17 @@ const find = () => {
 };
 
 const add = (data: { item_id?: number; code?: string; quantity?: number }) =>
-  router.post(url(`/loans/${props.loanId}/positions`), data, {
-    preserveScroll: true,
-    onSuccess: () => {
-      search.value = "";
-      results.value = [];
+  // stays on the page it was added on (loan, its form, the issue) with what was typed there
+  router.post(
+    url(`/loans/${props.loanId}/positions`),
+    { ...data, stay: true },
+    {
+      preserveScroll: true,
+      preserveState: true,
+      onSuccess: () => {
+        search.value = "";
+        results.value = [];
+      },
     },
-  });
+  );
 </script>

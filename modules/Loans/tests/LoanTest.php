@@ -137,7 +137,12 @@ class LoanTest extends LoansTestCase
             'kind' => 'external', 'responsible_contact_id' => $loan->responsible_contact_id,
             'pickup_at' => now()->addDays(3)->toDateTimeString(), 'return_at' => now()->addDays(4)->toDateTimeString(),
         ])->assertSessionHasErrors('pickup_at');
-        $this->actingAs($this->admin())->post("/loans/{$loan->id}/positions", ['item_id' => $this->item()->id])->assertSessionHasErrors('item');
+        // what is issued only gets less through the return; added items wait as a rest for the next pickup
+        $issued = $loan->positions()->sole();
+        $this->actingAs($this->admin())->delete("/loans/{$loan->id}/positions/{$issued->id}")->assertSessionHasErrors('item');
+        $added = $this->item();
+        $this->actingAs($this->admin())->post("/loans/{$loan->id}/positions", ['item_id' => $added->id])->assertSessionHasNoErrors();
+        $this->assertNull($loan->positions()->where('item_id', $added->id)->sole()->issued_at);
     }
 
     public function test_own_use_needs_a_member_and_has_no_contract(): void

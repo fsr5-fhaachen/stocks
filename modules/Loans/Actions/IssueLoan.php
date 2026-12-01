@@ -269,7 +269,9 @@ class IssueLoan
             if ($loan->status === LoanStatus::Confirmed && ! $loan->positions()->whereKeyNot($position->id)->exists()) {
                 throw ValidationException::withMessages(['loan' => 'Das ist die letzte Position. Storniere die Buchung, wenn nichts mitgehen soll.']);
             }
+            $before = ChangePositions::describe($loan, $position);
             $position->delete();
+            ChangePositions::log($loan, $before, null, 'bei der Ausgabe gestrichen');
             $this->returnLoan->finishIfBack($loan->refresh());
         });
     }
