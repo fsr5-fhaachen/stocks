@@ -86,6 +86,21 @@ class RequestsTest extends CatalogTestCase
         $this->assertEqualsCanonicalizing([$pieces[1]->id, $pieces[2]->id], $request->refresh()->loan->loanItems()->pluck('item_id')->all());
     }
 
+    public function test_the_loan_links_back_to_its_request(): void
+    {
+        $request = $this->request(confirmed: true);
+        $admin = $this->admin();
+        $this->actingAs($admin)->post("/catalog/requests/{$request->id}/accept");
+        $loan = $request->refresh()->loan;
+
+        $this->actingAs($admin)->get("/loans/{$loan->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('origins.0.text', $request->number)
+            ->where('origins.0.href', "/catalog/requests/{$request->id}"));
+
+        $this->deactivateModule('catalog');
+        $this->actingAs($admin)->get("/loans/{$loan->id}")->assertInertia(fn (Assert $page) => $page->where('origins', []));
+    }
+
     public function test_accepting_reuses_the_contact_with_the_same_email(): void
     {
         $contact = $this->contact(['email' => 'Gast@Example.com']);

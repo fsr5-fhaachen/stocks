@@ -31,7 +31,7 @@ Modul `catalog` (`modules/Catalog`, Phase 6): Startseite für Gäste, öffentlic
 
 Jedes Portal ist einzeln ein- und ausschaltbar (Einstellungen oder Kachel im Dashboard). Ein ausgeschaltetes Portal zeigt auf allen seinen Seiten „gerade nicht erreichbar“ (`Catalog::Closed`). Das Portal für Fachschaftsräte geht nur mit Passwort online.
 
-**Passwort:** gespeichert als Hash (`catalog.councils_password`), nie an eine Seite geschickt. Richtig eingegeben gilt es in dieser Browser-Sitzung bis zu 24 Stunden (`Portals::UNLOCK_HOURS`); ein neues Passwort sperrt alle Browser wieder aus (Kennung des Hashes in der Sitzung). Fünf Versuche je Minute und Adresse. Die Middleware `catalog.portal:<portal>` (`PortalAccess`) prüft das für jede Route des Portals und leitet zur Passwortseite.
+**Passwort:** gespeichert als Hash (`catalog.councils_password`), nie an eine Seite geschickt. Richtig eingegeben gilt es in dieser Browser-Sitzung bis zu 24 Stunden (`Portals::UNLOCK_HOURS`); ein neues Passwort sperrt alle Browser wieder aus (Kennung des Hashes in der Sitzung). Fünf Versuche je Minute und Adresse, 100 je Stunde insgesamt; das Passwort hat mindestens 8 Zeichen. Die Middleware `catalog.portal:<portal>` (`PortalAccess`) prüft das für jede Route des Portals und leitet zur Passwortseite.
 
 ## Freigabe an Gegenständen
 
@@ -71,7 +71,7 @@ Die Balken der Eintragsseite (`AvailabilityBar`) zeigen eine Woche, je Tag ein B
 
 Verleih › Anfragen (Abzeichen mit der Zahl offener). Liste mit Suche, Filter „Stand“, unbestätigte nur mit „Unbestätigte zeigen“. Seite einer Anfrage: Positionen mit „x von y frei“ zum Zeitraum, Freitext, Person, Kontakt, der beim Annehmen genommen wird.
 
-- **Annehmen** (`AcceptRequest`, braucht auch `loans.manage`): Kontakt über die E-Mail finden, sonst anlegen (mit Fachschaft und Fachschaftsrat); Entwurf einer Buchung mit Zeitraum, Zweck und Notiz „Aus Anfrage A-…“ plus Freitext; Positionen: bei gleichen Stücken zuerst freie, was nicht passt, steht als Warnung über dem Entwurf. Danach öffnet sich die Buchung; erst mit dem Bestätigen bekommt die Person ihre Verleihseite.
+- **Annehmen** (`AcceptRequest`, braucht auch `loans.manage`): Kontakt über die E-Mail finden, sonst anlegen (mit Fachschaft und Fachschaftsrat); Entwurf einer Buchung mit Zeitraum, Zweck und Notiz „Aus Anfrage A-…“ plus Freitext; Positionen: bei gleichen Stücken zuerst freie, was nicht passt, steht als Warnung über dem Entwurf. Danach öffnet sich die Buchung; sie zeigt „Aus Anfrage A-…“ mit Link zur Anfrage (Erweiterungspunkt `LoanOrigins` des Verleihs). Erst mit dem Bestätigen bekommt die Person ihre Verleihseite.
 - **Ablehnen** (`DeclineRequest`) mit optionaler Begründung; der Gast bekommt eine Mail ohne Link (der Link aus der ersten Mail zeigt die Begründung).
 
 **Löschen:** `catalog:prune` (täglich) löscht unbestätigte Anfragen nach der Löschfrist ab Eingang und abgelehnte ab Entscheidung (Vorgabe 30 Tage). Angenommene bleiben bei ihrer Buchung.

@@ -358,5 +358,6 @@ Alle unter `/loans` hinter `auth` und `module:loans`; ausgeschaltet antworten si
 | Verfügbarkeit, Dokumente, Vertrag | `modules/Loans/Support` |
 | Seiten und Komponenten | `modules/Loans/resources/js` (Startseite am Kiosk: `pages/Kiosk.vue`, `Http/KioskLoanController.php`) |
 | PDFs | `modules/Loans/resources/views/pdf` |
+| Herkunft einer Buchung für andere Module | `Support/LoanOrigins` (`add(fn (Loan) => [label, text, href] \| null, Modul)`), angezeigt auf der Seite der Buchung; z. B. „Aus Anfrage …“ der öffentlichen Seite |
 | Demo-Daten | `modules/Loans/Support/LoansDemo.php`, siehe [DEMO.md](DEMO.md) |
 | Tests | `modules/Loans/tests` (Basisklasse `LoansTestCase`) |

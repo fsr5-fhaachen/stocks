@@ -152,7 +152,7 @@ Seit Phase 6, Modul `catalog`, siehe [CATALOG.md](CATALOG.md). Spalte „Gast“
 | Katalog: Suche, Zeitraum, Kategorien, „x von y frei“, „+“ | n. v. | n. v. | n. v. | ✓ | Raster 2 bis 5 Spalten, Leiste unten zur Anfrage; Auswahl im Browser |
 | Eintrag: Fotos, Beschreibung, Inhalt der Box mit Boxen darin, freie Zeiten je Woche | n. v. | n. v. | n. v. | ✓ | Balken je Tag mit Zeiten als Text |
 | Anfrage senden, bestätigen, Stand ansehen, Mail erneut senden | n. v. | n. v. | n. v. | ✓ | Link der Mail führt nach der Bestätigung der Buchung zur Verleihseite |
-| Anfragen sehen, annehmen (Entwurf), ablehnen | ✓ | ✓ | – | n. v. | Verleih › Anfragen mit Abzeichen; Annehmen braucht `loans.manage`; am Kiosk nicht geplant |
+| Anfragen sehen, annehmen (Entwurf), ablehnen | ✓ | ✓ | – | n. v. | Verleih › Anfragen mit Abzeichen; Annehmen braucht `loans.manage`; die Buchung zeigt „Aus Anfrage …“ mit Link; am Kiosk nicht geplant |
 | Einstellungen der öffentlichen Seite (Portale, Passwort, Text, Löschfrist) | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Öffentliche Seite |
 | Portale ein- und ausschalten, Stand sehen | ✓ | ✓ | – | n. v. | Kachel im Dashboard (Stand für alle, Schalter mit `catalog.manage`) |
 | Gegenstand im Verleih zeigen (öffentlich, für FSR) | ✓ | ✓ | – | n. v. | Formular und „Erfassen“, Anzeige auf der Seite des Gegenstands; „Freigabe setzen“ für die Auswahl der Liste; Filter „Freigabe“ |

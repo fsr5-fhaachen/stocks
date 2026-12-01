@@ -43,7 +43,7 @@ class SettingsController extends Controller
         $validated = $request->validate([
             'public_enabled' => ['boolean'],
             'councils_enabled' => ['boolean'],
-            'password' => ['nullable', 'string', 'min:6', 'max:100'],
+            'password' => ['nullable', 'string', 'min:8', 'max:100'],
             'remove_password' => ['boolean'],
             'intro' => ['nullable', 'string', 'max:1000'],
             'request_retention_days' => ['required', 'integer', 'min:1', 'max:365'],

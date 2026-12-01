@@ -24,7 +24,9 @@ Alle Annahmen der Übergabe hat Maurice am 01.12. bestätigt; Einzelheiten in [C
 
 **Fachschaften unter Fachschaftsräten** (`faculties`), ein Kontakt hat eine Fachschaft und damit ihren Rat. Vertrag und Dokumente zeigen weiter den Fachschaftsrat. Die Pflege zog von Verwaltung › Einstellungen › Verleih nach Verleih › Fachschaften, weil sie zu den Kontakten gehört.
 
-**Hinweis „Aus Anfrage …“ an der Buchung über die Notiz des Entwurfs**, nicht als eigener Link: Der Verleih kennt das Modul `catalog` nicht, und einen Erweiterungspunkt nur dafür lohnt es nicht. Die Seite der Anfrage verlinkt die Buchung. (Offen für Maurice: reicht das?)
+**„Aus Anfrage …“ mit Link an der Buchung** (Wunsch von Maurice): über den Erweiterungspunkt `LoanOrigins` des Verleihs, in den sich das Modul `catalog` einträgt; der Verleih kennt das Modul nicht. Die Notiz des Entwurfs nennt die Anfrage zusätzlich.
+
+**FSR-Passwort mindestens 8 Zeichen** (Entscheidung von Maurice), Versuche 5 je Minute und Adresse und 100 je Stunde insgesamt.
 
 **Unbestätigte und abgelehnte Anfragen werden nach 30 Tagen gelöscht** (`catalog:prune`, einstellbar), angenommene bleiben bei ihrer Buchung.
 

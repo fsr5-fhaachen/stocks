@@ -19,9 +19,12 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Modules\Catalog\Http\HomeController;
 use Modules\Catalog\Http\PortalAccess;
+use Modules\Catalog\Models\CatalogRequest;
 use Modules\Catalog\Support\CatalogDemo;
 use Modules\Catalog\Support\CatalogReleaseFilter;
 use Modules\Catalog\Support\RequestBadge;
+use Modules\Loans\Models\Loan;
+use Modules\Loans\Support\LoanOrigins;
 
 /**
  * Public page ("Öffentliche Seite", documentation/CATALOG.md): start page of guests, the public
@@ -37,7 +40,7 @@ class CatalogServiceProvider extends ServiceProvider
      */
     public const KEY = 'catalog';
 
-    public function boot(Navigation $navigation, DashboardTiles $dashboardTiles, ItemExtensions $items, Settings $settings, DemoData $demoData, NotificationEvents $events, GuestHome $guestHome, Router $router): void
+    public function boot(Navigation $navigation, DashboardTiles $dashboardTiles, ItemExtensions $items, Settings $settings, DemoData $demoData, NotificationEvents $events, GuestHome $guestHome, Router $router, LoanOrigins $origins): void
     {
         $this->loadMigrationsFrom(__DIR__.'/database/migrations');
 
@@ -65,6 +68,10 @@ class CatalogServiceProvider extends ServiceProvider
         // the status of the portals is for everybody
         $dashboardTiles->add('Catalog::DashboardTile', null, self::KEY, order: 25);
         $items->addFilter(CatalogReleaseFilter::class, self::KEY);
+        // "Aus Anfrage A-…" with link on the page of the loan
+        $origins->add(fn (Loan $loan) => ($request = CatalogRequest::where('loan_id', $loan->id)->first())
+            ? ['label' => 'Aus Anfrage', 'text' => $request->number, 'href' => route('catalog.requests.show', $request, absolute: false)]
+            : null, self::KEY);
         $demoData->add(CatalogDemo::class, self::KEY, order: 55);
 
         $events->add('catalog.request_new', 'Neue Anfrage', 'Verleih', NotificationEvents::MEMBERS, 'catalog.requests', self::KEY, ['mail' => false, 'push' => true],
@@ -84,6 +91,10 @@ class CatalogServiceProvider extends ServiceProvider
     {
         // tries with mistakes too; sent requests have their own limits (GuestRequestController)
         RateLimiter::for('catalog-requests', fn (Request $request) => Limit::perMinute(20)->by('ip:'.$request->ip()));
-        RateLimiter::for('catalog-unlock', fn (Request $request) => Limit::perMinute(5)->by('ip:'.$request->ip()));
+        // per address, and for all addresses together (many addresses must not guess either)
+        RateLimiter::for('catalog-unlock', fn (Request $request) => [
+            Limit::perMinute(5)->by('ip:'.$request->ip()),
+            Limit::perHour(100)->by('all'),
+        ]);
     }
 }

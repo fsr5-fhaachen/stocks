@@ -45,6 +45,7 @@ use Modules\Loans\Models\LoanNotification;
 use Modules\Loans\Support\Availability;
 use Modules\Loans\Support\LoanDocuments;
 use Modules\Loans\Support\LoanNotifier;
+use Modules\Loans\Support\LoanOrigins;
 use Modules\Loans\Support\LoanPage;
 use Modules\Loans\Support\LoanPageData;
 use Modules\Loans\Support\LoansTable;
@@ -147,6 +148,8 @@ class LoanController extends Controller
                 // the pin is only for members who manage loans
                 'pack_pin' => $canManage && in_array($loan->status, LoanStatus::reserving(), true) ? $loan->pack_pin : null,
             ],
+            // e.g. the request of the public page the loan came from
+            'origins' => app(LoanOrigins::class)->of($loan),
             'positions' => $this->positions($loan, $checks),
             // still missing after the return, with box contents
             'missing' => $loan->loanItems()->stillMissing()->with('missingItem', 'item')->get()->map(fn (LoanItem $row) => [

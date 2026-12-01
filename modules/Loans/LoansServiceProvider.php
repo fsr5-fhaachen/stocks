@@ -31,6 +31,7 @@ use Modules\Loans\Models\LoanExtensionRequest;
 use Modules\Loans\Support\LoanAwayItems;
 use Modules\Loans\Support\LoanItemInfo;
 use Modules\Loans\Support\LoanNotifier;
+use Modules\Loans\Support\LoanOrigins;
 use Modules\Loans\Support\LoanPage;
 use Modules\Loans\Support\LoansDemo;
 use Modules\Loans\Support\LoanStatusFilter;
@@ -50,6 +51,15 @@ class LoansServiceProvider extends ServiceProvider
      * @var string
      */
     public const KEY = 'loans';
+
+    /**
+     * Register the services of the module.
+     */
+    public function register(): void
+    {
+        // filled by other modules at boot, read on the page of a loan
+        $this->app->singleton(LoanOrigins::class);
+    }
 
     /**
      * Bootstrap the module.

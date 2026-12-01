@@ -26,7 +26,7 @@
             :hint="
               hasPassword
                 ? 'Ein Passwort ist gesetzt. Leer lassen, um es zu behalten. Ein neues Passwort sperrt alle Browser wieder aus.'
-                : 'Noch kein Passwort gesetzt. Mindestens 6 Zeichen.'
+                : 'Noch kein Passwort gesetzt. Mindestens 8 Zeichen.'
             "
             :error="form.errors.password"
           />

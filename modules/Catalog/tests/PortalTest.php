@@ -80,11 +80,12 @@ class PortalTest extends CatalogTestCase
 
         $fields = ['public_enabled' => true, 'councils_enabled' => true, 'intro' => 'Hallo', 'request_retention_days' => 30];
         $this->actingAs($admin)->put('/catalog/settings', $fields)->assertSessionHasErrors('password');
+        $this->actingAs($admin)->put('/catalog/settings', [...$fields, 'password' => 'kurz123'])->assertSessionHasErrors('password');
 
-        $this->actingAs($admin)->put('/catalog/settings', [...$fields, 'password' => 'sicher123'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put('/catalog/settings', [...$fields, 'password' => 'sicher12'])->assertSessionHasNoErrors();
         $stored = app(Settings::class)->get('catalog.councils_password');
-        $this->assertNotSame('sicher123', $stored);
-        $this->assertTrue(Hash::check('sicher123', $stored));
+        $this->assertNotSame('sicher12', $stored);
+        $this->assertTrue(Hash::check('sicher12', $stored));
         $this->assertTrue(app(Settings::class)->get('catalog.councils_enabled'));
 
         // the page never gets the hash
