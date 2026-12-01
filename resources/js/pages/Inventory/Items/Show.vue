@@ -179,20 +179,33 @@
           </div>
           <div v-if="page.props.modules.includes('catalog')">
             <dt class="text-sm text-ink-muted">Im Verleih</dt>
-            <dd
-              v-if="can('inventory.edit') && !item.retired_at"
-              class="mt-1 flex flex-wrap gap-2"
-            >
-              <UiButton
-                v-for="toggle in releaseToggles"
-                :key="toggle.field"
-                size="sm"
-                :variant="item[toggle.field] ? 'primary' : 'secondary'"
-                :aria-pressed="item[toggle.field]"
-                :disabled="releasing"
-                @click="toggleRelease(toggle.field)"
-                >{{ toggle.label }}</UiButton
-              >
+            <!-- one row per portal like the tile of the dashboard: name, status, switch -->
+            <dd v-if="can('inventory.edit') && !item.retired_at">
+              <ul class="divide-y divide-line">
+                <li
+                  v-for="toggle in releaseToggles"
+                  :key="toggle.field"
+                  class="flex flex-wrap items-center justify-between gap-2 py-1.5"
+                >
+                  <span class="flex items-center gap-2">
+                    {{ toggle.label }}
+                    <UiBadge
+                      :variant="item[toggle.field] ? 'success' : 'neutral'"
+                      >{{ item[toggle.field] ? "Online" : "Offline" }}</UiBadge
+                    >
+                  </span>
+                  <UiButton
+                    variant="secondary"
+                    size="sm"
+                    icon="power-off"
+                    :disabled="releasing"
+                    @click="toggleRelease(toggle.field)"
+                    >{{
+                      item[toggle.field] ? "Ausschalten" : "Einschalten"
+                    }}</UiButton
+                  >
+                </li>
+              </ul>
             </dd>
             <dd v-else class="flex flex-wrap gap-1">
               <UiBadge v-if="item.catalog_public" variant="accent"

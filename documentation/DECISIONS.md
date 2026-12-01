@@ -8,7 +8,7 @@ Wunsch von Maurice: aus dem Dashboard zum öffentlichen Verleih kommen und einen
 
 **Die Namen der Portale in der Kachel sind Links, angemeldete Mitglieder brauchen das FSR-Passwort nicht.** Grund: wer angemeldet ist, sieht in Stocks ohnehin mehr als das Portal zeigt. Verworfen: eigene Seite „Vorschau“ im Bereich der Mitglieder.
 
-**Zwei Schalter auf der Seite des Gegenstands** statt nur Anzeige; ein Klick schaltet ein Portal um und lässt das andere, über denselben Endpunkt wie „Freigabe setzen“ der Liste (Protokoll je Gegenstand). Verworfen: Umweg über das Formular.
+**Auf der Seite des Gegenstands je Portal eine Zeile wie in der Kachel des Dashboards** (Abzeichen „Online“ / „Offline“, Knopf „Einschalten“ / „Ausschalten“; zuerst waren es zwei Knöpfe, deren Zustand Maurice nicht erkennen konnte); ein Klick schaltet ein Portal um und lässt das andere, über denselben Endpunkt wie „Freigabe setzen“ der Liste (Protokoll je Gegenstand). Verworfen: Umweg über das Formular.
 
 ## 2026-12-01 · Öffentliche Seite (Phase 6)
 
