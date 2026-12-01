@@ -47,6 +47,7 @@ class SettingsController extends Controller
             'organization.accent_color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'organization.address' => ['nullable', 'string', 'max:300'],
             'organization.phone' => ['nullable', 'string', 'max:40', 'regex:/^[0-9 +()\/-]+$/'],
+            'organization.website' => ['nullable', 'url:http,https', 'max:200'],
             'legal.imprint_url' => ['nullable', 'url'],
             'legal.privacy_url' => ['nullable', 'url'],
             'legal.contact_email' => ['nullable', 'email'],

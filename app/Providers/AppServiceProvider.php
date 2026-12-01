@@ -21,6 +21,7 @@ use App\Support\Audit\AuditSubjects;
 use App\Support\Demo\InventoryDemo;
 use App\Support\Extensions\DashboardTiles;
 use App\Support\Extensions\DemoData;
+use App\Support\Extensions\GuestHome;
 use App\Support\Extensions\ItemExtensions;
 use App\Support\Extensions\Navigation;
 use App\Support\Extensions\SurfaceRoutes;
@@ -63,6 +64,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(Navigation::class);
         $this->app->singleton(DashboardTiles::class);
         $this->app->singleton(DemoData::class);
+        $this->app->singleton(GuestHome::class);
         $this->app->singleton(ItemExtensions::class);
         $this->app->singleton(SurfaceRoutes::class);
         $this->app->singleton(AuditSubjects::class);

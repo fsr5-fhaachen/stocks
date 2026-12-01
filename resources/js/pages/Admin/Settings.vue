@@ -100,6 +100,14 @@
           hint="Zentrale Nummer, z. B. auf der Verleihseite."
           :error="form.errors['organization.phone']"
         />
+        <UiInput
+          v-model="form.organization.website"
+          label="Webseite"
+          type="url"
+          placeholder="https://"
+          hint="Knopf „Zur Webseite“ auf der Startseite für Gäste; leer: kein Knopf."
+          :error="form.errors['organization.website']"
+        />
       </div>
     </UiCard>
 
@@ -275,6 +283,7 @@ const form = useForm({
     accent_color: value("organization.accent_color"),
     address: value("organization.address"),
     phone: value("organization.phone"),
+    website: value("organization.website"),
   },
   legal: {
     imprint_url: value("legal.imprint_url"),
