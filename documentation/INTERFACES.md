@@ -149,10 +149,11 @@ Seit Phase 6, Modul `catalog`, siehe [CATALOG.md](CATALOG.md). Spalte „Gast“
 |---|---|---|---|---|---|
 | Startseite mit Portalen, Anmelden, Webseite | n. v. | n. v. | n. v. | ✓ | `/` für Gäste; Angemeldete kommen zum Dashboard |
 | Passwort des Verleihs für Fachschaftsräte | n. v. | n. v. | n. v. | ✓ | gilt im Browser bis zu 24 Stunden |
-| Katalog: Suche, Zeitraum, Kategorien, „x von y frei“, „+“ | n. v. | n. v. | n. v. | ✓ | Raster 2 bis 5 Spalten, Leiste unten zum Warenkorb; Auswahl im Browser |
-| Eintrag: Fotos, Beschreibung, Inhalt der Box mit Boxen darin, freie Zeiten je Woche | n. v. | n. v. | n. v. | ✓ | Balken je Tag mit Zeiten als Text |
+| Katalog: Suche, Zeitraum, Kategorien, „x von y frei“, „+“ | n. v. | n. v. | n. v. | ✓ | Raster 2 bis 4 Spalten, Warenkorb rechts (ab `lg`) mit Vorschaubild, Menge und Hinweisen, am Handy Leiste unten mit Fenster; Auswahl im Browser, geprüft über `/auswahl` |
+| Eintrag: Fotos, Beschreibung, Inhalt der Box mit Boxen darin, freie Zeiten je Woche | n. v. | n. v. | n. v. | ✓ | Balken je Tag mit Zeiten als Text; Warenkorb rechts wie im Katalog |
+| Aus einer Box einzelne Teile wählen | n. v. | n. v. | n. v. | ✓ | nur Boxen mit „Inhalt öffentlich“; „Ganze Box“ oder „Einzelne Teile“ (Häkchen, Anzahl bei Mengenartikeln); Bestandteile gehen immer komplett mit; im Warenkorb stehen Teile einer gewählten Box eingerückt unter ihr |
 | Anfrage senden, bestätigen, Stand ansehen, Mail erneut senden | n. v. | n. v. | n. v. | ✓ | Zwei Schritte wie im Shop: Warenkorb (Zeitraum, Positionen, Freitext), dann Angaben mit Übersicht und Senden; Link der Mail führt nach der Bestätigung der Buchung zur Verleihseite |
-| Anfragen sehen, annehmen (Entwurf), ablehnen | ✓ | ✓ | – | n. v. | Verleih › Anfragen mit Abzeichen; Annehmen braucht `loans.manage`; die Buchung zeigt „Aus Anfrage …“ mit Link; am Kiosk nicht geplant |
+| Anfragen sehen, annehmen (Entwurf), ablehnen | ✓ | ✓ | – | n. v. | Verleih › Anfragen mit Abzeichen; je Position Hinweise, was mit einer Box kommt oder fehlt; Annehmen braucht `loans.manage`; die Buchung zeigt „Aus Anfrage …“ mit Link; am Kiosk nicht geplant |
 | Einstellungen der öffentlichen Seite (Portale, Passwort, Text, Löschfrist) | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Öffentliche Seite |
 | Portale ein- und ausschalten, Stand sehen, zum Portal gehen | ✓ | ✓ | – | n. v. | Kachel im Dashboard (Stand und Link zum Portal für alle, Schalter mit `catalog.manage`); Angemeldete ohne FSR-Passwort |
 | Gegenstand im Verleih zeigen (öffentlich, für FSR) | ✓ | ✓ | – | n. v. | Formular und „Erfassen“, je Portal Status „Online/Offline“ mit „Einschalten/Ausschalten“ auf der Seite des Gegenstands (mit `inventory.edit`, sonst Anzeige); „Freigabe setzen“ für die Auswahl der Liste; Filter „Freigabe“ |

@@ -34,7 +34,7 @@
         <button
           type="button"
           class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-white hover:bg-accent-hover disabled:opacity-40"
-          :aria-label="`${entry.name} zur Anfrage hinzufügen`"
+          :aria-label="`${entry.name} in den Warenkorb legen`"
           :disabled="entry.free === 0 || chosen >= max"
           @click="$emit('add')"
         >
@@ -42,9 +42,7 @@
           <span v-if="chosen" class="sr-only">, {{ chosen }} gewählt</span>
         </button>
       </div>
-      <p v-if="chosen" class="text-xs text-accent">
-        {{ chosen }} in der Anfrage
-      </p>
+      <p v-if="chosen" class="text-xs text-accent">{{ chosen }} im Warenkorb</p>
     </div>
   </div>
 </template>
@@ -56,7 +54,7 @@ import type { CatalogEntry } from "../http";
 
 /**
  * Card of an entry in the catalog: photo, name, category, how much is free in the chosen time
- * and a big "+" that adds it to the request.
+ * and a big "+" that adds it to the cart.
  */
 const props = defineProps<{
   entry: CatalogEntry;

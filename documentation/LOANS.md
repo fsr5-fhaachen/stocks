@@ -80,7 +80,7 @@ Positionen (`loan_items`) sind Gegenstände, Boxen oder eine Anzahl eines Mengen
 
 - direkt, oder über eine Box, in der er liegt: eine gebuchte Box belegt ihren ganzen Inhalt;
 - ist ein Gegenstand aus einer Box einzeln gebucht, lässt sich die Box nur mit Hinweis buchen („Unvollständig: …“);
-- Mengenartikel zählen: frei = Bestand − vermisste Stücke − überlappend gebuchte Anzahl (Buchungen, die draußen sind, eingeschlossen). Zurückgekommene, noch nicht eingeräumte Stücke zählen als frei; gibt die Ausgabe sie gleich wieder aus, räumt sie sie vorher an der Quelle ein.
+- Mengenartikel zählen: frei = Bestand − vermisste Stücke − überlappend gebuchte Anzahl (Buchungen, die draußen sind, eingeschlossen). Stücke, die in einer gebuchten Box liegen (auch in einer Box darin), zählen schon ab der Bestätigung als belegt; ab „Vorbereiten“ der Ausgabe zählen stattdessen die Zeilen des Inhalts, nie beides (seit 01.12.2026, vorher ließ sich dazwischen überbuchen). Zurückgekommene, noch nicht eingeräumte Stücke zählen als frei; gibt die Ausgabe sie gleich wieder aus, räumt sie sie vorher an der Quelle ein.
 - eine überfällige Buchung überlappt jeden späteren Zeitraum, bis die Gegenstände zurück sind;
 - zwischen zwei Buchungen bleibt der Puffer `loans.buffer_hours` frei (Vorgabe 0);
 - schon zurückgebuchte Zeilen einer Teilrückgabe belegen nichts mehr, auch nicht über ihre Box: ein zurückgegebenes Teil aus einer Box, die noch draußen ist, ist frei.

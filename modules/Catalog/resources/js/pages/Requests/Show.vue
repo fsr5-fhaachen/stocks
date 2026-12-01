@@ -44,6 +44,13 @@
               <p class="text-sm text-ink-muted">
                 {{ position.quantity }} angefragt
               </p>
+              <p
+                v-for="note in position.notes"
+                :key="note"
+                class="text-sm text-ink-muted"
+              >
+                <FontAwesomeIcon icon="circle-info" class="mr-1" />{{ note }}
+              </p>
             </div>
             <UiBadge v-if="position.free === null" variant="warning"
               >nicht mehr im Verleih</UiBadge
@@ -217,6 +224,7 @@ const props = defineProps<{
       item: { id: number; number: string } | null;
       free: number | null;
       total: number | null;
+      notes: string[];
     }[];
   };
   contact: { id: number; name: string } | null;

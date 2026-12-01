@@ -26,8 +26,8 @@ use Modules\Loans\Models\Faculty;
 /**
  * Demo data of the public page (documentation/DEMO.md): both portals online (password "demo"),
  * equal pieces that become one entry with a quantity, about 60 % of the lendable items released
- * for everybody and some for councils only, boxes with public contents, and requests in every
- * status. Runs after the loans, so the bars show their times.
+ * for everybody and some for councils only, boxes with public contents (some of it released on
+ * its own too), and requests in every status. Runs after the loans, so the bars show their times.
  */
 class CatalogDemo implements DemoPart
 {
@@ -138,6 +138,17 @@ class CatalogDemo implements DemoPart
                     'catalog_councils' => $councils,
                     'public_contents' => $item->is_container ? true : $item->public_contents,
                 ])->saveQuietly();
+            }
+        }
+
+        // released boxes whose contents are partly released on their own too: box and content
+        // can then both be in a cart (documentation/CATALOG.md#boxen-und-inhalt)
+        $boxes = Item::query()->active()->where('is_container', true)->where('catalog_public', true)->orderBy('id')->get();
+        foreach ($boxes as $box) {
+            foreach ($box->contents()->active()->where('is_container', false)->orderBy('id')->get() as $content) {
+                if ($this->demo->chance(0.3)) {
+                    $content->forceFill(['catalog_public' => true])->saveQuietly();
+                }
             }
         }
     }

@@ -64,7 +64,7 @@ class CatalogTest extends CatalogTestCase
         $box->update(['public_contents' => false]);
         $this->get("/verleih/g/{$box->id}")->assertInertia(fn (Assert $page) => $page->where('entry.contents', null));
 
-        // an item inside a box is no entry of its own
+        // an item inside a box is no entry of its own unless it is released itself
         $this->get("/verleih/g/{$inner->id}")->assertNotFound();
     }
 

@@ -40,35 +40,7 @@
       </UiCard>
 
       <UiCard title="Was du brauchst">
-        <ul v-if="selection.items.length" class="divide-y divide-line">
-          <li
-            v-for="(item, index) in selection.items"
-            :key="item.id"
-            class="flex flex-wrap items-center justify-between gap-3 py-2"
-          >
-            <span class="min-w-0 flex-1 font-medium">{{ item.name }}</span>
-            <UiStepper
-              v-model="item.quantity"
-              :label="`Menge ${item.name}`"
-              hide-label
-              :min="1"
-              :max="item.max"
-            />
-            <UiButton
-              variant="ghost"
-              icon="trash"
-              :aria-label="`${item.name} entfernen`"
-              @click="remove(item.id)"
-            />
-            <p
-              v-if="rowError(index)"
-              class="w-full text-sm text-red-600 dark:text-red-400"
-            >
-              {{ rowError(index) }} Entferne die Zeile, um die Anfrage zu
-              senden.
-            </p>
-          </li>
-        </ul>
+        <CatalogCart v-if="selection.items.length" :cart="cart" hide-title />
         <p v-else class="text-sm text-ink-muted">
           Du hast im Katalog noch nichts gewählt. Du kannst auch einfach unten
           beschreiben, was du brauchst.
@@ -117,8 +89,19 @@
             <dt class="text-ink-muted">Gegenstände</dt>
             <dd>
               <ul>
-                <li v-for="item in selection.items" :key="item.id">
-                  {{ item.quantity }} × {{ item.name }}
+                <li
+                  v-for="group in cart.groups.value"
+                  :key="`${group.line.box ?? 'entry'}:${group.line.id}`"
+                >
+                  {{ group.line.quantity }} × {{ group.line.name }}
+                  <ul v-if="group.children.length" class="ml-4 text-ink-muted">
+                    <li
+                      v-for="child in group.children"
+                      :key="`${child.box ?? 'entry'}:${child.id}`"
+                    >
+                      darin: {{ child.quantity }} × {{ child.name }}
+                    </li>
+                  </ul>
                 </li>
               </ul>
             </dd>
@@ -261,12 +244,9 @@ import { computed, ref, watch } from "vue";
 import { Head, useForm } from "@inertiajs/vue3";
 import PublicLayout from "@/layouts/PublicLayout.vue";
 import type { PortalInfo } from "../http";
-import {
-  formatSpan,
-  fromLocalInput,
-  toLocalInput,
-  useSelection,
-} from "../selection";
+import { useCart } from "../cart";
+import CatalogCart from "../components/Cart.vue";
+import { formatSpan, fromLocalInput, toLocalInput } from "../selection";
 
 /**
  * Request of a portal in two steps like a shop: first the cart (time, positions from the catalog
@@ -282,7 +262,8 @@ const props = defineProps<{
   started: string;
 }>();
 
-const selection = useSelection(props.portal.key);
+const cart = useCart(props.portal);
+const selection = cart.selection;
 const pickup = ref(toLocalInput(selection.value.from));
 const giveBack = ref(toLocalInput(selection.value.to));
 watch([pickup, giveBack], ([from, to]) => {
@@ -308,12 +289,15 @@ const step = ref(0);
 const canContinue = computed(
   () =>
     Boolean(selection.value.from && selection.value.to) &&
-    (selection.value.items.length > 0 || form.free_text.trim() !== ""),
+    (selection.value.items.length > 0 || form.free_text.trim() !== "") &&
+    !cart.blocked.value,
 );
 const missingForCart = computed(() =>
   !selection.value.from || !selection.value.to
     ? "Wähle zuerst den Zeitraum."
-    : "Wähle im Katalog etwas aus oder beschreib unten, was du brauchst.",
+    : cart.blocked.value
+      ? "Entferne zuerst, was nicht mehr im Verleih ist."
+      : "Wähle im Katalog etwas aus oder beschreib unten, was du brauchst.",
 );
 const goTo = (index: number) => {
   if (index === 1 && !canContinue.value) {
@@ -324,20 +308,18 @@ const goTo = (index: number) => {
 };
 const cartFields = ["pickup_at", "return_at", "free_text", "items"];
 
-const remove = (id: number) => {
-  selection.value.items = selection.value.items.filter(
-    (item) => item.id !== id,
-  );
-};
+// errors of single rows ("items.2"): the check of the cart shows the reason at the row
+const rowErrors = computed(() =>
+  Object.entries(form.errors as Record<string, string>)
+    .filter(([key]) => /^items\.\d+$/.test(key))
+    .map(([, message]) => message),
+);
 
 // errors of single positions ("items.0.id") as one message
 const itemsError = computed(
-  () => (form.errors as Record<string, string>).items ?? null,
+  () =>
+    (form.errors as Record<string, string>).items ?? rowErrors.value[0] ?? null,
 );
-
-// error of one position ("items.2"), shown at its row
-const rowError = (index: number) =>
-  (form.errors as Record<string, string>)[`items.${index}`] ?? null;
 
 const submit = () =>
   form
@@ -349,6 +331,7 @@ const submit = () =>
       items: selection.value.items.map((item) => ({
         id: item.id,
         quantity: item.quantity,
+        box: item.box ?? null,
       })),
       ...(props.portal.key === "public"
         ? {

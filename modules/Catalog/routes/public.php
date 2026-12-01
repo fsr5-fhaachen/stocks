@@ -8,8 +8,8 @@ use Modules\Catalog\Http\UnlockController;
 
 /*
 | Routes without login (documentation/CATALOG.md): the two portals with catalog, page of an entry,
-| free times and the request form; the password page of the council portal; the photos (signed
-| links) and the page of a request (link with token from the e-mail).
+| free times, the check of the cart and the request form; the password page of the council
+| portal; the photos (signed links) and the page of a request (link with token from the e-mail).
 */
 
 foreach (Portal::cases() as $portal) {
@@ -21,6 +21,7 @@ foreach (Portal::cases() as $portal) {
         Route::get('/', [CatalogController::class, 'index'])->middleware('throttle:120,1')->name('index');
         Route::get('/g/{item}', [CatalogController::class, 'show'])->whereNumber('item')->middleware('throttle:120,1')->name('item');
         Route::get('/frei', [CatalogController::class, 'availability'])->middleware('throttle:60,1')->name('availability');
+        Route::get('/auswahl', [CatalogController::class, 'selection'])->middleware('throttle:60,1')->name('selection');
         Route::get('/anfrage', [GuestRequestController::class, 'create'])->name('request');
         Route::post('/anfrage', [GuestRequestController::class, 'store'])->middleware('throttle:catalog-requests')->name('request.store');
     });

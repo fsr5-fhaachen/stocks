@@ -14,7 +14,7 @@
     <footer
       :class="[
         'flex justify-center gap-4 text-sm',
-        bottomBar ? 'pb-28' : 'pb-8',
+        bottomBar ? 'pb-28 lg:pb-8' : 'pb-8',
       ]"
     >
       <UiLink

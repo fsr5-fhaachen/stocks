@@ -13,13 +13,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\URL;
 use Modules\Catalog\Enums\Portal;
+use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Support\Availability;
 
 /**
  * Entries of the catalog of a portal ("Arten", documentation/CATALOG.md#arten): equal single items
  * (same name and category) are one entry with their number, a bulk item and a box are one entry
- * each. An entry is known by the id of its first piece. Items inside a box are not shown on their
- * own; a box shows its contents on its page if "Inhalt öffentlich" is on.
+ * each. An entry is known by the id of its first piece. Released items inside a box are entries
+ * (or pieces of one) too, the box is never named for them; a box shows its contents on its page if
+ * "Inhalt öffentlich" is on. Single items that are missing ("vermisst") are left out.
  *
  * What is free always comes from Modules\Loans\Support\Availability, never from a query of its
  * own, so the catalog and the loans agree.
@@ -50,14 +52,14 @@ class CatalogEntries
     public function __construct(private readonly Availability $availability) {}
 
     /**
-     * Items a portal shows: released for it, not retired, not damaged, not inside a box.
+     * Items a portal shows: released for it, not retired, not damaged, not missing.
      *
      * @return Builder<Item>
      */
     public function items(Portal $portal): Builder
     {
         return Item::query()->active()
-            ->whereNull('container_id')
+            ->whereNotIn('id', LoanItem::query()->stillMissing()->whereNotNull('missing_item_id')->select('missing_item_id'))
             ->where(fn (Builder $query) => collect($portal->releaseColumns())->each(fn (string $column) => $query->orWhere($column, true)))
             ->whereHas('condition', fn (Builder $query) => $query->where('is_defect', false));
     }
@@ -85,7 +87,8 @@ class CatalogEntries
     }
 
     /**
-     * The entry with the given id (its first piece), null if the portal does not show it.
+     * The entry with the given id (its first piece), null if the portal does not show it. A later
+     * piece, or a piece that left the portal, finds its entry with entryWith().
      */
     public function find(Portal $portal, int $id): ?CatalogEntry
     {
@@ -144,13 +147,31 @@ class CatalogEntries
      */
     public function freeOf(CatalogEntry $entry, Carbon $from, Carbon $to): int
     {
+        return $this->freePieces($entry, $from, $to)['free'];
+    }
+
+    /**
+     * What of an entry is free in the time: the free quantity and the ids of the free pieces. A box
+     * of which something is out stays free (the rest of it can be lent, SelectionCheck notes it).
+     *
+     * @return array{free: int, pieces: list<int>}
+     */
+    public function freePieces(CatalogEntry $entry, Carbon $from, Carbon $to): array
+    {
         if ($entry->kind() === 'bulk') {
             $check = $this->availability->check($entry->first(), 1, $from, $to);
+            $free = $check['problem'] === null ? (int) $check['free'] : 0;
 
-            return $check['problem'] === null ? (int) $check['free'] : 0;
+            return ['free' => $free, 'pieces' => $free > 0 ? [$entry->id()] : []];
         }
 
-        return $entry->pieces()->filter(fn (Item $piece) => ! $this->availability->check($piece, 1, $from, $to)['blocked'])->count();
+        $free = $entry->pieces()->filter(function (Item $piece) use ($from, $to) {
+            $check = $this->availability->check($piece, 1, $from, $to);
+
+            return ! $check['blocked'];
+        })->pluck('id')->values()->all();
+
+        return ['free' => count($free), 'pieces' => $free];
     }
 
     /**
@@ -194,23 +215,69 @@ class CatalogEntries
     }
 
     /**
-     * Contents of a box for guests, also of the boxes inside it: names and quantities only.
+     * Contents of a box for guests, also of the boxes inside it, to look at and to choose parts
+     * from: id, name, kind, quantity (of a bulk item: the pieces in this box) and the components
+     * ("Bestandteile", they always come along). Damaged and missing items are left out.
      *
-     * @return list<array{name: string, quantity: int, unit: string|null, contents: list<mixed>}>
+     * @return list<array{id: int, name: string, kind: string, quantity: int, unit: string|null, components: list<string>, contents: list<mixed>}>
      */
     public function contentsOf(Item $box, int $depth = 0): array
     {
         if ($depth > 5) {
             return [];
         }
+        $missing = LoanItem::query()->stillMissing()->whereNotNull('missing_item_id')->pluck('missing_item_id')->all();
 
-        return BoxContents::of($box)
+        return BoxContents::of($box, ['condition', 'components'])
+            ->filter(fn (array $entry) => $entry['quantity'] > 0 && ! $entry['item']->condition?->is_defect && ! in_array($entry['item']->id, $missing, true))
             ->map(fn (array $entry) => [
+                'id' => $entry['item']->id,
                 'name' => $entry['item']->name,
-                'quantity' => $entry['quantity'],
+                'kind' => $entry['stock'] ? 'bulk' : ($entry['item']->is_container ? 'box' : 'single'),
+                'quantity' => (int) $entry['quantity'],
                 'unit' => $entry['item']->isBulk() ? $entry['item']->unit : null,
+                'components' => $entry['item']->components->map(fn ($component) => "{$component->quantity} × {$component->name}")->all(),
                 'contents' => $entry['item']->is_container && $entry['stock'] === null ? $this->contentsOf($entry['item'], $depth + 1) : [],
             ])->values()->all();
+    }
+
+    /**
+     * A part of a box of the portal that guests may choose on its own: the box is an entry with
+     * "Inhalt öffentlich", the item lies in it (also in a box inside it), is not damaged or
+     * missing. Null otherwise. "quantity" is what lies in the box (of a bulk item its pieces).
+     *
+     * @return array{item: Item, box: CatalogEntry, quantity: int}|null
+     */
+    public function partOf(Portal $portal, int $boxId, int $itemId): ?array
+    {
+        $box = $this->find($portal, $boxId);
+        if ($box === null || $box->kind() !== 'box' || ! $box->first()->public_contents) {
+            return null;
+        }
+        $found = $this->findIn($this->contentsOf($box->first()), $itemId);
+        $item = $found ? Item::find($itemId) : null;
+
+        return $item ? ['item' => $item, 'box' => $box, 'quantity' => $found['quantity']] : null;
+    }
+
+    /**
+     * An item in a list of contents, also in boxes inside it.
+     *
+     * @param  list<array{id: int, quantity: int, contents: list<mixed>}>  $contents
+     * @return array{id: int, quantity: int}|null
+     */
+    private function findIn(array $contents, int $itemId): ?array
+    {
+        foreach ($contents as $content) {
+            if ($content['id'] === $itemId) {
+                return $content;
+            }
+            if ($found = $this->findIn($content['contents'], $itemId)) {
+                return $found;
+            }
+        }
+
+        return null;
     }
 
     /**

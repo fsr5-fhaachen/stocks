@@ -91,6 +91,7 @@ class GuestRequestController extends Controller
             'items' => ['array', 'max:50'],
             'items.*.id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
+            'items.*.box' => ['nullable', 'integer'],
             'privacy' => ['accepted'],
             ...($portal === Portal::Public ? [
                 'is_external' => ['boolean'],
@@ -102,6 +103,7 @@ class GuestRequestController extends Controller
             'privacy.accepted' => 'Bitte stimme der Datenschutzerklärung zu.',
             'faculty_id.required_unless' => 'Wähle deine Fachschaft oder „Extern“.',
             'pickup_at.after' => 'Die Abholung muss in der Zukunft liegen.',
+            'items.max' => 'Eine Anfrage hat höchstens :max Zeilen.',
             'return_at.after' => 'Die Rückgabe muss nach der Abholung liegen.',
         ], [
             'name' => 'Name', 'email' => 'E-Mail', 'phone' => 'Telefon', 'purpose' => 'Zweck', 'free_text' => 'Freitext',

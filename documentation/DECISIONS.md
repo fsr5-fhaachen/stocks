@@ -2,6 +2,24 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-01 · Warenkorb rechts, Boxen und ihr Inhalt im Verleih
+
+Wünsche und Antworten von Maurice; Randfälle vorher von einem eigenen Agenten untersucht (Übergabe in den Projektdateien, `handoffs/catalog-randfaelle-box-2026-12-01.md`). Einzelheiten in [CATALOG.md](CATALOG.md#boxen-und-inhalt).
+
+**Freigegebener Inhalt einer Box ist ein eigener Eintrag.** Vorher waren solche Gegenstände unsichtbar, obwohl sie freigegeben waren. Verworfen: unsichtbar lassen und nur am Gegenstand „Offline“ zeigen.
+
+**Eine Box mit verliehenem Teil bleibt frei** (Maurice: „es kann ja noch der Rest von der Box verliehen werden“), mit Hinweis „Teilweise verliehen“. Verworfen: Box für Gäste als belegt.
+
+**Box und Teil in einer Auswahl: die Box gewinnt**, der Teil steht unter ihr; beim Annehmen nie doppelt gebucht, Boxen zuerst (vorher konnte die Box ganz aus dem Entwurf fallen). Verworfen: Weitergehen sperren.
+
+**Einzelne Teile aus einer Box wählen**, nur bei „Inhalt öffentlich“; Bestandteile gehen immer komplett mit; die eigenen Bestandteile der Box nur mit der ganzen Box (Annahme). Ohne neue Spalte: der Teil wird als Gegenstand mit „(aus „Box“)“ im Namen gespeichert.
+
+**Mengenartikel in einer gebuchten Box zählen ab der Bestätigung als belegt** (`Availability`, gilt für den ganzen Verleih); vorher erst ab „Vorbereiten“ der Ausgabe, dazwischen ließ sich überbuchen.
+
+**Vermisste Einzelstücke stehen nicht im Katalog.**
+
+**Der Warenkorb speichert nur Kennung, Name und Menge**; Bild, frei und Hinweise kommen bei jeder Änderung frisch vom Server (`/auswahl`), weil die Bildlinks nach 60 Minuten ablaufen und Kennungen von Gruppen wechseln können. Verworfen: `localStorage` mit Ablauf (der Warenkorb bleibt je Tab).
+
 ## 2026-12-01 · Anfrage als Warenkorb in zwei Schritten
 
 Wunsch von Maurice: wie in einem Shop zuerst sehen, was man gewählt hat, dann die Anfrage stellen. Der Knopf der Leiste heißt „Warenkorb“; die Seite `/anfrage` hat zwei Schritte (Warenkorb, Deine Angaben) ohne neue Route, die Auswahl bleibt im Browser. Verworfen: eigene Route je Schritt (der Server prüft ohnehin alles beim Senden, eine zweite Seite brächte nur einen weiteren Ladevorgang).
