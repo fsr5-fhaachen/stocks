@@ -58,9 +58,11 @@ class AcceptRequest
             $names = $request->items()->pluck('name', 'id');
             foreach ($this->selection->allocate($request) as $positionId => $allocated) {
                 array_push($skipped, ...$allocated['notes']);
-                foreach ($allocated['items'] as [$item, $quantity]) {
+                foreach ($allocated['items'] as $planned) {
+                    [$item, $quantity] = $planned;
                     try {
-                        $this->positions->add($loan, $item, $quantity);
+                        // pieces of a bulk item: the place they leave from, where it matters
+                        $this->positions->add($loan, $item, $quantity, $planned[2] ?? null);
                     } catch (ValidationException $exception) {
                         $skipped[] = ($names[$positionId] ?? $item->name).': '.collect($exception->errors())->flatten()->first();
                     }

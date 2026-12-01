@@ -118,6 +118,9 @@ class IssueLoan
         // them, checked before anything changes
         if ($row->isBulk() && $row->parent_id === null) {
             $source = $this->sourceOf($row->item, $from ?? $row->source_key, 'from');
+            if ($source instanceof Item && in_array($source->id, $this->boxesLeaving($loan), true)) {
+                throw ValidationException::withMessages(['from' => "Die Stücke in {$source->number} gehen schon mit der Box mit. Wähle eine andere Stelle."]);
+            }
             $there = ItemStock::for($row->item, $source)->quantity + $this->waitingPieces($row->item);
             if (($quantity ?? $row->quantity) > $there) {
                 throw ValidationException::withMessages(['from' => StockBook::notThereMessage($row->item, $source, $there)]);
@@ -420,6 +423,23 @@ class IssueLoan
      *
      * @throws ValidationException
      */
+    /**
+     * Boxes that leave whole with the loan, with the boxes in them: the pieces of a bulk position
+     * never leave from them, the pieces in them go with the box.
+     *
+     * @return list<int>
+     */
+    public function boxesLeaving(Loan $loan): array
+    {
+        $ids = [];
+        $boxes = Item::whereIn('id', $loan->loanItems()->whereNull('parent_id')->pluck('item_id'))->where('is_container', true)->get();
+        foreach ($boxes as $box) {
+            $ids = [...$ids, $box->id, ...Item::whereIn('id', $this->availability->contentsOf($box))->where('is_container', true)->pluck('id')->all()];
+        }
+
+        return array_values(array_unique($ids));
+    }
+
     private function sourceOf(Item $item, ?string $key, string $field): Location|Item|null
     {
         try {
