@@ -119,6 +119,8 @@
 import { ref, watch } from "vue";
 import { useForm } from "@inertiajs/vue3";
 
+const { url } = useSurface();
+
 export type BulkMatch = {
   id: number;
   number: string;
@@ -167,7 +169,7 @@ watch(search, (value) => {
   timer = setTimeout(async () => {
     const ask = ++asked;
     const response = await fetch(
-      `/inventory/stock-in/search?q=${encodeURIComponent(value.trim())}`,
+      url(`/inventory/stock-in/search?q=${encodeURIComponent(value.trim())}`),
       { headers: { Accept: "application/json" } },
     );
     // an older answer that comes late does not replace a newer one
@@ -201,7 +203,7 @@ const receive = () =>
       item_id: chosen.value?.id ?? null,
       code: chosen.value ? "" : search.value.trim(),
     }))
-    .post("/inventory/stock-in", {
+    .post(url("/inventory/stock-in"), {
       preserveScroll: true,
       onSuccess: () => {
         form.reset("quantity", "note");

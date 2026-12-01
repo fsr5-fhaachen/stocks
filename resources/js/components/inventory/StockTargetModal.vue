@@ -53,6 +53,8 @@
 import { useForm } from "@inertiajs/vue3";
 import { ref } from "vue";
 
+const { url } = useSurface();
+
 /**
  * Target quantity ("Sollmenge") of a bulk item at a box or location, also for an item that does
  * not lie there yet. Opened on box and location pages.
@@ -78,7 +80,7 @@ const scanned = (code: string) => {
 useScannerInput(scanned);
 
 const submit = () =>
-  form.post("/inventory/stocks/target", {
+  form.post(url("/inventory/stocks/target"), {
     preserveScroll: true,
     preserveState: true,
     onSuccess: () => emit("done"),
