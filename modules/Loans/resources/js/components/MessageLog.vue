@@ -54,9 +54,14 @@
       <p v-if="form.errors.type" class="text-sm text-red-600">
         {{ form.errors.type }}
       </p>
-      <p class="text-sm text-ink-muted">
-        Geht an den Entleiher, per E-Mail und Push nach den Einstellungen der
-        Verleihseite.
+      <UiAlert v-if="!hasEmail" type="warning"
+        >Keine E-Mail-Adresse hinterlegt. Es geht nur Push raus, falls auf der
+        Verleihseite eingeschaltet.</UiAlert
+      >
+      <p v-else class="text-sm text-ink-muted">
+        Geht an den Entleiher. Die E-Mail wird ausdrücklich geschickt, auch wenn
+        er sie in den Einstellungen der Verleihseite abgeschaltet hat. Push nur
+        nach seinen Einstellungen.
       </p>
       <UiButton type="submit" class="w-full" :disabled="form.processing"
         >Senden</UiButton
