@@ -125,10 +125,7 @@
                 phase="issue"
                 @save="saveComponents(row, $event)"
               />
-              <UiNote
-                v-if="staying(row)"
-                tone="warning"
-                size="xs"
+              <UiNote v-if="staying(row)" tone="warning" size="xs"
                 >{{ staying(row) }} {{ row.unit }} bleiben hier und kommen aus
                 der Box an ihren Platz.</UiNote
               >
@@ -142,8 +139,10 @@
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
                 <!-- bulk items: how many leave; a position may take more than booked (checked on the
                      server), the contents of a box at most what is in it -->
+                <!-- in a box only once ticked: there it is stored at once, and ticking the box
+                     ticks it with all pieces -->
                 <div
-                  v-if="row.kind === 'bulk'"
+                  v-if="row.kind === 'bulk' && (row.depth === 0 || leaves(row))"
                   class="flex flex-wrap items-center gap-x-2 gap-y-1"
                 >
                   <UiStepper
@@ -200,8 +199,8 @@
         class="border-t border-line px-4 py-3 sm:px-6"
       >
         Bleibt hier und kommt aus der Box:
-        {{ leftBehind.join(", ") }}.
-        Es steht danach am Platz der Box und nicht auf der Materialliste.
+        {{ leftBehind.join(", ") }}. Es steht danach am Platz der Box und nicht
+        auf der Materialliste.
       </UiNote>
       <UiNote
         v-if="incomplete.length"
@@ -583,16 +582,23 @@ const checkedCount = computed(
 const missing = computed(() =>
   positions.value.filter((row) => !row.checked_at),
 );
-// a row of the contents without tick whose box is ticked: the box leaves, the row stays here
-const staysHere = (row: Row) =>
-  row.depth > 0 &&
-  !row.checked_at &&
-  !!props.rows.find((other) => other.id === row.parent_id)?.checked_at;
+const parentOf = (row: Row) =>
+  props.rows.find((other) => other.id === row.parent_id);
+// a row leaves when it is ticked and every box above it leaves (IssueLoan::leaveBehind())
+const leaves = (row: Row): boolean => {
+  const parent = parentOf(row);
+  return !!row.checked_at && (!parent || leaves(parent));
+};
+// a row of the contents without tick whose box leaves: the row stays here
+const staysHere = (row: Row) => {
+  const parent = parentOf(row);
+  return row.depth > 0 && !row.checked_at && !!parent && leaves(parent);
+};
 // a ticked bulk row of the contents: pieces beyond the chosen quantity stay here
 const staying = (row: Row) =>
   row.depth > 0 &&
   row.kind === "bulk" &&
-  row.checked_at &&
+  leaves(row) &&
   row.issue_quantity !== null &&
   row.issue_quantity < row.quantity
     ? row.quantity - row.issue_quantity
@@ -705,7 +711,12 @@ const scan = (code: string) => {
     (entry) =>
       entry.number.replace(/-/g, "") === code.toUpperCase().replace(/-/g, ""),
   );
-  const row = matching.find((entry) => !entry.checked_at) ?? matching[0];
+  const order = (entry: Row) =>
+    [entry.checked_at ? 1 : 0, entry.depth > 0 ? 1 : 0, entry.id] as const;
+  const row = [...matching].sort((a, b) => {
+    const [x, y] = [order(a), order(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  })[0];
   router.post(
     url(`/loans/${props.loan.id}/issue/check`),
     {

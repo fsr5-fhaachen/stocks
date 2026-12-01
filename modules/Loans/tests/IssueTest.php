@@ -122,6 +122,33 @@ class IssueTest extends LoansTestCase
         $this->assertSame(150, $listed['quantity']);
     }
 
+    public function test_a_chosen_quantity_follows_the_box_and_a_scan_ticks_the_position_first(): void
+    {
+        $box = $this->item(['is_container' => true]);
+        $cups = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück']);
+        app(StockBook::class)->transfer($this->admin(), $cups, $this->shelf, $box, 20);
+        $loan = $this->confirmed([$box, [$cups->refresh(), 5]], now()->subHour());
+        $admin = $this->admin();
+        $this->actingAs($admin)->get("/loans/{$loan->id}/issue");
+        $position = $loan->positions()->where('item_id', $cups->id)->sole();
+        $inBox = $loan->loanItems()->where('item_id', $cups->id)->whereNotNull('parent_id')->sole();
+
+        // the scan ticks the position (as the page assumes when it sends the quantity), not the row in the box
+        $this->post("/loans/{$loan->id}/issue/check", ['code' => $cups->number, 'quantity' => 5])->assertSessionHasNoErrors();
+        $this->assertNotNull($position->refresh()->checked_at);
+        $this->assertNull($inBox->refresh()->checked_at);
+
+        // all pieces in the box chosen: stored as "all"; fewer pieces than chosen in the box later: all of them
+        $this->post("/loans/{$loan->id}/issue/check", ['code' => $box->number])->assertSessionHasNoErrors();
+        $this->post("/loans/{$loan->id}/issue/check", ['row_id' => $inBox->id, 'quantity' => 20])->assertSessionHasNoErrors();
+        $this->assertNull($inBox->refresh()->issue_quantity);
+        $this->post("/loans/{$loan->id}/issue/check", ['row_id' => $inBox->id, 'quantity' => 15])->assertSessionHasNoErrors();
+        app(StockBook::class)->transfer($admin, $cups, $box, $this->shelf, 8);
+        $this->get("/loans/{$loan->id}/issue");
+        $this->assertSame(12, $inBox->refresh()->quantity);
+        $this->assertNull($inBox->issue_quantity);
+    }
+
     public function test_what_stays_in_a_box_in_a_box_goes_where_the_outer_box_stood(): void
     {
         $outer = $this->item(['is_container' => true]);

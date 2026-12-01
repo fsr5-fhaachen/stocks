@@ -278,7 +278,7 @@ class LoanDocuments
         $rows = [];
         foreach ($parent->children()->with(['item.condition', 'item.components', 'children'])->get() as $child) {
             // before the issue: the pieces chosen to leave (IssueLoan::leaveBehind() takes the others out)
-            $quantity = min($child->issue_quantity ?? $child->quantity, $child->quantity);
+            $quantity = $child->issue_quantity ?? $child->quantity;
             $rows[] = [...$this->row($child->item, $child->item, $quantity, $depth, $child->condition_at_issue, $this->notes(null, $child), LoanComponents::forList($child->item, $child)), ...$this->pageFields($child, null)];
             $rows = [...$rows, ...$this->frozenRows($child, $depth + 1)];
         }

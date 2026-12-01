@@ -191,6 +191,10 @@ class IssueLoan
 
         DB::transaction(function () use ($loan, $row) {
             $this->tick($row, ['checked_at' => null, 'checked_by' => null, 'checked_by_scan' => false]);
+            // a row of the contents taken back stays here whole; ticked again, all its pieces go
+            if ($row->parent_id !== null && $row->issue_quantity !== null) {
+                $row->forceFill(['issue_quantity' => null])->save();
+            }
             // a split bulk position becomes one again
             if ($row->parent_id === null && $row->isBulk()) {
                 $this->joinRests($loan, $row);
@@ -570,9 +574,11 @@ class IssueLoan
     {
         $item = $this->codes->find($code);
 
-        // a split bulk item: the part that is not ticked yet first
+        // a split bulk item: the part that is not ticked yet first, then positions before the contents
+        // of boxes (the issue page picks the same row for the quantity it sends)
         return $item instanceof Item
-            ? $loan->loanItems()->where('item_id', $item->id)->whereNull('issued_at')->orderByRaw('checked_at is not null')->first()
+            ? $loan->loanItems()->where('item_id', $item->id)->whereNull('issued_at')
+                ->orderByRaw('checked_at is not null')->orderByRaw('parent_id is not null')->orderBy('id')->first()
             : null;
     }
 
@@ -591,7 +597,9 @@ class IssueLoan
         foreach ($contents as $entry) {
             $item = $entry['item'];
             $row = $parent->children()->firstOrCreate(['item_id' => $item->id], ['loan_id' => $loan->id, 'quantity' => $entry['quantity']]);
-            $row->update(['quantity' => $entry['quantity'], 'source_key' => $entry['stock']?->place_key]);
+            // a chosen quantity of pieces that the box no longer exceeds means all of them
+            $chosen = $row->issue_quantity !== null && $row->issue_quantity < $entry['quantity'] ? $row->issue_quantity : null;
+            $row->forceFill(['quantity' => $entry['quantity'], 'issue_quantity' => $chosen, 'source_key' => $entry['stock']?->place_key])->save();
             if ($entry['stock'] === null) {
                 $this->syncContents($loan, $row, $item, $depth + 1);
             }
