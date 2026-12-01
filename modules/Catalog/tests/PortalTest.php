@@ -53,6 +53,11 @@ class PortalTest extends CatalogTestCase
         $this->get('/verleih/fsr')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Catalog::Index', false));
     }
 
+    public function test_members_open_the_council_portal_without_the_password(): void
+    {
+        $this->actingAs($this->userWithPermissions('loans.view'))->get('/verleih/fsr')->assertOk();
+    }
+
     public function test_the_unlock_ends_after_a_day_and_when_the_password_changes(): void
     {
         $this->unlockCouncils();

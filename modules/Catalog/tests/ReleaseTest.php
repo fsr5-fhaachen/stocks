@@ -38,6 +38,20 @@ class ReleaseTest extends CatalogTestCase
         $this->assertSame(3, Item::whereIn('id', $ids)->where('catalog_public', true)->where('catalog_councils', false)->count());
     }
 
+    public function test_the_buttons_on_the_item_page_switch_one_portal_and_keep_the_other(): void
+    {
+        $item = $this->item(['name' => 'Beamer']);
+        $item->forceFill(['catalog_councils' => true])->save();
+
+        $this->actingAs($this->admin())->from("/inventory/items/{$item->id}")
+            ->put('/catalog/release', ['ids' => [$item->id], 'catalog_public' => true, 'catalog_councils' => true])
+            ->assertRedirect("/inventory/items/{$item->id}")
+            ->assertSessionHas('success', 'Die Freigabe wurde gespeichert.');
+
+        $this->assertTrue($item->refresh()->catalog_public);
+        $this->assertTrue($item->catalog_councils);
+    }
+
     public function test_the_item_list_filters_by_release(): void
     {
         $this->released(['name' => 'Öffentlich']);
