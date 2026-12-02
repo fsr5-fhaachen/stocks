@@ -62,13 +62,17 @@
       </UiCard>
 
       <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-        <UiButton :href="portal.path" variant="secondary" icon="arrow-left"
+        <UiButton
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
+          :href="portal.path"
+          variant="secondary"
+          icon="arrow-left"
           >Weiter stöbern</UiButton
         >
         <UiButton
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
           type="submit"
           icon="arrow-right"
-          size="lg"
           :disabled="!canContinue"
           >Weiter zu deinen Angaben</UiButton
         >
@@ -113,9 +117,8 @@
         </dl>
         <UiButton
           variant="secondary"
-          size="sm"
           icon="pen"
-          class="mt-3"
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] mt-3"
           @click="goTo(0)"
           >Warenkorb ändern</UiButton
         >
@@ -224,8 +227,7 @@
           <UiButton
             type="submit"
             icon="paper-plane"
-            size="lg"
-            class="w-full"
+            class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] w-full"
             :disabled="!form.privacy || form.processing"
             >Anfrage senden</UiButton
           >

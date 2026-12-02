@@ -27,6 +27,7 @@
             />
           </form>
           <UiButton
+            class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
             variant="secondary"
             icon="calendar-days"
             :aria-label="timeLabel"
@@ -84,7 +85,10 @@
           title="Nichts gefunden"
           description="Vielleicht haben wir es trotzdem. Schreib es einfach in deine Anfrage."
         >
-          <UiButton :href="`${portal.path}/anfrage`" variant="secondary"
+          <UiButton
+            class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
+            :href="`${portal.path}/anfrage`"
+            variant="secondary"
             >Freie Anfrage stellen</UiButton
           >
         </UiEmptyState>
@@ -96,6 +100,7 @@
         aria-label="Seiten"
       >
         <UiButton
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
           variant="secondary"
           icon="chevron-left"
           :disabled="pagination.page <= 1"
@@ -106,6 +111,7 @@
           >Seite {{ pagination.page }} von {{ pagination.last }}</span
         >
         <UiButton
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
           variant="secondary"
           icon="chevron-right"
           :disabled="pagination.page >= pagination.last"
@@ -122,7 +128,7 @@
         <UiButton
           :href="`${portal.path}/anfrage`"
           icon="basket-shopping"
-          class="w-full"
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] w-full"
           >Zur Anfrage</UiButton
         >
       </CatalogCart>
@@ -140,7 +146,10 @@
         </template>
         <span v-else class="text-ink-muted">Noch nichts gewählt</span>
       </p>
-      <UiButton icon="basket-shopping" size="lg" @click="cartOpen = true"
+      <UiButton
+        class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
+        icon="basket-shopping"
+        @click="cartOpen = true"
         >Warenkorb</UiButton
       >
     </div>
@@ -151,8 +160,7 @@
       <UiButton
         :href="`${portal.path}/anfrage`"
         icon="basket-shopping"
-        size="lg"
-        class="w-full"
+        class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] w-full"
         >Zur Anfrage</UiButton
       >
     </CatalogCart>
@@ -177,11 +185,15 @@
         <UiButton
           v-if="filters.from"
           variant="secondary"
-          class="flex-1"
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] flex-1"
           @click="clearTime"
           >Zurücksetzen</UiButton
         >
-        <UiButton type="submit" class="flex-1">Übernehmen</UiButton>
+        <UiButton
+          type="submit"
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] flex-1"
+          >Übernehmen</UiButton
+        >
       </div>
     </form>
   </UiModal>
