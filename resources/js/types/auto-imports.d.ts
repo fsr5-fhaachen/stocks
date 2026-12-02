@@ -11,9 +11,12 @@ declare global {
   const deviceKind: typeof import('../composables/usePush').deviceKind
   const isAppleMobile: typeof import('../composables/useFileViewer').isAppleMobile
   const isHomeScreenApp: typeof import('../composables/useFileViewer').isHomeScreenApp
+  const parentOf: typeof import('../composables/useBackNavigation').parentOf
   const sentComponents: typeof import('../composables/useItemComponents').sentComponents
   const showComponents: typeof import('../composables/useItemComponents').showComponents
+  const trackHistory: typeof import('../composables/useBackNavigation').trackHistory
   const useActiveEntry: typeof import('../composables/useActiveEntry').default
+  const useBackNavigation: typeof import('../composables/useBackNavigation').default
   const useCapture: typeof import('../composables/useCapture').default
   const useColorMode: typeof import('../composables/useColorMode').default
   const useFileViewer: typeof import('../composables/useFileViewer').default
