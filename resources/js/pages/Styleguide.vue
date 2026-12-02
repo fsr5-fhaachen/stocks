@@ -111,7 +111,12 @@
     </UiCard>
   </div>
 
-  <UiModal v-if="modalOpen" title="Dialog" @close="modalOpen = false">
+  <UiModal
+    v-if="modalOpen"
+    title="Dialog"
+    dismissible
+    @close="modalOpen = false"
+  >
     <p>Inhalt des Dialogs.</p>
   </UiModal>
   <UiConfirmModal

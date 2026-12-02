@@ -2,6 +2,14 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Fenster: kein Schließen per Klick daneben, über der Seitenleiste
+
+Zwei Meldungen von einem Tablet im Querformat (Issues #59 und #60).
+
+**Fenster schließen nicht mehr durch einen Klick daneben (#59).** In „Veranstaltung anlegen“ landete der Tipp, der die Datumsauswahl des Browsers schließen sollte, auf dem dunklen Hintergrund; das Fenster ging zu und die Eingaben waren weg. `UiModal` schließt jetzt nur noch über das X, Escape und die Knöpfe seines Inhalts (Speichern, Abbrechen). Ein Klick daneben schließt nur Fenster mit `dismissible`: Hilfe (`UiHelpButton`), Rückfragen (`UiConfirmModal`), Info-Fenster eines Gegenstands, Menü „Mehr“, Warenkorb, QR-Code der Verleihseite und die PIN-Eingabe der Kiosk-Sperre. Grund für diese Richtung: Fast alle Fenster sind Formulare; wer bei einem neuen das Attribut vergisst, verliert so keine Eingaben, sondern höchstens eine Bequemlichkeit. Verworfen: ein OK-Knopf für das Datum (Vorschlag der Meldung). Die Auswahl gehört dem Browser und sieht je Gerät anders aus; ein eigener Knopf daneben würde sie nicht schließen, und eine eigene Datumsauswahl wäre ein neues Paket für ein Problem, das am Fenster liegt. Ebenfalls verworfen: `dismissible` als Standard und nur Formulare ausnehmen (jedes vergessene Formular wäre wieder der Fehler).
+
+**Fenster liegen über Seitenleiste und Leisten (#60).** Die Hilfe (breites Fenster) lag am Tablet im Querformat unter der Seitenleiste: Das Fenster hatte `z-10`, die Seitenleiste `z-20`. Die Ebenen sind jetzt: `z-10` obere und untere Leiste am Handy sowie haftende Köpfe und Leisten innerhalb der Seite, `z-20` Seitenleiste am PC und die Warenkorb-Leiste des Katalogs, `z-30`/`z-40` Hintergrund und Blatt der Filter (`UiFilterMenu`, vorher 40/50), `z-50` Fenster (`UiModal`) samt Hintergrund, `z-[60]` Vollbild-Vorschau (`UiFileViewer`). Die Vorschau öffnet bisher nicht aus einem offenen Fenster: Headless UI setzt solange den Rest der App auf `inert`, und die Vorschau hängt in der App. Menüs innerhalb eines Fensters liegen in dessen Ebene und damit darüber. Alle Fenster nutzen `UiModal`, es gibt keinen zweiten Dialog.
+
 ## 2026-12-02 · „Zurück“ auf jeder Seite
 
 Wunsch von Maurice: ein Zurück-Knopf, der wie der des Browsers den Stand der vorherigen Seite behält. Als Home-Bildschirm-App hat Stocks keinen Zurück-Knopf des Browsers, und nur wenige Seiten hatten einen eigenen.

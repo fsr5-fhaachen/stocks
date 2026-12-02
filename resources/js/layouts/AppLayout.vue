@@ -175,7 +175,7 @@
     </nav>
 
     <!-- full menu (phone, tablet) -->
-    <UiModal v-if="moreOpen" title="Menü" @close="moreOpen = false">
+    <UiModal v-if="moreOpen" title="Menü" dismissible @close="moreOpen = false">
       <nav class="space-y-6" aria-label="Hauptmenü">
         <div v-for="section in navigation" :key="section.key">
           <p
