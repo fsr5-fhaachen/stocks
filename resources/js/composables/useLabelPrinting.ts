@@ -16,7 +16,8 @@ import useFileViewer, { usesFileViewer } from "./useFileViewer";
  * (print dialog), Niimbot directly by bluetooth or usb, or as image for the Niimbot app. What is
  * printed comes from labels(); afterPrint runs after a successful print (the print page notes the
  * labels as printed, the test print does not). For a direct print it gets how many of the labels
- * were printed (fewer after "Abbrechen"), otherwise null.
+ * were printed (fewer after "Abbrechen"), otherwise null. copies() is the count for every label, a
+ * label with its own copies (PrintLabel.copies) keeps them.
  */
 export default function (
   printer: Ref<PrinterData | null>,
@@ -41,6 +42,7 @@ export default function (
     return list.map((label) => ({
       ...renderForPrinter(label, printer.value!, images, logoUrl(), crop),
       name: label.name,
+      copies: label.copies,
       width_mm: label.template.width_mm,
       height_mm: label.template.height_mm,
     }));
@@ -126,8 +128,10 @@ export default function (
       lastDone = 0;
       try {
         await niimbot.printDirect(
-          canvases.map((entry) => entry.canvas),
-          copies(),
+          canvases.map((entry) => ({
+            canvas: entry.canvas,
+            copies: entry.copies ?? copies(),
+          })),
           printer.value!,
           (done, total) => {
             progress.value = { done, total };

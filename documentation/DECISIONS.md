@@ -2,6 +2,12 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Anzahl je Etikett beim Sammeldruck
+
+Wunsch von Maurice: Bei „Einzeln“ (z. B. Box und Inhalt) soll jedes angekreuzte Etikett seine eigene Anzahl haben. Einzelheiten in [LABELS.md](LABELS.md#drucken).
+
+**Anzahl in jeder Zeile, gemeinsames Feld weg:** Jede Zeile der Liste hat einen Zähler (1 bis 100, Start 1); ihn zu ändern kreuzt die Zeile an. Im Modus „Einzeln“ ist „Anzahl je Etikett“ ausgeblendet, bei „Alle drucken“ und einem einzelnen Etikett gilt es wie bisher. Verworfen: das gemeinsame Feld als Startwert neuer Zeilen (zwei Stellen für dieselbe Zahl). Technisch trägt jedes Etikett seine Anzahl (`PrintLabel.copies`); Papier, PDF und Niimbot-Direktdruck nutzen sie, sonst gilt die gemeinsame Zahl. Das Bild für die Niimbot-App bleibt eines je Etikett.
+
 ## 2026-12-02 · Angenommene Anfragen 3 Monate nach der Buchung löschen
 
 Frage aus dem Review: Angenommene Anfragen blieben mit Name, E-Mail und Telefon des Gastes für immer stehen. Maurice: die Daten bleiben als Nachweis zur Buchung, die Datenschutzerklärung sagt das, und nach 3 Monaten werden sie gelöscht. `catalog:prune` löscht eine angenommene Anfrage 3 Monate nach dem Ende ihrer Buchung (zurück oder storniert) bzw., wenn es die Buchung nicht mehr gibt, 3 Monate nach der Entscheidung. Die Buchung behält ihre Notiz „Aus Anfrage A-…“, nur der Link entfällt. Verworfen: nur auf Anfrage löschen (DSGVO verlangt eine Frist) und E-Mail und Telefon beim Löschen des Kontakts entfernen (Vorschlag, nicht gewünscht).
