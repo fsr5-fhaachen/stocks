@@ -283,8 +283,7 @@
     :description="personDescription"
   >
     <p v-if="!changingResponsible" class="text-sm">
-      <strong>{{ loan.responsible?.name }}</strong
-      ><br />
+      <strong>{{ loan.responsible?.name }}</strong><br />
       {{ loan.responsible?.email }} · {{ loan.responsible?.phone }}<br />
       {{ loan.responsible?.address }}
     </p>
