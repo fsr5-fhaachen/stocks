@@ -1,14 +1,7 @@
 <template>
   <UiPageHeader
     :title="item ? `${item.number} bearbeiten` : 'Neuer Gegenstand'"
-  >
-    <UiButton
-      :href="item ? `/inventory/items/${item.id}` : '/inventory/items'"
-      variant="secondary"
-    >
-      Zurück
-    </UiButton>
-  </UiPageHeader>
+  />
 
   <form class="space-y-6" @submit.prevent="submit">
     <UiAlert v-if="reservedNumber" type="info">
