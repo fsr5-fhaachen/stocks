@@ -6,7 +6,8 @@ import { router, usePage } from "@inertiajs/vue3";
  *
  * If the entry before the current one in the history of this tab is a page of the logged in area,
  * "Zurück" is the back button of the browser: Inertia restores that page as it was (search,
- * filters and sorting from the address, scroll position, entries already loaded).
+ * filters and sorting from the address, scroll position, entries already loaded), then the page
+ * is loaded again, because the restored one is as old as the moment it was left (reloadAfterBack).
  *
  * Otherwise (opened by a link or a scanned code, new tab, freshly started home screen app, the
  * page before is the login or a public page) it goes one level up, see parentOf(). So "Zurück"
@@ -35,11 +36,62 @@ let index = 0;
 
 const here = () => window.location.pathname;
 
+// set by "Zurück" before it goes back in the history, taken by the next page shown; in
+// sessionStorage because going back to an entry from before a full page load loads the page anew
+const RELOAD = "stocks.back.reload";
+
+const takeReload = (): boolean => {
+  try {
+    const pending = sessionStorage.getItem(RELOAD) !== null;
+    sessionStorage.removeItem(RELOAD);
+    return pending;
+  } catch {
+    // no sessionStorage: the page stays as restored
+    return false;
+  }
+};
+
+/**
+ * Loads the page restored by "Zurück" again: Inertia restores it from the history without asking
+ * the server, so it would not show what was changed since. A page without a list is built anew,
+ * so forms and other state made from the props are fresh too. A page with a list (UiTable) keeps
+ * its state and its rows, so the loaded entries and the position stay; UiTable updates its rows
+ * itself. Not replace: a redirect (e.g. to the login) gets its own entry, the same address
+ * replaces the entry anyway. The back and forward buttons of the browser are left as they are.
+ */
+const reloadPage = (page: { scrollProps?: Record<string, unknown> }) => {
+  const lists = Object.keys(page.scrollProps ?? {});
+  router.visit(window.location.href, {
+    preserveScroll: true,
+    preserveState: lists.length > 0,
+    except: lists,
+  });
+};
+
+const reloadAfterBack = () => {
+  router.on("navigate", (event) => {
+    if (takeReload() && event.detail.type === "history") {
+      reloadPage(event.detail.page);
+    }
+  });
+  // a missing history entry is loaded from the server without "navigate": nothing left to do
+  router.on("success", () => {
+    takeReload();
+  });
+  // a page the browser keeps in its cache (bfcache) comes back without "navigate"
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && takeReload()) {
+      reloadPage(usePage());
+    }
+  });
+};
+
 /**
  * Follows the history of this tab from the first page on. Called once in app.ts, before the first
  * page, because that may be the login or a public page without AppLayout.
  */
 export const trackHistory = () => {
+  reloadAfterBack();
   if (browser()) {
     try {
       appKeys = JSON.parse(sessionStorage.getItem(KEYS) ?? "[]");
@@ -149,9 +201,17 @@ export default function useBackNavigation() {
     // the dashboard is the top level: "Zurück" only with a page to go back to
     visible: computed(() => hasPrevious.value || path.value !== "/dashboard"),
     // one level up replaces the entry: the next "Zurück" goes on upwards instead of back here
-    back: () =>
-      previousIsAppPage()
-        ? window.history.back()
-        : router.visit(parent(), { replace: true }),
+    back: () => {
+      if (!previousIsAppPage()) {
+        router.visit(parent(), { replace: true });
+        return;
+      }
+      try {
+        sessionStorage.setItem(RELOAD, "1");
+      } catch {
+        // see reloadAfterBack()
+      }
+      window.history.back();
+    },
   };
 }

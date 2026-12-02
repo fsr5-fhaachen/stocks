@@ -148,7 +148,7 @@ Beim Nachladen schickt Inertia einen Teil-Request (nur die Prop `users`). Andere
 ### Ablauf
 
 1. Beim Laden der Seite liefert der Server die geteilte Prop **`serverTime`** (Unix-Zeitstempel). Das ist der Startpunkt.
-2. `UiTable` fragt alle **2,5 Sekunden** (`liveInterval`) die URL der Seite mit `changes_since` und `loaded_ids` ab. Ist der Browser-Tab ausgeblendet, pausiert das Polling und läuft beim Zurückkehren sofort einmal.
+2. `UiTable` fragt alle **2,5 Sekunden** (`liveInterval`) die URL der Seite mit `changes_since` und `loaded_ids` ab. Ist der Browser-Tab ausgeblendet, pausiert das Polling und läuft beim Zurückkehren sofort einmal. Es läuft auch sofort, wenn die Seite neu geladen wurde, ohne dass die Tabelle neu aufgebaut wird (neue `serverTime`, z. B. nach „Zurück“ im Layout, das die Zeilen nicht neu holt). Der Startpunkt bleibt dabei der alte: die Zeilen sind so alt wie er.
 3. Der Server antwortet mit `time`. Das wird der Startpunkt für die nächste Abfrage.
 
 Beispiel einer Abfrage:
