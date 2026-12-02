@@ -7,7 +7,13 @@
     "
     description="Vorschau mit den echten Daten. Änderungen hier gelten nur für diesen Druck."
   >
-    <UiButton v-if="back" variant="secondary" icon="chevron-left" :href="back">
+    <!-- pc and phone have "Zurück" of the layout (LayoutBackButton) -->
+    <UiButton
+      v-if="back && kiosk"
+      variant="secondary"
+      icon="chevron-left"
+      :href="back"
+    >
       Zurück
     </UiButton>
   </UiPageHeader>

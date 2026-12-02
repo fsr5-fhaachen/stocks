@@ -2,6 +2,18 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · „Zurück“ auf jeder Seite
+
+Wunsch von Maurice: ein Zurück-Knopf, der wie der des Browsers den Stand der vorherigen Seite behält. Als Home-Bildschirm-App hat Stocks keinen Zurück-Knopf des Browsers, und nur wenige Seiten hatten einen eigenen.
+
+**Ein Knopf im Layout:** `LayoutBackButton` steht einmal in `AppLayout`, oben links über dem Seitentitel, am PC, Tablet und Handy und auf allen Seiten der Module. Nicht in der oberen Leiste am Handy, nicht am Kiosk (eigenes „Zurück“ in der Kopfzeile) und nicht auf den öffentlichen Seiten. Verworfen: ein Knopf je Seite im Seitenkopf (jede neue Seite müsste daran denken).
+
+**Verlauf des Tabs, sonst eine Ebene höher** (`useBackNavigation`): Ist der Eintrag davor im Verlauf dieses Tabs eine Seite des angemeldeten Bereichs, ruft der Knopf `history.back()` auf. Inertia stellt die Seite dann wieder her: Suche, Filter und Sortierung (stehen in der Adresse), Position und schon nachgeladene Einträge. Sonst (Link, gescannter Code, neuer Tab, frisch gestartete App, Seite davor ist die Anmeldung oder eine öffentliche Seite) geht er eine Ebene höher: zum nächsten Menüeintrag über der Adresse (`/inventory/items/5/edit` → `/inventory/items`), sonst zum Dashboard. Dieser Sprung ersetzt den Eintrag im Verlauf, damit das nächste „Zurück“ weiter nach oben führt und nicht wieder zurück. Auf dem Dashboard erscheint der Knopf nur, wenn es eine Seite davor gibt. Der Knopf verlässt Stocks nie. Verworfen: die Adresse stückweise kürzen (`/admin/roles/5` gibt es als Seite nicht; Adressen aus dem Menü gibt es immer, und der Nutzer darf sie öffnen).
+
+**Woher der Knopf den Verlauf kennt:** `AppLayout` merkt sich je Tab (`sessionStorage`), welche Einträge es gezeigt hat. Mit der Navigation API (Chrome, Edge, Safari ab 26.2, Firefox ab 147) sind das die Schlüssel der Einträge des Browsers; ältere Browser bekommen eine eigene Liste der Seiten seit dem letzten vollen Laden des Tabs, nur im Speicher (`trackHistory()` in `app.ts`): nach Neuladen oder einer fremden Seite geht der Knopf dort eine Ebene höher. Im Zweifel gilt „keine Seite davor“. Verworfen: die Liste in `sessionStorage` über Neuladen und Vor/Zurück hinweg nachzuführen (viel Code, Rückkehr von fremden Seiten war trotzdem nicht sicher zu erkennen). Verworfen: `history.length` (zählt auch fremde Seiten und die Anmeldung) und der `Referer`.
+
+**Doppelte Knöpfe entfernt:** „Zurück“ im Seitenkopf von „Gegenstand bearbeiten/anlegen“ und „Rolle bearbeiten“ entfällt; auf „Etikett drucken“ steht es nur noch am Kiosk. Geblieben sind Knöpfe mit festem, benanntem Ziel („Alle Vorlagen“, „Zur Buchung“, „Zur Liste“) und „Zurück“ als Schritt in Erfassen, Ausgabe und Rückgabe.
+
 ## 2026-12-02 · Gegenstände: Karten auch am Tablet, „Mangel“ unter Zustand
 
 Wunsch von Maurice: Die Liste „Gegenstände“ (und „Ohne Platz“) zeigt am Tablet die Karten wie am Handy statt der Tabelle. Die Tabelle erscheint erst ab 1024 px Breite (`lg`, `UiTable` mit `stacked-until="lg"`), vorher ab 640 px (`sm`). Grund: Fünf Spalten mit Abzeichen sind am Tablet im Hochformat zu eng. Die anderen Listen (Buchungen, Kontakte, Anfragen) bleiben bei `sm`, weil sie keine eigene Karte haben und ihre Zellen nur untereinander stellen. Verworfen: die Grenze für alle Tabellen zu verschieben. Die Filter-Knöpfe bleiben ab `sm` wie bisher.
