@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class LoginController extends Controller
 {
@@ -30,9 +31,11 @@ class LoginController extends Controller
     }
 
     /**
-     * Log in with e-mail address and password.
+     * Log in with e-mail address and password. The page after it is a full page load instead of an
+     * Inertia visit: the session cookie changes with the login, and the redirect followed inside the
+     * request of the form could leave the browser on the login page until a reload.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): SymfonyResponse
     {
         $credentials = $request->validate([
             'email' => ['required', 'string', 'email'],
@@ -57,7 +60,24 @@ class LoginController extends Controller
         $request->session()->regenerate();
         $request->user()->forceFill(['last_login_at' => now()])->saveQuietly();
 
-        return redirect()->intended(route('dashboard'));
+        return Inertia::location($this->targetAfterLogin($request));
+    }
+
+    /**
+     * Page after the login: the one that sent the guest to the login, else the dashboard. Only path
+     * and query are kept, so the browser stays on the address it used (a host or scheme generated
+     * behind the reverse proxy can differ from it).
+     */
+    private function targetAfterLogin(Request $request): string
+    {
+        $intended = parse_url((string) $request->session()->pull('url.intended', '')) ?: [];
+        $path = $intended['path'] ?? '';
+
+        if ($path === '' || ! str_starts_with($path, '/') || str_starts_with($path, '//')) {
+            return route('dashboard', absolute: false);
+        }
+
+        return $path.(isset($intended['query']) ? '?'.$intended['query'] : '');
     }
 
     /**

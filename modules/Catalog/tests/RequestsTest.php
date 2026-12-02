@@ -12,6 +12,7 @@ use Modules\Catalog\Models\CatalogRequest;
 use Modules\Catalog\Notifications\RequestDeclinedNotification;
 use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Models\Contact;
+use Modules\Loans\Models\Loan;
 use Modules\Loans\Notifications\LoanCancelled;
 
 /**
@@ -178,6 +179,32 @@ class RequestsTest extends CatalogTestCase
         $this->assertModelMissing($declined);
         $this->assertModelExists($open);
         $this->assertModelExists($fresh);
+    }
+
+    public function test_prune_deletes_accepted_requests_three_months_after_their_loan_ended(): void
+    {
+        $accepted = function (LoanStatus $status, array $times): CatalogRequest {
+            $request = $this->request(confirmed: true);
+            $loan = $this->draft();
+            $loan->forceFill(['status' => $status, ...$times])->saveQuietly();
+            $request->forceFill(['status' => RequestStatus::Accepted, 'decided_at' => now()->subYear(), 'loan_id' => $loan->id])->save();
+
+            return $request;
+        };
+        $returnedLongAgo = $accepted(LoanStatus::Closed, ['returned_at' => now()->subMonths(3)->subDay()]);
+        $returnedRecently = $accepted(LoanStatus::ClosedWithDefects, ['returned_at' => now()->subMonths(2)]);
+        $cancelledLongAgo = $accepted(LoanStatus::Cancelled, ['cancelled_at' => now()->subMonths(4)]);
+        $stillOut = $accepted(LoanStatus::Issued, []);
+        $loanGone = $accepted(LoanStatus::Draft, []);
+        Loan::whereKey($loanGone->loan_id)->delete();
+
+        $this->artisan('catalog:prune')->assertSuccessful();
+
+        $this->assertModelMissing($returnedLongAgo);
+        $this->assertModelMissing($cancelledLongAgo);
+        $this->assertModelMissing($loanGone);
+        $this->assertModelExists($returnedRecently);
+        $this->assertModelExists($stillOut);
     }
 
     /**
