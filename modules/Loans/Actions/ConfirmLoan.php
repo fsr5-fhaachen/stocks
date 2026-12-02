@@ -66,7 +66,7 @@ class ConfirmLoan
 
         $responsible = $loan->responsible;
         if ($responsible === null) {
-            return ['Die Buchung braucht eine verantwortliche Person.'];
+            return ['Die Buchung braucht eine ausleihende Person.'];
         }
 
         $missing = $responsible->missingFields();

@@ -161,6 +161,7 @@ class LoanDocuments
             'lender' => $this->settings->get('loans.lender'),
             'issuer' => $issuer,
             'borrower' => ($loan->borrower ?? $responsible)?->name,
+            'on_behalf' => $loan->borrower && $loan->borrower->isNot($responsible) ? ', ausleihend für '.$loan->borrower->name : '',
             'responsible' => $responsible?->name,
             'responsible_address' => $responsible?->address(),
             'responsible_phone' => $responsible?->phone,

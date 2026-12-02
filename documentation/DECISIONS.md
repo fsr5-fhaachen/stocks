@@ -2,6 +2,18 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · „Ausleihende Person“ und „Ausgeliehen für“ (Korrektur zu #57)
+
+Maurice: „Verantwortliche Person“ ist nicht eindeutig (klingt nach dem Mitglied, das ausgibt), und „Entleiher ist die Person, die ausleiht, nicht die Fachschaft; am besten ‚Ausleihende Person‘“. Das hebt die Ablehnung von „Ausleihende Person“ im Eintrag darunter auf: Die zwei Rollen bleiben, sie heißen nur so, dass man sie nicht verwechselt.
+
+- **„Ausleihende Person“** ist der Kontakt `responsible_contact_id`, der abholt, unterschreibt und haftet, überall, wo es zählt: Formular, Buchungsseite, Liste (Spalte), Buchungsfenster, Kontakte, Verleihseite (Karte Kontakte, Chat), Ausgabe (Schritt „Ausleihende Person: Wer holt ab?“, Unterschriftsfeld, Meldung „Hier fehlt die Unterschrift der ausleihenden Person.“), Zeile unter der Unterschrift in Leihvertrag und Materialliste (`SignatureRole::label()`, die PDFs lesen sie von dort), Meldungen, Feldnamen (`lang/de/validation.php`), Änderungsprotokoll, „Überfällig“ an den FSR, Nachrichten-Protokoll. Im Chat schreibt die Verleihseite als „Name (ausleihende Person)“.
+- **„Ausgeliehen für“** ist der optionale zweite Kontakt `borrower_contact_id` (Fachschaft, Verein, auch eine Privatperson); der Haken im Formular heißt „Für jemand anderen ausgeliehen“. Fehlt er, leiht die ausleihende Person für sich selbst aus. Auf der Ausgabe steht dann „Ausgeliehen wird für …“.
+- **Die Spalte der Liste** heißt auch bei Eigenbedarf „Ausleihende Person“ und zeigt dort das verantwortliche Mitglied; es leiht ja für den FSR aus. Verworfen: „Ausleihende Person / Mitglied“ (zu lang für eine Spalte).
+- **Unterschriften alter Dokumente** bleiben richtig: Gespeichert ist die Rolle (`loan_signatures.role`, z. B. `responsible`), die Zeile kommt beim Erzeugen der PDF aus `SignatureRole::label()`. Schon unterschriebene Dokumente zeigen deshalb die neue Zeile; der Snapshot und seine Prüfsumme enthalten sie nicht.
+- **Vertrag auch (Maurice: „Ja“, er muss auch für Personen ohne Fachschaft gelten):** Vertragspartei im mitgelieferten Vertrag (`resources/contract.txt`) ist die ausleihende Person mit Anschrift und Kontaktdaten. Leiht sie für eine Fachschaft, einen Verein oder eine andere Stelle aus, nennt der Kopf sie über die neue Variable `{on_behalf}` („, ausleihend für …“, sonst leer), und § 4 lässt diese Stelle den Pflichten beitreten; beide haften als Gesamtschuldner wie vorher Entleiher und verantwortliche Person. Ohne zweiten Kontakt gilt der Vertrag für die Person allein. Der Personenblock der PDFs zeigt „Ausleihende Person“ und „Ausgeliehen für“ nur, wenn das ein anderer Kontakt ist (auch für ältere Dokumente). Eigene Vertragstexte aus den Einstellungen bleiben unverändert, `{borrower}` gibt es weiter. Ebenso bleiben „Verantwortliches Mitglied“ bei Eigenbedarf, „Verantwortlich“ an Veranstaltungen (dort leiht niemand), Spalten und Namen im Code.
+
+Verworfen: „Entleiher“ für die Person und „Entleiht für“ für den zweiten Kontakt (kurz ausprobiert): Maurice findet „Ausleihende Person“ klarer, und solange der Vertrag „Entleiher“ für die Vertragspartei nutzt, hieße das Wort in Oberfläche und Vertrag zweierlei. „Organisation“ oder „Einrichtung“ für den zweiten Kontakt (kann auch eine Privatperson sein).
+
 ## 2026-12-02 · Ausgabe: „Verantwortliche Person“ bleibt und wird erklärt (#57)
 
 Rückmeldung aus dem Test: „Wer holt ab?“ sei unklar (wer leiht oder wer aus dem Lager holt?), die vielen Angaben zur Person wirkten unnötig, „verantwortliche Person“ klinge nach dem Mitglied, das ausgibt, und die Meldungen bei fehlender Unterschrift waren uneinheitlich.

@@ -354,7 +354,7 @@
               {{
                 loan.kind === "internal"
                   ? "Verantwortliches Mitglied"
-                  : "Verantwortliche Person"
+                  : "Ausleihende Person"
               }}
             </dt>
             <dd>
@@ -379,7 +379,7 @@
                 (loan.responsible?.id ?? loan.responsible?.name)
             "
           >
-            <dt class="text-ink-muted">Entleiher</dt>
+            <dt class="text-ink-muted">Ausgeliehen für</dt>
             <dd>
               {{ loan.borrower.name
               }}<template v-if="loan.borrower.affiliation">
@@ -524,7 +524,7 @@
     <form class="space-y-5" @submit.prevent="decide('decline')">
       <UiTextarea
         v-model="decisionForm.answer"
-        label="Antwort an den Entleiher"
+        label="Antwort an die ausleihende Person"
         required
         :error="decisionForm.errors.answer"
       />

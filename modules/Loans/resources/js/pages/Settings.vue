@@ -44,7 +44,7 @@
 
       <UiCard
         title="Verleihseite und Nachrichten"
-        description="Seite für Entleiher ohne Konto, E-Mails und Push."
+        description="Seite für Ausleihende ohne Konto, E-Mails und Push."
       >
         <div class="grid gap-5 sm:grid-cols-2">
           <UiStepper

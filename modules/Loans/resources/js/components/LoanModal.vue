@@ -9,7 +9,7 @@
       <div class="space-y-1 text-sm">
         <LoansStatusBadge :loan="data.loan" />
         <p>
-          <span class="text-ink-muted">Verantwortlich:</span>
+          <span class="text-ink-muted">Ausleihende Person:</span>
           {{ data.loan.responsible ?? "–" }}
         </p>
         <p>

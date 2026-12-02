@@ -16,7 +16,7 @@
     page.props.errors.contact
   }}</UiAlert>
   <UiAlert v-if="contact.missing?.length" type="warning" class="mb-4">
-    Für eine Buchung als verantwortliche Person fehlen noch:
+    Für eine Buchung als ausleihende Person fehlen noch:
     {{ contact.missing.join(", ") }}.
   </UiAlert>
 

@@ -6,6 +6,7 @@ use App\Support\Settings;
 use Modules\Loans\Enums\DocumentType;
 use Modules\Loans\Notifications\LoanConfirmed;
 use Modules\Loans\Support\ContractTemplate;
+use Modules\Loans\Support\LoanDocuments;
 use Modules\Loans\Support\Reminders;
 use Modules\Loans\Support\Snapshot;
 
@@ -32,6 +33,19 @@ class DocumentTest extends LoansTestCase
         $this->actingAs($this->admin())->get("/loans/{$loan->id}/confirmation.pdf")->assertOk();
     }
 
+    public function test_the_contract_names_whom_the_person_borrows_for(): void
+    {
+        $documents = app(LoanDocuments::class);
+        $own = $this->draft();
+        $this->assertSame('', $documents->variables($own, 'Max')['on_behalf']);
+        $this->assertStringContainsString('(ausleihende Person).', ContractTemplate::render(ContractTemplate::default(), $documents->variables($own, 'Max')));
+
+        $council = $this->contact(['name' => 'Fachschaft 5']);
+        $forCouncil = $this->draft(data: ['borrower_contact_id' => $council->id]);
+        $this->assertSame(', ausleihend für Fachschaft 5', $documents->variables($forCouncil, 'Max')['on_behalf']);
+        $this->assertStringContainsString('(ausleihende Person), ausleihend für Fachschaft 5.', ContractTemplate::render(ContractTemplate::default(), $documents->variables($forCouncil, 'Max')));
+    }
+
     public function test_a_changed_content_no_longer_matches_its_hash(): void
     {
         $loan = $this->issued([$this->item()]);
@@ -56,8 +70,8 @@ class DocumentTest extends LoansTestCase
     public function test_signatures_on_paper_are_marked_without_template_code(): void
     {
         $html = view('loans::pdf.signatures', [
-            'roles' => ['borrower' => 'Verantwortliche Person'],
-            'signatures' => [['role' => 'Verantwortliche Person', 'name' => 'Erika Muster', 'image' => null, 'signed_at' => '2026-11-11 10:00:00', 'on_paper' => true]],
+            'roles' => ['responsible' => 'Ausleihende Person'],
+            'signatures' => [['role' => 'Ausleihende Person', 'name' => 'Erika Muster', 'image' => null, 'signed_at' => '2026-11-11 10:00:00', 'on_paper' => true]],
         ])->render();
 
         $this->assertStringContainsString('10:00 Uhr · auf Papier', $html);

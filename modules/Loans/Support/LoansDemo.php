@@ -361,7 +361,7 @@ class LoansDemo implements DemoPart
         $internal = $this->draft($internalPickup, $this->demo->today->addDays(2)->setTime(18, 0), [$internalItem], internal: true);
         $this->issue($internal, $internalPickup);
         // the place of this label on the sheet went to the borrower page (Phase 5)
-        $this->demo->label($issued->number, "Verleihseite {$issued->number}", 'Verleihseite ohne Anmeldung', 'Öffnet die Seite des Entleihers: Reiter Chat (eine ungelesene Antwort), Übersicht, Material zum Abhaken mit einem Rest „kommt noch“; offene Verlängerungsanfrage.', LoanPage::url($issued));
+        $this->demo->label($issued->number, "Verleihseite {$issued->number}", 'Verleihseite ohne Anmeldung', 'Öffnet die Seite der ausleihenden Person: Reiter Chat (eine ungelesene Antwort), Übersicht, Material zum Abhaken mit einem Rest „kommt noch“; offene Verlängerungsanfrage.', LoanPage::url($issued));
 
         // one more issued loan with a partial return
         $partialItems = [$this->takeLendable(), $this->takeLendable()];
@@ -412,7 +412,7 @@ class LoansDemo implements DemoPart
                     'sender' => $sender,
                     'user_id' => $sender === LoanMessage::USER ? $this->member->id : null,
                     'author_name' => match ($sender) {
-                        LoanMessage::CONTACT => 'Entleiher ('.$loan->responsible?->name.')',
+                        LoanMessage::CONTACT => "{$loan->responsible?->name} (ausleihende Person)",
                         LoanMessage::USER => $this->member->name,
                         default => 'Stocks',
                     },
