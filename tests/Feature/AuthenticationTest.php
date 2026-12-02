@@ -26,6 +26,28 @@ class AuthenticationTest extends TestCase
         $this->assertNotNull($user->fresh()->last_login_at);
     }
 
+    public function test_the_login_of_the_form_ends_with_a_full_page_load(): void
+    {
+        $user = User::factory()->create();
+
+        // the form sends an Inertia request: answered with 409 and the address, the browser loads it
+        $this->post('/login', ['email' => $user->email, 'password' => UserFactory::PASSWORD], ['X-Inertia' => 'true'])
+            ->assertStatus(409)
+            ->assertHeader('X-Inertia-Location', '/dashboard');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_the_login_leads_back_to_the_page_that_asked_for_it(): void
+    {
+        $user = User::factory()->create();
+        $this->get('/inventory/items?search=Kabel')->assertRedirect('/login');
+
+        // only path and query: the host generated behind the proxy may differ from the browser's
+        $this->post('/login', ['email' => $user->email, 'password' => UserFactory::PASSWORD], ['X-Inertia' => 'true'])
+            ->assertStatus(409)
+            ->assertHeader('X-Inertia-Location', '/inventory/items?search=Kabel');
+    }
+
     public function test_disabled_accounts_can_not_log_in(): void
     {
         $user = User::factory()->disabled()->create();
