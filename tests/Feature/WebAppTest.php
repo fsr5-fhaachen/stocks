@@ -27,6 +27,12 @@ class WebAppTest extends TestCase
             ->assertJsonCount(3, 'icons');
     }
 
+    public function test_pages_load_the_manifest_with_cookies(): void
+    {
+        // behind an access gate (NetBird on dev) the manifest is only reachable with its cookie
+        $this->get('/login')->assertSee('href="/manifest.webmanifest" crossorigin="use-credentials"', false);
+    }
+
     public function test_icons_are_png_in_the_given_size(): void
     {
         $response = $this->get('/web-app/icon-192.png')->assertOk()->assertHeader('Content-Type', 'image/png');
