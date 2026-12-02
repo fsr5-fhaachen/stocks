@@ -106,7 +106,7 @@ Push-Nachrichten sind verschlüsselt, laufen aber über Apple, Google, Mozilla o
 | PC, Mac (Chrome, Edge, Firefox, Safari ab macOS 13) | Knopf klicken, erlauben; der Browser muss laufen. |
 | Abgelehnt oder blockiert | In den Einstellungen des Browsers (Schloss neben der Adresse) bzw. am iPhone unter Einstellungen › Mitteilungen wieder erlauben. |
 
-Mitglieder registrieren den Worker mit dem Scope `/`, die Verleihseite mit ihrem Link als Scope und eigenem Manifest; so ist sie auf dem Home-Bildschirm eine eigene App.
+Jede Seite registriert den Worker mit dem Scope `/` (damit Android die App installieren lässt, siehe [DECISIONS.md](DECISIONS.md), 02.12.2026); Push der Mitglieder nutzt diese Registrierung, die Verleihseite mit ihrem Link als Scope und eigenem Manifest; so ist sie auf dem Home-Bildschirm eine eigene App.
 
 **Test auf echten Geräten:** steht auf der Warteliste (siehe [DECISIONS.md](DECISIONS.md), 01.12.2026). Geht es auf einem Gerät nicht, bleibt dort die Mail.
 

@@ -135,6 +135,7 @@ class KioskController extends Controller
         return response()->json([
             'name' => $settings->get('organization.short_name').' Kiosk',
             'short_name' => 'Kiosk',
+            'id' => '/kiosk',
             'start_url' => '/kiosk',
             'scope' => '/kiosk',
             'display' => 'fullscreen',

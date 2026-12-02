@@ -200,7 +200,7 @@ Darunter die Tabelle: Abhakkästchen, optional Foto, Name mit Kennzeichen „Box
 
 ## Web-App
 
-`/manifest.webmanifest` und `/web-app/icon-{180|192|512}.png` (auch für Gäste, `WebAppController`). Die Symbole entstehen mit GD aus dem Logo (Logo zu 80 % auf Weiß), ohne Logo eine Box auf der Akzentfarbe; sie liegen eine Woche im Cache. Auf dem Handy lässt sich Stocks zum Startbildschirm hinzufügen und läuft im Vollbild (`display: fullscreen`). Einen Betrieb ohne Netz gibt es nicht.
+`/manifest.webmanifest` und `/web-app/icon-{180|192|512}.png` (auch für Gäste, `WebAppController`). Die Symbole entstehen mit GD aus dem Logo (Logo zu 80 % auf Weiß), ohne Logo eine Box auf der Akzentfarbe; sie liegen eine Woche im Cache. Auf dem Handy lässt sich Stocks zum Startbildschirm hinzufügen und läuft im Vollbild (`display: fullscreen`). Einen Betrieb ohne Netz gibt es nicht. Damit Android „App installieren“ anbietet, registriert jede Seite den Service Worker `/sw.js` (Seitenaufrufe aus dem Netz, ohne Netz ein kurzer Hinweis).
 
 ## Rechte
 

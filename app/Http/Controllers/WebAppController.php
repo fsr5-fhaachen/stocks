@@ -33,6 +33,7 @@ class WebAppController extends Controller
         return response()->json([
             'name' => $settings->get('organization.name'),
             'short_name' => $settings->get('organization.short_name'),
+            'id' => '/dashboard',
             'start_url' => '/dashboard',
             'scope' => '/',
             'display' => 'fullscreen',
