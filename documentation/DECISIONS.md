@@ -2,6 +2,10 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Gegenstände: Karten im Raster, sobald die Tabelle nicht passt
+
+Nachtrag von Maurice zum Eintrag darunter: keine feste Grenze (1024 px), sondern umschalten, sobald die Tabelle nicht mehr in die Breite passt; die Karten stehen dann in einem Raster mit Abstand, das die Breite füllt (`repeat(auto-fill, minmax(20rem, 1fr))`, am Handy eine Spalte). `UiTable` mit `stacked-until="fit"` misst dafür: Ist die Tabelle breiter als ihr Platz (`scrollWidth`), merkt sie sich diese Breite und zeigt Karten; erst wenn der Platz wieder so breit ist, kommt die Tabelle zurück und wird erneut geprüft (`ResizeObserver`, auch nach neuen Zeilen). Aufgeklappte Boxen zeigen ihren Inhalt in den Karten innerhalb der Karte der Box, mit einer Linie links je Ebene. Verworfen: Container-Queries, weil die nötige Breite von den Inhalten (Namen, Abzeichen) abhängt und keine feste Zahl ist.
+
 ## 2026-12-02 · Gegenstände: Karten auch am Tablet, „Mangel“ unter Zustand
 
 Wunsch von Maurice: Die Liste „Gegenstände“ (und „Ohne Platz“) zeigt am Tablet die Karten wie am Handy statt der Tabelle. Die Tabelle erscheint erst ab 1024 px Breite (`lg`, `UiTable` mit `stacked-until="lg"`), vorher ab 640 px (`sm`). Grund: Fünf Spalten mit Abzeichen sind am Tablet im Hochformat zu eng. Die anderen Listen (Buchungen, Kontakte, Anfragen) bleiben bei `sm`, weil sie keine eigene Karte haben und ihre Zellen nur untereinander stellen. Verworfen: die Grenze für alle Tabellen zu verschieben. Die Filter-Knöpfe bleiben ab `sm` wie bisher.

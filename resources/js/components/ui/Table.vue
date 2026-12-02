@@ -49,14 +49,20 @@
 
     <!-- no flex container around the scroll container, otherwise infinite scroll detects it as scrollable parent -->
     <div>
-      <div class="overflow-x-auto">
+      <div ref="scroller" class="overflow-x-auto">
         <InfiniteScroll
           :data="data"
           :items-element="`#${tbodyId}`"
           preserve-url
           only-next
         >
-          <table class="min-w-full divide-y divide-line text-sm">
+          <table
+            ref="tableElement"
+            :class="[
+              'min-w-full text-sm',
+              cards ? 'block' : 'divide-y divide-line',
+            ]"
+          >
             <thead
               :class="['bg-surface-muted', stacked ? stackedClasses.head : '']"
             >
@@ -91,7 +97,10 @@
               :id="tbodyId"
               :aria-busy="loading"
               :class="[
-                'divide-y divide-line transition-opacity',
+                'transition-opacity',
+                cards
+                  ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 p-4 sm:p-6'
+                  : 'divide-y divide-line',
                 loading ? 'pointer-events-none opacity-50' : '',
               ]"
             >
@@ -102,7 +111,7 @@
                     v-if="stacked && $slots['stacked-row']"
                     :class="stackedClasses.card"
                   >
-                    <slot name="stacked-row" :row="row" />
+                    <slot name="stacked-row" :row="row" :cards="cards" />
                   </td>
                   <td
                     v-for="column in columns"
@@ -137,14 +146,18 @@
                     </div>
                   </td>
                 </tr>
-                <!-- more rows below the row, e.g. the contents of an opened box -->
+                <!-- more rows below the row, e.g. the contents of an opened box; cards: inside the card -->
                 <slot
+                  v-if="!cards"
                   name="after-row"
                   :row="row"
                   :columns="columns.length + ($slots.actions ? 1 : 0)"
                 />
               </template>
-              <tr v-if="!rows.length">
+              <tr
+                v-if="!rows.length"
+                :class="cards ? 'col-span-full block' : ''"
+              >
                 <td
                   :colspan="columns.length + ($slots.actions ? 1 : 0)"
                   class="px-4 py-6 text-center text-ink-muted sm:px-6"
@@ -170,7 +183,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch, type PropType } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  watch,
+  type PropType,
+} from "vue";
 import { InfiniteScroll, router, usePage } from "@inertiajs/vue3";
 
 type Row = Record<string, any> & { _version?: number };
@@ -183,8 +205,9 @@ type Row = Record<string, any> & { _version?: number };
  * slot "actions" adds buttons per row, the slot "after-row" (props: row, columns = number of
  * cells of a row) adds more <tr> right below a row, the slot "toolbar" sits between the search and
  * the rows (filters), the slot "search-actions" right of the search field (sorting); with
- * "stacked", the slot "stacked-row" (props: row) replaces the cells on phones by a card of the
- * page ("stacked-until": "lg" also on tablets). While a reload runs the rows fade and a bar runs below the head. Nothing is rendered as
+ * "stacked", the slot "stacked-row" (props: row, cards) replaces the cells on phones by a card of
+ * the page; with "stacked-until" "fit" the rows become cards in a grid as soon as the table does
+ * not fit its width (then "after-row" is left out, the card shows such contents itself). While a reload runs the rows fade and a bar runs below the head. Nothing is rendered as
  * html.
  */
 const props = defineProps({
@@ -219,9 +242,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  // up to which screen width the rows are stacked: "sm" phones, "lg" phones and tablets
+  // when the rows are stacked: "sm" on phones; "fit" as cards in a grid as soon as the table no
+  // longer fits the width (needs the slot "stacked-row")
   stackedUntil: {
-    type: String as PropType<"sm" | "lg">,
+    type: String as PropType<"sm" | "fit">,
     default: "sm",
   },
   // update the loaded rows periodically with the changes on the server
@@ -258,18 +282,63 @@ const STACKED_CLASSES = {
       "block pt-2 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3 sm:text-right",
     justify: "sm:justify-end",
   },
-  lg: {
-    head: "hidden lg:table-header-group",
-    row: "block px-4 py-4 sm:px-6 lg:table-row lg:p-0",
-    card: "block lg:hidden",
-    hiddenCell: "hidden lg:table-cell lg:whitespace-nowrap lg:px-6 lg:py-3",
-    cell: "block py-1 lg:table-cell lg:whitespace-nowrap lg:px-6 lg:py-3",
-    actions:
-      "block pt-2 lg:table-cell lg:whitespace-nowrap lg:px-6 lg:py-3 lg:text-right",
-    justify: "lg:justify-end",
+  // "fit", the table fits
+  table: {
+    head: "",
+    row: "",
+    card: "hidden",
+    hiddenCell: "whitespace-nowrap px-4 py-3 sm:px-6",
+    cell: "whitespace-nowrap px-4 py-3 sm:px-6",
+    actions: "whitespace-nowrap px-4 py-3 text-right sm:px-6",
+    justify: "justify-end",
+  },
+  // "fit", the table is too wide: cards
+  cards: {
+    head: "hidden",
+    row: "block rounded-lg border border-line bg-surface p-4 shadow-sm",
+    card: "block",
+    hiddenCell: "hidden",
+    cell: "block py-1",
+    actions: "block pt-2",
+    justify: "",
   },
 };
-const stackedClasses = computed(() => STACKED_CLASSES[props.stackedUntil]);
+const stackedClasses = computed(() =>
+  props.stackedUntil === "fit"
+    ? STACKED_CLASSES[cards.value ? "cards" : "table"]
+    : STACKED_CLASSES.sm,
+);
+
+// "fit": cards as soon as the table is wider than its place; back to the table once the place
+// reaches the width the table needed (measured when it overflowed), then checked again
+const scroller = ref<HTMLElement | null>(null);
+const tableElement = ref<HTMLElement | null>(null);
+const cards = ref(false);
+let neededWidth = 0;
+const fitCheck = () => {
+  if (props.stackedUntil !== "fit" || !scroller.value || !tableElement.value) {
+    return;
+  }
+  const width = scroller.value.clientWidth;
+  if (!cards.value) {
+    if (tableElement.value.scrollWidth > width + 1) {
+      neededWidth = tableElement.value.scrollWidth;
+      cards.value = true;
+    }
+  } else if (width >= neededWidth) {
+    cards.value = false;
+    nextTick(fitCheck);
+  }
+};
+let resizeObserver: ResizeObserver | null = null;
+onMounted(() => {
+  fitCheck();
+  if (props.stackedUntil === "fit" && scroller.value) {
+    resizeObserver = new ResizeObserver(() => fitCheck());
+    resizeObserver.observe(scroller.value);
+  }
+});
+onBeforeUnmount(() => resizeObserver?.disconnect());
 
 const page = usePage();
 const tbodyId = `table-${useId()}`;
@@ -315,6 +384,9 @@ const rows = computed<Row[]>(() => {
 
   return result;
 });
+
+// "fit": new or other rows can make the table wider
+watch(rows, () => nextTick(fitCheck), { flush: "post" });
 
 const clearLocalChanges = () => {
   patchedRows.value = new Map();
