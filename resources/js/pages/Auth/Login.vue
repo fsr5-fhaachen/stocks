@@ -31,7 +31,15 @@
 <script setup lang="ts">
 import { Head, useForm } from "@inertiajs/vue3";
 
-const form = useForm({ email: "", password: "", remember: false });
+// The home screen app has no address bar and is opened again and again; a session of two hours
+// would send it back to the login every time. There "Angemeldet bleiben" starts ticked.
+const installedApp =
+  typeof window !== "undefined" &&
+  (window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: fullscreen)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true);
+
+const form = useForm({ email: "", password: "", remember: installedApp });
 
 const submit = () =>
   form.post("/login", { onFinish: () => form.reset("password") });

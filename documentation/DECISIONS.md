@@ -2,6 +2,10 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Home-Bildschirm-App bleibt angemeldet
+
+Maurice: Startet man Stocks vom Home-Bildschirm, landet man auf der Anmeldung. Ursache: Die Sitzung lebt 2 Stunden ohne Nutzung (`SESSION_LIFETIME=120`), „Angemeldet bleiben“ war aus, und eine App vom Home-Bildschirm wird meist erst Stunden später wieder geöffnet. Auf dem iPhone kommt dazu, dass die Home-Bildschirm-App eigene Cookies hat; die erste Anmeldung darin ist also immer nötig, auch wenn man in Safari angemeldet ist. Jetzt ist „Angemeldet bleiben“ vorab angehakt, wenn die Anmeldeseite als installierte App läuft (`display-mode: standalone`/`fullscreen`, iOS `navigator.standalone`); man kann den Haken abwählen. Im Browser bleibt er aus (geteilte Rechner). Verworfen: `SESSION_LIFETIME` für alle verlängern (trifft auch Browser an fremden Rechnern) und den Haken ganz weglassen.
+
 ## 2026-12-02 · „Ausleihende Person“ und „Ausgeliehen für“ (Korrektur zu #57)
 
 Maurice: „Verantwortliche Person“ ist nicht eindeutig (klingt nach dem Mitglied, das ausgibt), und „Entleiher ist die Person, die ausleiht, nicht die Fachschaft; am besten ‚Ausleihende Person‘“. Das hebt die Ablehnung von „Ausleihende Person“ im Eintrag darunter auf: Die zwei Rollen bleiben, sie heißen nur so, dass man sie nicht verwechselt.
