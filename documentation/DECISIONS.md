@@ -2,6 +2,12 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Anzahl je Etikett beim Sammeldruck
+
+Wunsch von Maurice: Bei „Einzeln“ (z. B. Box und Inhalt) soll jedes angekreuzte Etikett seine eigene Anzahl haben. Einzelheiten in [LABELS.md](LABELS.md#drucken).
+
+**Anzahl in jeder Zeile, gemeinsames Feld weg:** Jede Zeile der Liste hat einen Zähler (1 bis 100, Start 1); ihn zu ändern kreuzt die Zeile an. Im Modus „Einzeln“ ist „Anzahl je Etikett“ ausgeblendet, bei „Alle drucken“ und einem einzelnen Etikett gilt es wie bisher. Verworfen: das gemeinsame Feld als Startwert neuer Zeilen (zwei Stellen für dieselbe Zahl). Technisch trägt jedes Etikett seine Anzahl (`PrintLabel.copies`); Papier, PDF und Niimbot-Direktdruck nutzen sie, sonst gilt die gemeinsame Zahl. Das Bild für die Niimbot-App bleibt eines je Etikett.
+
 ## 2026-12-01 · Positionen nachträglich ändern
 
 Antworten von Maurice (Übergabe `handoffs/buchung-bearbeiten-teilausgabe-2026-12-01.md`, Entwurf `entwuerfe/buchung-bearbeiten-entwurf.html` in den Projektdateien). Einzelheiten in [LOANS.md](LOANS.md#buchungen-und-positionen).

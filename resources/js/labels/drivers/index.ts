@@ -16,6 +16,18 @@ const PAPER_PX_PER_MM = 12;
 export type PrintLabel = {
   template: { width_mm: number; height_mm: number; elements: LabelElement[] };
   data: LabelData;
+  // copies of this label, instead of the count of the whole print ("Einzeln" of a batch)
+  copies?: number;
+};
+
+/**
+ * A drawn label on its way to the printer.
+ */
+export type DrawnLabel = {
+  canvas: HTMLCanvasElement;
+  width_mm: number;
+  height_mm: number;
+  copies?: number;
 };
 
 /**
@@ -111,16 +123,12 @@ const cropMiddle = (source: HTMLCanvasElement, width: number) => {
  * labels in a grid on A4 sheets. Shared by the print dialog and the pdf.
  */
 const paperPages = (
-  canvases: {
-    canvas: HTMLCanvasElement;
-    width_mm: number;
-    height_mm: number;
-  }[],
+  canvases: DrawnLabel[],
   copies: number,
   printer: PrinterData,
 ): PdfPage[] => {
   const labels = canvases.flatMap((entry) =>
-    Array.from({ length: copies }, () => entry),
+    Array.from({ length: entry.copies ?? copies }, () => entry),
   );
   const settings = printer.settings;
 
@@ -171,29 +179,26 @@ const paperPages = (
  * file viewer and printed through the share sheet.
  */
 export const paperPdf = (
-  canvases: {
-    canvas: HTMLCanvasElement;
-    width_mm: number;
-    height_mm: number;
-  }[],
+  canvases: DrawnLabel[],
   copies: number,
   printer: PrinterData,
-) =>
-  labelsPdf(
-    paperPages(canvases, copies, printer),
-    canvases.length === 1 && copies === 1 ? "Etikett.pdf" : "Etiketten.pdf",
+) => {
+  const count = canvases.reduce(
+    (sum, entry) => sum + (entry.copies ?? copies),
+    0,
   );
+  return labelsPdf(
+    paperPages(canvases, copies, printer),
+    count === 1 ? "Etikett.pdf" : "Etiketten.pdf",
+  );
+};
 
 /**
  * Print on paper with the print dialog of the browser: one label per page in its own size, or
  * labels in a grid on A4 sheets (settings of the printer).
  */
 export const printPaper = async (
-  canvases: {
-    canvas: HTMLCanvasElement;
-    width_mm: number;
-    height_mm: number;
-  }[],
+  canvases: DrawnLabel[],
   copies: number,
   printer: PrinterData,
 ) => {
