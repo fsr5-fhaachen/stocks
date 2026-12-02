@@ -81,14 +81,14 @@
                 aria-label="Was du aus der Box brauchst"
               >
                 <UiButton
-                  size="sm"
+                  class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
                   :variant="choosingParts ? 'secondary' : 'primary'"
                   :aria-pressed="!choosingParts"
                   @click="choosingParts = false"
                   >Ganze Box</UiButton
                 >
                 <UiButton
-                  size="sm"
+                  class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
                   :variant="choosingParts ? 'primary' : 'secondary'"
                   :aria-pressed="choosingParts"
                   @click="startParts"
@@ -106,7 +106,7 @@
                 </p>
                 <UiButton
                   icon="basket-shopping"
-                  class="w-full"
+                  class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] w-full"
                   :disabled="!partsChanged"
                   @click="saveParts"
                   >{{
@@ -131,9 +131,13 @@
               :unit="entry.kind === 'bulk' ? unit : null"
               :disabled="max < 1"
             />
-            <UiButton icon="plus" size="lg" :disabled="max < 1" @click="add">{{
-              chosen ? "Ändern" : "In den Warenkorb"
-            }}</UiButton>
+            <UiButton
+              class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
+              icon="plus"
+              :disabled="max < 1"
+              @click="add"
+              >{{ chosen ? "Ändern" : "In den Warenkorb" }}</UiButton
+            >
           </div>
           <p v-if="chosen && !choosingParts" class="text-sm text-accent">
             {{ chosen }} {{ unit }} im Warenkorb
@@ -157,7 +161,7 @@
         <UiButton
           :href="`${portal.path}/anfrage`"
           icon="basket-shopping"
-          class="w-full"
+          class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] w-full"
           >Zur Anfrage</UiButton
         >
       </CatalogCart>
@@ -175,7 +179,10 @@
         </template>
         <span v-else class="text-ink-muted">Noch nichts gewählt</span>
       </p>
-      <UiButton icon="basket-shopping" size="lg" @click="cartOpen = true"
+      <UiButton
+        class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px]"
+        icon="basket-shopping"
+        @click="cartOpen = true"
         >Warenkorb</UiButton
       >
     </div>
@@ -186,8 +193,7 @@
       <UiButton
         :href="`${portal.path}/anfrage`"
         icon="basket-shopping"
-        size="lg"
-        class="w-full"
+        class="min-h-[44px] [@media(pointer:fine)]:min-h-[36px] w-full"
         >Zur Anfrage</UiButton
       >
     </CatalogCart>
