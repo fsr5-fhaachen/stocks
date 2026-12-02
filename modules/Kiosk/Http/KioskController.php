@@ -5,7 +5,6 @@ namespace Modules\Kiosk\Http;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\WebAppController;
 use App\Models\User;
-use App\Support\AppVersion;
 use App\Support\Branding;
 use App\Support\Extensions\Navigation;
 use App\Support\Settings;
@@ -129,13 +128,12 @@ class KioskController extends Controller
     /**
      * Web app of the kiosk: an installed tablet starts on the lock screen, not on the login.
      */
-    public function manifest(Settings $settings, Branding $branding, AppVersion $appVersion): JsonResponse
+    public function manifest(Settings $settings, Branding $branding): JsonResponse
     {
         $version = $branding->iconVersion();
-        $name = $appVersion->commit() !== null ? WebAppController::DEV_NAME : $settings->get('organization.short_name');
 
         return response()->json([
-            'name' => $name.' Kiosk',
+            'name' => $settings->get('organization.short_name').' Kiosk',
             'short_name' => 'Kiosk',
             'id' => '/kiosk',
             'start_url' => '/kiosk',
