@@ -6,8 +6,8 @@
   </tr>
   <template v-for="row in rows" :key="row.id">
     <tr :class="rowClass">
-      <!-- phones: the compact card, like the rows of the list -->
-      <td class="block sm:hidden">
+      <!-- phones and tablets: the compact card, like the rows of the list -->
+      <td class="block lg:hidden">
         <InventoryItemCell
           v-model:selected="selected"
           :row="row"
@@ -98,14 +98,14 @@ const toggle = (id: number) => {
   open.value = next;
 };
 
-// same look as the rows of UiTable (stacked), on phones a line on the left instead of indenting
+// same look as the rows of UiTable (stacked), on phones and tablets a line on the left instead of indenting
 const rowClass =
-  "block border-l-4 border-line bg-surface-muted/40 px-4 py-3 sm:table-row sm:border-l-0 sm:p-0";
+  "block border-l-4 border-line bg-surface-muted/40 px-4 py-3 sm:px-6 lg:table-row lg:border-l-0 lg:p-0";
 const cellClass =
-  "block py-0.5 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3";
-// cells of an item: only from tablets on, phones show the card
+  "block py-0.5 lg:table-cell lg:whitespace-nowrap lg:px-6 lg:py-3";
+// cells of an item: only on wide screens, phones and tablets show the card
 const wideCellClass =
-  "hidden sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3";
+  "hidden lg:table-cell lg:whitespace-nowrap lg:px-6 lg:py-3";
 const indent = computed(() => ({
   paddingLeft: `${props.depth * 1.75}rem`,
 }));
