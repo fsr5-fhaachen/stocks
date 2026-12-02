@@ -2,6 +2,10 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Angenommene Anfragen 3 Monate nach der Buchung löschen
+
+Frage aus dem Review: Angenommene Anfragen blieben mit Name, E-Mail und Telefon des Gastes für immer stehen. Maurice: die Daten bleiben als Nachweis zur Buchung, die Datenschutzerklärung sagt das, und nach 3 Monaten werden sie gelöscht. `catalog:prune` löscht eine angenommene Anfrage 3 Monate nach dem Ende ihrer Buchung (zurück oder storniert) bzw., wenn es die Buchung nicht mehr gibt, 3 Monate nach der Entscheidung. Die Buchung behält ihre Notiz „Aus Anfrage A-…“, nur der Link entfällt. Verworfen: nur auf Anfrage löschen (DSGVO verlangt eine Frist) und E-Mail und Telefon beim Löschen des Kontakts entfernen (Vorschlag, nicht gewünscht).
+
 ## 2026-12-01 · Positionen nachträglich ändern
 
 Antworten von Maurice (Übergabe `handoffs/buchung-bearbeiten-teilausgabe-2026-12-01.md`, Entwurf `entwuerfe/buchung-bearbeiten-entwurf.html` in den Projektdateien). Einzelheiten in [LOANS.md](LOANS.md#buchungen-und-positionen).
