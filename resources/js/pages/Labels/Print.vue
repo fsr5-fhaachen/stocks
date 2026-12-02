@@ -7,7 +7,13 @@
     "
     description="Vorschau mit den echten Daten. Änderungen hier gelten nur für diesen Druck."
   >
-    <UiButton v-if="back" variant="secondary" icon="chevron-left" :href="back">
+    <!-- pc and phone have "Zurück" of the layout (LayoutBackButton) -->
+    <UiButton
+      v-if="back && kiosk"
+      variant="secondary"
+      icon="chevron-left"
+      :href="back"
+    >
       Zurück
     </UiButton>
   </UiPageHeader>
@@ -22,8 +28,8 @@
   <template v-else>
     <!-- the address in the codes can not change for printed labels -->
     <UiAlert v-if="!baseUrlConfirmed" type="warning" class="mb-6">
-      Die Codes führen auf <strong class="font-mono">{{ baseUrl }}</strong>.
-      Ändert sich diese Adresse später, öffnet die Handykamera die Etiketten
+      Die Codes führen auf <strong class="font-mono">{{ baseUrl }}</strong
+      >. Ändert sich diese Adresse später, öffnet die Handykamera die Etiketten
       nicht mehr (der Scan in Stocks liest weiter die Nummer). Die Adresse steht
       unter Verwaltung › Einstellungen › Allgemein.
       <button

@@ -8,6 +8,7 @@ import PublicLayout from "./layouts/PublicLayout.vue";
 import SurfaceLayout from "./layouts/SurfaceLayout.vue";
 import coreIcons from "./icons";
 import FileViewer from "./components/ui/FileViewer.vue";
+import { trackHistory } from "./composables/useBackNavigation";
 
 // icons of the core and of all modules (modules/<Module>/resources/js/icons.ts)
 const moduleIcons = import.meta.glob<{ default: typeof coreIcons }>(
@@ -57,6 +58,9 @@ const layoutOf = (name: string) => {
   }
   return SurfaceLayout;
 };
+
+// "Zurück" of the logged in area needs the way through this tab from the first page on
+trackHistory();
 
 createInertiaApp({
   title: (title) => (title ? `${title} · Stocks` : "Stocks"),

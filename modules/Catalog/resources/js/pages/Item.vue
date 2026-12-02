@@ -188,7 +188,12 @@
     </div>
   </div>
 
-  <UiModal v-if="cartOpen" title="Warenkorb" @close="cartOpen = false">
+  <UiModal
+    v-if="cartOpen"
+    title="Warenkorb"
+    dismissible
+    @close="cartOpen = false"
+  >
     <CatalogCart :cart="cart" hide-title>
       <UiButton
         :href="`${portal.path}/anfrage`"

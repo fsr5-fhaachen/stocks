@@ -1,7 +1,5 @@
 <template>
-  <UiPageHeader :title="role ? `Rolle ${role.name}` : 'Neue Rolle'">
-    <UiButton href="/admin/roles" variant="secondary">Zurück</UiButton>
-  </UiPageHeader>
+  <UiPageHeader :title="role ? `Rolle ${role.name}` : 'Neue Rolle'" />
 
   <form class="space-y-6" @submit.prevent="submit">
     <UiCard>

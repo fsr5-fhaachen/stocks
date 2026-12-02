@@ -1,7 +1,9 @@
 <template>
   <div>
     <TransitionRoot as="template" :show="true">
-      <Dialog as="div" class="relative z-10" @close="close">
+      <!-- z-50: above the bars (z-10), the sidebar (z-20) and the filter sheet (z-40), below the
+           file viewer (z-[60]) -->
+      <Dialog as="div" class="relative z-50" @close="dismiss">
         <TransitionChild
           as="template"
           enter="ease-out duration-300"
@@ -56,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted } from "vue";
 import {
   Dialog,
   DialogPanel,
@@ -64,10 +67,20 @@ import {
   TransitionRoot,
 } from "@headlessui/vue";
 
-defineProps({
+/**
+ * Window above the page. It closes with its X, with Escape and with the buttons of its content. A
+ * click beside it closes it only with "dismissible": windows with a form would lose their input,
+ * e.g. when a tap meant to close the date picker of the browser lands on the backdrop.
+ */
+const props = defineProps({
   title: {
     type: String,
     required: true,
+  },
+  // a click beside the window closes it too: only for windows without input (help, info, menu)
+  dismissible: {
+    type: Boolean,
+    default: false,
   },
   size: {
     type: String,
@@ -89,5 +102,28 @@ const emits = defineEmits<{
 
 const close = () => {
   emits("close");
+};
+
+// The Dialog reports Escape and a click beside the window with the same event. Headless UI closes
+// on keydown of Escape (window, bubbling) in the same dispatch, so the key is noted here on its way
+// down (document, capturing) and forgotten in the next task; the Dialog still decides whether the
+// key is meant for this window (not for a window above it, not when something prevented it).
+let escapePressed = false;
+const noteEscape = (event: KeyboardEvent) => {
+  if (event.key !== "Escape") {
+    return;
+  }
+  escapePressed = true;
+  window.setTimeout(() => (escapePressed = false));
+};
+onMounted(() => document.addEventListener("keydown", noteEscape, true));
+onBeforeUnmount(() =>
+  document.removeEventListener("keydown", noteEscape, true),
+);
+
+const dismiss = () => {
+  if (props.dismissible || escapePressed) {
+    close();
+  }
 };
 </script>

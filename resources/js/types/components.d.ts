@@ -47,6 +47,7 @@ declare module 'vue' {
     LabelsPreview: typeof import('./../components/labels/Preview.vue')['default']
     LabelsPublicContents: typeof import('./../components/labels/PublicContents.vue')['default']
     LayoutAppVersion: typeof import('./../components/layout/AppVersion.vue')['default']
+    LayoutBackButton: typeof import('./../components/layout/BackButton.vue')['default']
     LayoutBrand: typeof import('./../components/layout/Brand.vue')['default']
     LayoutMenuEntry: typeof import('./../components/layout/MenuEntry.vue')['default']
     LayoutOrganizationLogo: typeof import('./../components/layout/OrganizationLogo.vue')['default']
