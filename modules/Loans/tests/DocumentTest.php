@@ -56,8 +56,8 @@ class DocumentTest extends LoansTestCase
     public function test_signatures_on_paper_are_marked_without_template_code(): void
     {
         $html = view('loans::pdf.signatures', [
-            'roles' => ['borrower' => 'Verantwortliche Person'],
-            'signatures' => [['role' => 'Verantwortliche Person', 'name' => 'Erika Muster', 'image' => null, 'signed_at' => '2026-11-11 10:00:00', 'on_paper' => true]],
+            'roles' => ['responsible' => 'Ausleihende Person'],
+            'signatures' => [['role' => 'Ausleihende Person', 'name' => 'Erika Muster', 'image' => null, 'signed_at' => '2026-11-11 10:00:00', 'on_paper' => true]],
         ])->render();
 
         $this->assertStringContainsString('10:00 Uhr · auf Papier', $html);

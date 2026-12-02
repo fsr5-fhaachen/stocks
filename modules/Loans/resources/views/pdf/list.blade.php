@@ -14,6 +14,6 @@
         <p class="muted" style="margin-top: 4mm;">Eigenbedarf, verantwortlich: {{ $doc['responsible']['name'] ?? '–' }}. Ausgegeben von {{ $doc['issuer'] ?? '–' }} am {{ $doc['date'] }}.</p>
     @else
         <p style="margin-top: 4mm;">Mit der Unterschrift bestätigt die verantwortliche Person, die Gegenstände vollständig und im genannten Zustand erhalten zu haben.</p>
-        @include('loans::pdf.signatures', ['roles' => ['responsible' => 'Verantwortliche Person', 'issuer' => 'Für den Verleiher']])
+        @include('loans::pdf.signatures', ['roles' => ['responsible' => \Modules\Loans\Enums\SignatureRole::Responsible->label(), 'issuer' => \Modules\Loans\Enums\SignatureRole::Issuer->label()]])
     @endif
 @endsection

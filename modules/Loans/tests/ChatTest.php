@@ -25,7 +25,7 @@ class ChatTest extends LoansTestCase
         $this->assertSame(1, LoanMessage::whereNull('read_by_staff_at')->count());
 
         // the member reads (poll with read) and answers
-        $this->getJson("/loans/{$loan->id}/messages?read=1")->assertJsonPath('messages.0.mine', false)->assertJsonPath('messages.0.author', 'Entleiher (Erika Muster)');
+        $this->getJson("/loans/{$loan->id}/messages?read=1")->assertJsonPath('messages.0.mine', false)->assertJsonPath('messages.0.author', 'Erika Muster (ausleihende Person)');
         $this->assertSame(0, LoanMessage::whereNull('read_by_staff_at')->count());
         $this->postJson("/loans/{$loan->id}/messages", ['body' => 'Klar, kein Problem.'])->assertOk()->assertJsonPath('mine', true);
 

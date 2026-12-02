@@ -1,7 +1,7 @@
 <template>
   <UiPageHeader
     title="Kontakte"
-    description="Entleiher und verantwortliche Personen. Kontaktdaten sieht nur, wer Buchungen bearbeiten darf."
+    description="Ausleihende Personen und für wen sie ausleihen (Fachschaften, Vereine). Kontaktdaten sieht nur, wer Buchungen bearbeiten darf."
   >
     <UiButton icon="plus" @click="creating = true">Anlegen</UiButton>
   </UiPageHeader>

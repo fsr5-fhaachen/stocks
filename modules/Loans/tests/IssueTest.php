@@ -328,7 +328,7 @@ class IssueTest extends LoansTestCase
         $admin = $this->admin();
         $this->actingAs($admin)->post("/loans/{$loan->id}/issue/check", ['code' => $item->number]);
         $missing = [
-            'signatures.responsible' => 'Hier fehlt die Unterschrift des Entleihers.',
+            'signatures.responsible' => 'Hier fehlt die Unterschrift der ausleihenden Person.',
             'signatures.issuer' => 'Hier fehlt deine Unterschrift.',
         ];
 

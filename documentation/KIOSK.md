@@ -82,7 +82,7 @@ Buchungen öffnen am Kiosk ein **Fenster** statt der Buchungsseite (`GET /kiosk/
 
 Über beiden Listen steht ein Scanfeld. Die Buchungsnummer, eine Box oder ein Gegenstand der Buchung öffnet den passenden Schritt (`/kiosk/loans/find`): ausgegeben → Rückgabe, noch auszugeben (bestätigt oder Rest einer Teilausgabe) → Ausgabe, ungeprüft → Prüfung.
 
-Ausgabe, Rückgabe und Prüfung sind die Seiten des PCs mit Unterschrift auf dem Bildschirm. Leihvertrag und Materialliste lassen sich vorher ansehen. Einen fremden Gegenstand in die Buchung nehmen und den Verantwortlichen ändern geht mit `loans.manage` wie am PC. Wer ausgibt, ist die Person am Kiosk. Ein angefangener Vorgang lässt sich am PC fortsetzen und umgekehrt, der Stand liegt auf dem Server.
+Ausgabe, Rückgabe und Prüfung sind die Seiten des PCs mit Unterschrift auf dem Bildschirm. Leihvertrag und Materialliste lassen sich vorher ansehen. Einen fremden Gegenstand in die Buchung nehmen und die ausleihende Person ändern geht mit `loans.manage` wie am PC. Wer ausgibt, ist die Person am Kiosk. Ein angefangener Vorgang lässt sich am PC fortsetzen und umgekehrt, der Stand liegt auf dem Server.
 
 ## Oberfläche im Code
 

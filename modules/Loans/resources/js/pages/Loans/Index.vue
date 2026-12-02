@@ -129,7 +129,7 @@ const columns: TableColumn[] = [
   { name: "number", header: "Buchung", sortKey: "number" },
   {
     name: "responsible",
-    header: "Verantwortlich",
+    header: "Ausleihende Person",
     value: (row) => row.responsible,
   },
   { name: "pickup", header: "Abholung", sortKey: "pickup" },

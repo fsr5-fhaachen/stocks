@@ -26,8 +26,8 @@ class SaveLoan
      */
     private const FIXED_AFTER_ISSUE = [
         'kind' => 'Die Art',
-        'borrower_contact_id' => 'Der Entleiher',
-        'responsible_contact_id' => 'Die verantwortliche Person',
+        'borrower_contact_id' => 'Für wen ausgeliehen wird,',
+        'responsible_contact_id' => 'Die ausleihende Person',
         'responsible_user_id' => 'Das verantwortliche Mitglied',
     ];
 

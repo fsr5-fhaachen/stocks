@@ -37,6 +37,6 @@
     </table>
 
     @if ($doc['kind'] !== 'internal')
-        @include('loans::pdf.signatures', ['roles' => ['returner' => 'Rückgabe durch', 'receiver' => 'Angenommen von']])
+        @include('loans::pdf.signatures', ['roles' => ['returner' => \Modules\Loans\Enums\SignatureRole::Returner->label(), 'receiver' => \Modules\Loans\Enums\SignatureRole::Receiver->label()]])
     @endif
 @endsection

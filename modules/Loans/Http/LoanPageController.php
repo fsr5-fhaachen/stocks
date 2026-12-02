@@ -82,7 +82,7 @@ class LoanPageController extends Controller
 
         $message = $loan->messages()->create([
             'sender' => LoanMessage::CONTACT,
-            'author_name' => 'Entleiher'.($loan->responsibleName() ? " ({$loan->responsibleName()})" : ''),
+            'author_name' => $loan->responsibleName() ? "{$loan->responsibleName()} (ausleihende Person)" : 'Ausleihende Person',
             'body' => trim($validated['body']),
         ]);
         $message->forceFill(['read_by_contact_at' => now()])->save();

@@ -16,7 +16,7 @@ enum SignatureRole: string
     public function label(): string
     {
         return match ($this) {
-            self::Responsible => 'Verantwortliche Person',
+            self::Responsible => 'Ausleihende Person',
             self::Issuer => 'Für den Verleiher',
             self::Returner => 'Rückgabe durch',
             self::Receiver => 'Angenommen von',
@@ -30,7 +30,7 @@ enum SignatureRole: string
     public function missingMessage(): string
     {
         return match ($this) {
-            self::Responsible => 'Hier fehlt die Unterschrift des Entleihers.',
+            self::Responsible => 'Hier fehlt die Unterschrift der ausleihenden Person.',
             self::Issuer => 'Hier fehlt deine Unterschrift.',
             self::Returner => 'Hier fehlt die Unterschrift der Person, die zurückgibt.',
             self::Receiver => 'Hier fehlt deine Unterschrift.',

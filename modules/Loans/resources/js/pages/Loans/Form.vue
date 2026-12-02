@@ -54,20 +54,20 @@
       <div class="space-y-5">
         <LoansContactPicker
           v-model="responsible"
-          label="Verantwortliche Person"
+          label="Ausleihende Person"
           :councils="councils"
-          hint="Haftet und ist Ansprechpartner. Zum Bestätigen braucht sie Name, E-Mail, Telefon und Anschrift."
+          hint="Holt ab, unterschreibt, haftet und ist Ansprechpartner. Zum Bestätigen braucht sie Name, E-Mail, Telefon und Anschrift."
           :error="form.errors.responsible_contact_id"
         />
         <UiCheckbox
           v-model="separateBorrower"
-          label="Entleiher ist jemand anderes"
-          description="Zum Beispiel eine Fachschaft oder ein Verein; sonst leiht die verantwortliche Person selbst."
+          label="Für jemand anderen ausgeliehen"
+          description="Zum Beispiel für eine Fachschaft oder einen Verein; sonst leiht die ausleihende Person für sich selbst aus."
         />
         <LoansContactPicker
           v-if="separateBorrower"
           v-model="borrower"
-          label="Entleiher"
+          label="Ausgeliehen für"
           :councils="councils"
           :error="form.errors.borrower_contact_id"
         />

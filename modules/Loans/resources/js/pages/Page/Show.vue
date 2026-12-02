@@ -614,9 +614,9 @@ const openNotifications = async () => {
 
 const people = computed(() =>
   [
-    { role: "Verantwortlich", ...props.contacts.responsible },
+    { role: "Ausleihende Person", ...props.contacts.responsible },
     props.contacts.borrower
-      ? { role: "Entleiher", ...props.contacts.borrower }
+      ? { role: "Ausgeliehen für", ...props.contacts.borrower }
       : null,
   ].filter((person): person is Person & { role: string } =>
     Boolean(person?.name),

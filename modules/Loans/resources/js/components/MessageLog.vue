@@ -2,7 +2,7 @@
   <UiCard
     id="nachrichten"
     title="Nachrichten"
-    description="Was der Entleiher und der FSR per E-Mail und Push bekommen haben."
+    description="Was die ausleihende Person und der FSR per E-Mail und Push bekommen haben."
     flush
   >
     <template #actions>
@@ -15,8 +15,8 @@
       >
     </template>
     <UiAlert v-if="!hasEmail" type="warning" class="m-4"
-      >Die verantwortliche Person hat keine E-Mail-Adresse. Mails entfallen,
-      Push geht trotzdem, falls eingeschaltet.</UiAlert
+      >Die ausleihende Person hat keine E-Mail-Adresse. Mails entfallen, Push
+      geht trotzdem, falls eingeschaltet.</UiAlert
     >
     <ul v-if="log.length" class="divide-y divide-line text-sm">
       <li
@@ -59,9 +59,9 @@
         Verleihseite eingeschaltet.</UiAlert
       >
       <p v-else class="text-sm text-ink-muted">
-        Geht an den Entleiher. Die E-Mail wird ausdrücklich geschickt, auch wenn
-        er sie in den Einstellungen der Verleihseite abgeschaltet hat. Push nur
-        nach seinen Einstellungen.
+        Geht an die ausleihende Person. Die E-Mail wird ausdrücklich geschickt,
+        auch wenn diese Nachricht auf der Verleihseite abgeschaltet ist. Push
+        nur nach den Einstellungen der Verleihseite.
       </p>
       <UiButton type="submit" class="w-full" :disabled="form.processing"
         >Senden</UiButton

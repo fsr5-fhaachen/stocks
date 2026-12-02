@@ -42,7 +42,7 @@ class LoanOverdue extends LoanEventNotification
 
         if ($this->toStaff) {
             return $this->forStaff('Überfällig', [
-                "{$this->name()} ist {$since} überfällig (Stufe {$this->level}). Verantwortlich: {$this->loan->responsibleName()}.",
+                "{$this->name()} ist {$since} überfällig (Stufe {$this->level}). Ausleihende Person: {$this->loan->responsibleName()}.",
             ], "Überfällig {$since}, Stufe {$this->level}.");
         }
 

@@ -162,7 +162,7 @@ class IssueController extends Controller
         $validated = $request->validate(['responsible_contact_id' => ['required', 'integer', 'exists:contacts,id']]);
         $this->issueLoan->changeResponsible($loan, Contact::findOrFail($validated['responsible_contact_id']));
 
-        return back()->with('success', 'Die verantwortliche Person wurde geändert.');
+        return back()->with('success', 'Die ausleihende Person wurde geändert.');
     }
 
     /**
