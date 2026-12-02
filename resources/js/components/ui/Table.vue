@@ -576,6 +576,13 @@ const polling = props.live
   ? usePolling(fetchChanges, props.liveInterval)
   : null;
 
+// the page was loaded again without the rows (e.g. after "Zurück"): update them at once;
+// changesSince stays, the rows are as old as it (own poll answers do not change serverTime)
+watch(
+  () => page.props.serverTime,
+  () => polling?.run(),
+);
+
 /**
  * Update fields of a loaded row immediately (e.g. after an own action).
  */
