@@ -143,7 +143,7 @@ Der Kiosk ist seit Phase 4 das Modul `modules/Kiosk`, beschrieben in [KIOSK.md](
 | Anmeldung | `/login`, `/logout`, `/forgot-password`, `/reset-password/{token}`, `/invitation/{token}` |
 | Angemeldet | `/dashboard`, `/profile` (mit `PUT /profile/notifications`, `POST`/`DELETE /profile/push`, `POST /profile/notify-test`), `/styleguide` |
 | Verwaltung | `/admin/users`, `/admin/roles`, `/admin/modules`, `/admin/settings`, `/admin/mail` (mit `retry`), `/admin/audit-log` |
-| Web-App | `/manifest.webmanifest`, `/web-app/icon-{size}.png`, `/sw.js` (Service Worker für Push und Installation, auf jeder Seite registriert) |
+| Web-App | `/manifest.webmanifest` (startet auf `/`), `/web-app/icon-{size}.png`, `/sw.js` (Service Worker für Push und Installation, auf jeder Seite registriert) |
 
 `php artisan route:list --except-vendor` zeigt alle Routen mit Namen.
 
