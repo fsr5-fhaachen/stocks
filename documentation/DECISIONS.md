@@ -2,6 +2,10 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Ausgabe: abholende Person heißt „Entleiher“ (Korrektur zu #57)
+
+Maurice: „Entleiher“ war eindeutig, „Verantwortliche Person“ ist es nicht. Auf der Ausgabe heißt die Person, die abholt, unterschreibt und haftet, deshalb „Entleiher“: Schritt „Entleiher: Wer holt ab?“, Unterschriftsfeld „Entleiher“, Meldung „Hier fehlt die Unterschrift des Entleihers.“, Feldname `signatures.responsible` „Unterschrift Entleiher“. Ist der Entleiher der Buchung ein anderer Kontakt (z. B. eine Fachschaft), sagt der Schritt „Ausgeliehen wird für …“. Datenmodell (`responsible_contact_id`), Buchungsformular, Buchungsseite, PDFs und Mails bleiben unverändert. Der Eintrag darunter gilt sonst weiter (volle Kontaktdaten, einheitliche Meldungen).
+
 ## 2026-12-02 · Ausgabe: „Verantwortliche Person“ bleibt und wird erklärt (#57)
 
 Rückmeldung aus dem Test: „Wer holt ab?“ sei unklar (wer leiht oder wer aus dem Lager holt?), die vielen Angaben zur Person wirkten unnötig, „verantwortliche Person“ klinge nach dem Mitglied, das ausgibt, und die Meldungen bei fehlender Unterschrift waren uneinheitlich.

@@ -272,7 +272,7 @@ return [
         'settings.rows' => 'Zeilen',
         'signatures.issuer' => 'Unterschrift Ausgabe',
         'signatures.receiver' => 'Unterschrift Annahme',
-        'signatures.responsible' => 'Unterschrift der verantwortlichen Person',
+        'signatures.responsible' => 'Unterschrift Entleiher',
         'signatures.returner' => 'Unterschrift Rückgabe',
         'starts_at' => 'Beginn',
         'state' => 'Art des Mangels',

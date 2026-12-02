@@ -279,7 +279,7 @@
   <!-- step: who picks it up -->
   <UiCard
     v-else-if="current === 'person'"
-    title="Verantwortliche Person: Wer holt ab?"
+    title="Entleiher: Wer holt ab?"
     :description="personDescription"
   >
     <p v-if="!changingResponsible" class="text-sm">
@@ -322,7 +322,7 @@
     :description="
       loan.supplement
         ? 'Materialliste des Nachtrags ansehen; der Leihvertrag der ersten Ausgabe gilt weiter.'
-        : 'Leihvertrag und Materialliste ansehen; die verantwortliche Person bestätigt sie mit der Unterschrift.'
+        : 'Leihvertrag und Materialliste ansehen; der Entleiher bestätigt sie mit der Unterschrift.'
     "
   >
     <div class="flex flex-wrap gap-2">
@@ -366,7 +366,7 @@
         <div v-if="!form.on_paper" class="grid gap-6 lg:grid-cols-2">
           <LoansSignaturePad
             v-model="form.signatures.responsible"
-            label="Verantwortliche Person"
+            label="Entleiher"
             :name="loan.responsible?.name ?? ''"
             hint="Die Person, die abholt und haftet."
             :error="form.errors['signatures.responsible']"
@@ -650,13 +650,13 @@ const incomplete = computed(() =>
   ),
 );
 
-// who the responsible person is and why the contract needs all of their contact data (#57)
+// who the borrower signing here is and why the contract needs all of their contact data (#57)
 const personDescription = computed(() => {
   const borrower =
     props.loan.borrower && props.loan.borrower !== props.loan.responsible?.name
-      ? `, zusammen mit dem Entleiher (${props.loan.borrower})`
+      ? ` Ausgeliehen wird für ${props.loan.borrower}.`
       : "";
-  return `Die verantwortliche Person holt das Material ab, unterschreibt den Leihvertrag und haftet dafür${borrower}. Deshalb braucht der Vertrag Name, E-Mail, Telefon und Anschrift. Holt jemand anderes ab, trag diese Person über „Jemand anderes holt ab“ ein; sie wird dann die verantwortliche Person.`;
+  return `Der Entleiher holt das Material ab, unterschreibt den Leihvertrag und haftet dafür.${borrower} Deshalb braucht der Vertrag Name, E-Mail, Telefon und Anschrift. Holt jemand anderes ab, trag diese Person über „Jemand anderes holt ab“ ein; sie unterschreibt dann als Entleiher.`;
 });
 
 // the steps of the issue: the rest only when something stays here, the person only the first

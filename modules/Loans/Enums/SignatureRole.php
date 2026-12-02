@@ -30,7 +30,7 @@ enum SignatureRole: string
     public function missingMessage(): string
     {
         return match ($this) {
-            self::Responsible => 'Hier fehlt die Unterschrift der verantwortlichen Person.',
+            self::Responsible => 'Hier fehlt die Unterschrift des Entleihers.',
             self::Issuer => 'Hier fehlt deine Unterschrift.',
             self::Returner => 'Hier fehlt die Unterschrift der Person, die zurückgibt.',
             self::Receiver => 'Hier fehlt deine Unterschrift.',
