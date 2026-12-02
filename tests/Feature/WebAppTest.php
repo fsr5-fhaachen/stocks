@@ -27,6 +27,20 @@ class WebAppTest extends TestCase
             ->assertJsonCount(3, 'icons');
     }
 
+    public function test_a_dev_build_names_the_app_stocks_dev(): void
+    {
+        app(Settings::class)->set(['organization.name' => 'FSR Informatik', 'organization.short_name' => 'FSR']);
+        config(['stocks.version' => 'dev-0123abc']);
+
+        $this->get('/manifest.webmanifest')
+            ->assertJsonPath('name', 'Stocks DEV')
+            ->assertJsonPath('short_name', 'Stocks DEV');
+
+        // a release keeps the name of the organization
+        config(['stocks.version' => 'v0.3.0']);
+        $this->get('/manifest.webmanifest')->assertJsonPath('name', 'FSR Informatik');
+    }
+
     public function test_pages_load_the_manifest_with_cookies(): void
     {
         // behind an access gate (NetBird on dev) the manifest is only reachable with its cookie

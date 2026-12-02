@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\AppVersion;
 use App\Support\Branding;
 use App\Support\ImageDecoding;
 use App\Support\Settings;
@@ -24,15 +25,21 @@ class WebAppController extends Controller
     public const ICON_SIZES = [180, 192, 512];
 
     /**
+     * Name of the installed app on a dev build ("dev-<commit>"), so it is told apart from live.
+     */
+    public const DEV_NAME = 'Stocks DEV';
+
+    /**
      * Deliver the manifest.
      */
-    public function manifest(Settings $settings, Branding $branding): JsonResponse
+    public function manifest(Settings $settings, Branding $branding, AppVersion $appVersion): JsonResponse
     {
         $version = $branding->iconVersion();
+        $devBuild = $appVersion->commit() !== null;
 
         return response()->json([
-            'name' => $settings->get('organization.name'),
-            'short_name' => $settings->get('organization.short_name'),
+            'name' => $devBuild ? self::DEV_NAME : $settings->get('organization.name'),
+            'short_name' => $devBuild ? self::DEV_NAME : $settings->get('organization.short_name'),
             'id' => '/dashboard',
             'start_url' => '/dashboard',
             'scope' => '/',
