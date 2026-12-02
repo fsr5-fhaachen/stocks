@@ -23,7 +23,7 @@ class WebAppTest extends TestCase
             ->assertJsonPath('short_name', 'FSR')
             ->assertJsonPath('display', 'fullscreen')
             ->assertJsonPath('id', '/dashboard')
-            ->assertJsonPath('start_url', '/dashboard')
+            ->assertJsonPath('start_url', '/')
             ->assertJsonCount(3, 'icons');
     }
 

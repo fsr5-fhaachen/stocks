@@ -2,6 +2,10 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Home-Bildschirm-App startet auf der Startseite
+
+Maurice: Fügt man Stocks zum Home-Bildschirm hinzu, landet man beim Start im Login statt auf der Startseite. Ursache: Das Manifest startete auf `/dashboard`, das nur Angemeldete sehen; Gäste kamen deshalb immer zur Anmeldung. Jetzt ist `start_url` `/` (Wunsch von Maurice): Angemeldete kommen wie bisher zum Dashboard, Gäste zur öffentlichen Startseite (ohne Katalog zur Anmeldung). Die `id` bleibt `/dashboard`, damit schon installierte Apps dieselbe App bleiben. Auf dem iPhone gilt die neue Startadresse erst, wenn man die App neu zum Home-Bildschirm hinzufügt (iOS liest das Manifest nur beim Hinzufügen). Der Kiosk hat ein eigenes Manifest und bleibt unverändert.
+
 ## 2026-12-02 · „Ausleihende Person“ und „Ausgeliehen für“ (Korrektur zu #57)
 
 Maurice: „Verantwortliche Person“ ist nicht eindeutig (klingt nach dem Mitglied, das ausgibt), und „Entleiher ist die Person, die ausleiht, nicht die Fachschaft; am besten ‚Ausleihende Person‘“. Das hebt die Ablehnung von „Ausleihende Person“ im Eintrag darunter auf: Die zwei Rollen bleiben, sie heißen nur so, dass man sie nicht verwechselt.
