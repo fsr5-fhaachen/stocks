@@ -69,6 +69,7 @@
   <UiModal
     v-if="qrOpen"
     title="QR-Code der Verleihseite"
+    dismissible
     @close="qrOpen = false"
   >
     <!-- svg made by the server from the link -->
