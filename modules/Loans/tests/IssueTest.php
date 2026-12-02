@@ -321,6 +321,37 @@ class IssueTest extends LoansTestCase
         $this->assertSame($admin->id, $loan->issuer_id);
     }
 
+    public function test_missing_signatures_get_one_clear_message_per_field(): void
+    {
+        $item = $this->item();
+        $loan = $this->confirmed([$item], now()->subHour());
+        $admin = $this->admin();
+        $this->actingAs($admin)->post("/loans/{$loan->id}/issue/check", ['code' => $item->number]);
+        $missing = [
+            'signatures.responsible' => 'Hier fehlt die Unterschrift der verantwortlichen Person.',
+            'signatures.issuer' => 'Hier fehlt deine Unterschrift.',
+        ];
+
+        // nothing sent, empty fields, and "not on paper" all read the same
+        foreach ([[], ['on_paper' => false], ['on_paper' => false, 'signatures' => ['responsible' => null, 'issuer' => null]]] as $data) {
+            $this->actingAs($admin)->post("/loans/{$loan->id}/issue/complete", $data)->assertSessionHasErrors($missing);
+        }
+
+        // only the missing one is named
+        $this->actingAs($admin)->post("/loans/{$loan->id}/issue/complete", ['signatures' => ['responsible' => self::SIGNATURE]])
+            ->assertSessionHasErrors(['signatures.issuer' => $missing['signatures.issuer']])
+            ->assertSessionDoesntHaveErrors(['signatures.responsible']);
+
+        // an image that is no png, by the rules and by its content
+        $unreadable = 'Die Unterschrift ließ sich nicht lesen. Bitte noch einmal unterschreiben.';
+        $this->actingAs($admin)->post("/loans/{$loan->id}/issue/complete", ['signatures' => ['responsible' => 'kein Bild', 'issuer' => self::SIGNATURE]])
+            ->assertSessionHasErrors(['signatures.responsible' => $unreadable]);
+        $this->actingAs($admin)->post("/loans/{$loan->id}/issue/complete", ['signatures' => ['responsible' => 'data:image/png;base64,bm90IGEgcG5n', 'issuer' => self::SIGNATURE]])
+            ->assertSessionHasErrors(['signatures.responsible' => $unreadable]);
+
+        $this->assertSame(LoanStatus::Confirmed, $loan->refresh()->status);
+    }
+
     public function test_an_early_pickup_starts_the_time_now(): void
     {
         $loan = $this->issued([$this->item()], now()->addDays(2), now()->addDays(3));

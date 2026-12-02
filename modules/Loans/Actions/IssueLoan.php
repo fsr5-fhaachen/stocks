@@ -333,11 +333,7 @@ class IssueLoan
     {
         $this->prepare($loan);
         if (! $loan->isInternal() && ! $onPaper) {
-            foreach ([SignatureRole::Responsible, SignatureRole::Issuer] as $role) {
-                if (! SignatureInput::isPng($signatures[$role->value] ?? null)) {
-                    throw ValidationException::withMessages(["signatures.{$role->value}" => 'Die Unterschrift fehlt.']);
-                }
-            }
+            SignatureInput::ensureSigned([SignatureRole::Responsible, SignatureRole::Issuer], $signatures);
         }
 
         // one at a time (an early pickup reserves a new time), and the loan locked, so a second

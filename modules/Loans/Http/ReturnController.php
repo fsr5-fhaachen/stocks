@@ -179,9 +179,11 @@ class ReturnController extends Controller
      */
     private function validateSignatures(Request $request, Loan $loan): array
     {
+        $roles = $loan->isInternal() ? [] : [SignatureRole::Returner, SignatureRole::Receiver];
+
         return $request->validate([
-            ...SignatureInput::rules($loan->isInternal() ? [] : [SignatureRole::Returner, SignatureRole::Receiver]),
+            ...SignatureInput::rules($roles),
             'returner' => ['required', 'string', 'max:150'],
-        ]);
+        ], SignatureInput::messages($roles));
     }
 }

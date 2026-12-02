@@ -10,6 +10,7 @@
         Neu
       </button>
     </div>
+    <p v-if="hint" class="text-sm text-ink-muted">{{ hint }}</p>
     <!-- white like paper in both colour modes, so the image looks the same on the pdf -->
     <canvas
       ref="canvas"
@@ -32,9 +33,14 @@ import { onMounted, ref } from "vue";
 
 /**
  * Field to sign with finger, pen or mouse. The model is the signature as png data uri, null while
- * the field is empty.
+ * the field is empty. The hint says who signs here.
  */
-defineProps<{ label: string; name: string; error?: string | null }>();
+defineProps<{
+  label: string;
+  name: string;
+  hint?: string;
+  error?: string | null;
+}>();
 const model = defineModel<string | null>({ default: null });
 
 const canvas = ref<HTMLCanvasElement | null>(null);

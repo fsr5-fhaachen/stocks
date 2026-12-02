@@ -2,6 +2,14 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Ausgabe: „Verantwortliche Person“ bleibt und wird erklärt (#57)
+
+Rückmeldung aus dem Test: „Wer holt ab?“ sei unklar (wer leiht oder wer aus dem Lager holt?), die vielen Angaben zur Person wirkten unnötig, „verantwortliche Person“ klinge nach dem Mitglied, das ausgibt, und die Meldungen bei fehlender Unterschrift waren uneinheitlich.
+
+- **Der Begriff „Verantwortliche Person“ bleibt.** Er steht im Leihvertrag, in den PDFs, den Mails und auf der Verleihseite. Stattdessen erklärt der Schritt „Person“ den Ablauf: Titel „Verantwortliche Person: Wer holt ab?“, darunter, dass sie abholt, den Leihvertrag unterschreibt und (mit dem Entleiher, falls es ein anderer ist) haftet, wie § 4 des Vertrags es sagt, und dass bei einer anderen abholenden Person diese über „Jemand anderes holt ab“ die verantwortliche wird. An jedem Unterschriftsfeld steht, wer dort unterschreibt („Die Person, die abholt und haftet.“, „Du, weil du ausgibst.“, bei der Rückgabe entsprechend). Verworfen: Umbenennen in „Ausleihende Person“, weil der Entleiher (oft eine Fachschaft) und die verantwortliche Person zwei verschiedene Rollen sind.
+- **Volle Kontaktdaten bleiben Pflicht** (`Contact::REQUIRED`: Name, E-Mail, Telefon, Straße, PLZ, Ort). Grund: Die Person schließt den Leihvertrag und haftet; ohne Anschrift und Telefon ist der Vertrag nichts wert. Der Hinweis heißt jetzt „Für den Leihvertrag fehlen noch: …“. Verworfen: nur die E-Mail der abholenden Person.
+- **Eine Meldung je Unterschrift, unter ihrem Feld.** Vorher kam für das leere Feld die rohe Laravel-Meldung („… muss ausgefüllt sein, wenn on_paper nicht true ist“, für die verantwortliche Person mit dem Feldschlüssel statt eines Namens) und aus der Aktion „Die Unterschrift fehlt.“. Jetzt hat jede Rolle einen Satz derselben Form (`SignatureRole::missingMessage()`): „Hier fehlt die Unterschrift der verantwortlichen Person.“, „Hier fehlt die Unterschrift der Person, die zurückgibt.“ und für Ausgabe und Annahme, die immer das angemeldete Mitglied unterschreibt, „Hier fehlt deine Unterschrift.“; ein Bild, das kein PNG oder zu groß ist: „Die Unterschrift ließ sich nicht lesen. Bitte noch einmal unterschreiben.“ Regeln und Aktion nutzen dieselben Texte (`SignatureInput::messages()`, `ensureSigned()`), bei Ausgabe, Nachausgabe, Rückgabe und „Ungeprüft annehmen“, am Kiosk wie am PC (dieselben Seiten). Verworfen: die allgemeinen Texte in `lang/de/validation.php` ändern, weil sie für alle Formulare gelten.
+
 ## 2026-12-02 · Fenster: kein Schließen per Klick daneben, über der Seitenleiste
 
 Zwei Meldungen von einem Tablet im Querformat (Issues #59 und #60).

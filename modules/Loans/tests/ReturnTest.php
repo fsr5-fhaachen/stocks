@@ -21,6 +21,28 @@ class ReturnTest extends LoansTestCase
         return ['returner' => 'Erika Muster', 'signatures' => ['returner' => self::SIGNATURE, 'receiver' => self::SIGNATURE]];
     }
 
+    public function test_missing_signatures_get_one_clear_message_per_field(): void
+    {
+        $item = $this->item();
+        $loan = $this->issued([$item]);
+        $admin = $this->admin();
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['code' => $item->number]);
+        $missing = [
+            'signatures.returner' => 'Hier fehlt die Unterschrift der Person, die zurückgibt.',
+            'signatures.receiver' => 'Hier fehlt deine Unterschrift.',
+        ];
+
+        // the return and the acceptance without a check read the same
+        foreach (['complete', 'unchecked'] as $action) {
+            $this->actingAs($admin)->post("/loans/{$loan->id}/return/{$action}", ['returner' => 'Erika Muster', 'on_paper' => false])->assertSessionHasErrors($missing);
+            $this->actingAs($admin)->post("/loans/{$loan->id}/return/{$action}", ['returner' => 'Erika Muster', 'signatures' => ['returner' => self::SIGNATURE, 'receiver' => 'data:image/png;base64,bm90IGEgcG5n']])
+                ->assertSessionHasErrors(['signatures.receiver' => 'Die Unterschrift ließ sich nicht lesen. Bitte noch einmal unterschreiben.'])
+                ->assertSessionDoesntHaveErrors(['signatures.returner']);
+        }
+
+        $this->assertSame(LoanStatus::Issued, $loan->refresh()->status);
+    }
+
     public function test_a_complete_return_closes_the_loan_with_a_receipt(): void
     {
         $item = $this->item();

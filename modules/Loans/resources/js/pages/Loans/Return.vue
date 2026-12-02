@@ -240,12 +240,14 @@
             v-model="form.signatures.returner"
             label="Rückgabe durch"
             :name="form.returner"
+            hint="Die Person, die das Material zurückbringt."
             :error="form.errors['signatures.returner']"
           />
           <LoansSignaturePad
             v-model="form.signatures.receiver"
             label="Angenommen von"
             :name="receiver"
+            hint="Du, weil du annimmst."
             :error="form.errors['signatures.receiver']"
           />
         </div>
