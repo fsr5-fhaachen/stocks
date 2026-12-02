@@ -2,6 +2,10 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Web-App auf Android installierbar
+
+Stocks ließ sich auf Android nicht als App installieren: Das Manifest war in Ordnung, aber der Service Worker wurde nur beim Einschalten von Push registriert und hatte keinen `fetch`-Handler. Chrome, Edge und Samsung Internet bieten „App installieren“ erst mit einem Worker an, der die Seite steuert. Jetzt registriert jede Seite (auch Gäste, Kiosk, Verleihseite) `/sw.js` mit dem Scope `/`; der Worker holt Seitenaufrufe weiter aus dem Netz und zeigt ohne Netz nur einen kurzen Hinweis statt der Fehlerseite des Browsers. Weiterhin kein Cache und kein Offline-Betrieb. Die Manifeste von Stocks und Kiosk haben eine feste `id` (= `start_url`), damit eine installierte App erhalten bleibt, wenn sich die Startadresse einmal ändert.
+
 ## 2026-12-02 · Anzahl je Etikett beim Sammeldruck
 
 Wunsch von Maurice: Bei „Einzeln“ (z. B. Box und Inhalt) soll jedes angekreuzte Etikett seine eigene Anzahl haben. Einzelheiten in [LABELS.md](LABELS.md#drucken).

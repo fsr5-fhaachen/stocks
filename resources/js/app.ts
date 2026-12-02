@@ -76,3 +76,11 @@ createInertiaApp({
       .mount(el);
   },
 });
+
+// the service worker on every page (also guests, kiosk, borrower page), so Chrome and Samsung
+// Internet on Android offer to install the web app; push registers its own scope on top
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+  });
+}

@@ -1,11 +1,35 @@
 /*
- * Service worker of Stocks, only for push (documentation/NOTIFICATIONS.md). No cache, no offline
- * mode. Stocks registers it with the scope "/" for members, the borrower page with its own link as
- * scope. Every push shows a notification at once (Safari requires that); a tap opens its address.
+ * Service worker of Stocks, for push (documentation/NOTIFICATIONS.md) and so that browsers on
+ * Android offer to install the web app (they want a worker with a fetch handler). No cache, no
+ * offline mode: every page load registers it with the scope "/", the push of the borrower page with
+ * its own link as scope. Every push shows a notification at once (Safari requires that); a tap opens
+ * its address.
  */
 
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (event) =>
+  event.waitUntil(self.clients.claim()),
+);
+
+// pages come from the network as always; without network a short notice instead of the error page
+// of the browser. Everything else (assets, polling, uploads) is not touched.
+self.addEventListener("fetch", (event) => {
+  if (event.request.mode !== "navigate") {
+    return;
+  }
+  event.respondWith(
+    fetch(event.request).catch(
+      () =>
+        new Response(
+          '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Stocks</title><body style="font-family:system-ui,sans-serif;padding:2rem;text-align:center"><p>Keine Verbindung. Stocks braucht eine Internetverbindung.</p><p><button onclick="location.reload()">Erneut versuchen</button></p></body>',
+          {
+            status: 503,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          },
+        ),
+    ),
+  );
+});
 
 self.addEventListener("push", (event) => {
   let message = {};
