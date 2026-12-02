@@ -4,7 +4,7 @@
     v-if="column === 'name'"
     class="flex items-center gap-3"
     :style="{ '--depth': depth }"
-    :class="depth ? 'lg:pl-[calc(var(--depth)*1.75rem)]' : ''"
+    :class="depth ? 'pl-[calc(var(--depth)*1.75rem)]' : ''"
   >
     <button
       v-if="expandable && row.contents_count"
@@ -96,13 +96,12 @@
     </UiBadge>
   </div>
 
-  <!-- phones and tablets: name with photo, then quantity · category · place in one line, then the badges -->
+  <!-- card (list too narrow for the table): name with photo, then quantity · category · place in one line, then the badges -->
   <div v-else-if="column === 'card'" class="space-y-2">
     <ItemCell
       v-model:selected="selected"
       :row="row"
       column="name"
-      :depth="depth"
       :expandable="expandable"
       :open="open"
       @toggle="emit('toggle')"
@@ -154,13 +153,13 @@ import { computed, type PropType } from "vue";
 
 /**
  * A cell of the item list (pages/Inventory/Items/Index.vue), also used for the contents of an
- * opened box (InventoryItemContents), so both look the same. "card" is the compact row of phones
- * and tablets.
+ * opened box (InventoryItemContents), so both look the same. "card" is the card of a
+ * row when the table does not fit (UiTable "fit").
  */
 const props = defineProps({
   row: { type: Object as PropType<ItemRow>, required: true },
-  // name of the column: name, quantity, category, place, condition; "card" is the whole row on
-  // phones and tablets (UiTable slot "stacked-row")
+  // name of the column: name, quantity, category, place, condition; "card" is the whole row as
+  // card (UiTable slot "stacked-row")
   column: { type: String, required: true },
   // level below the list: 0 for rows of the list, 1 for the contents of a box …
   depth: { type: Number, default: 0 },

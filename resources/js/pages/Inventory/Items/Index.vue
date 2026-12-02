@@ -41,7 +41,7 @@
       searchable
       search-placeholder="Name, Artikelnummer, Kategorie oder Kennziffer"
       stacked
-      stacked-until="lg"
+      stacked-until="fit"
       @search="lookup"
     >
       <!-- wider screens: sorting right of the search; phones get it below, beside "Filter" -->
@@ -147,8 +147,8 @@
           @toggle="toggle(row.id)"
         />
       </template>
-      <!-- phones and tablets: one compact card per row instead of the cells below each other -->
-      <template #stacked-row="{ row }">
+      <!-- one card per row as soon as the table no longer fits, opened boxes show their contents inside -->
+      <template #stacked-row="{ row, cards }">
         <InventoryItemCell
           v-model:selected="selected"
           :row="row"
@@ -156,6 +156,13 @@
           expandable
           :open="open.has(row.id)"
           @toggle="toggle(row.id)"
+        />
+        <InventoryItemContents
+          v-if="cards && open.has(row.id)"
+          v-model:selected="selected"
+          :box="row"
+          :columns="columns"
+          cards
         />
       </template>
       <template #after-row="{ row }">
