@@ -1,8 +1,9 @@
 {{-- Persons and time of a loan. --}}
 <table class="persons">
     <tr>
-        @foreach (['borrower' => 'Entleiher', 'responsible' => 'Verantwortliche Person'] as $key => $label)
-            @if (! empty($doc[$key]))
+        {{-- "Ausgeliehen für" only when it is another contact than the person (older snapshots hold the person twice) --}}
+        @foreach (['responsible' => 'Ausleihende Person', 'borrower' => 'Ausgeliehen für'] as $key => $label)
+            @if (! empty($doc[$key]) && ($key !== 'borrower' || ($doc[$key]['name'] ?? null) !== ($doc['responsible']['name'] ?? null)))
                 <td>
                     <div class="muted" style="font-size: 7pt;">{{ $label }}</div>
                     <strong>{{ $doc[$key]['name'] }}</strong>

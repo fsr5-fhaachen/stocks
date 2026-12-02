@@ -26,7 +26,8 @@ class ContractTemplate
         'number' => 'Nummer der Buchung',
         'lender' => 'Verleiher aus den Einstellungen',
         'issuer' => 'Herausgeber aus dem FSR',
-        'borrower' => 'Vertragspartei: „Ausgeliehen für“, sonst die ausleihende Person',
+        'borrower' => '„Ausgeliehen für“, sonst die ausleihende Person',
+        'on_behalf' => 'Zusatz „, ausleihend für …“, wenn für jemand anderen ausgeliehen wird, sonst leer',
         'responsible' => 'Name der ausleihenden Person',
         'responsible_address' => 'Anschrift der ausleihenden Person',
         'responsible_phone' => 'Telefonnummer der ausleihenden Person',
@@ -46,6 +47,13 @@ class ContractTemplate
      * @var list<string>
      */
     private const UNBROKEN = ['number', 'pickup', 'return', 'date', 'responsible_phone'];
+
+    /**
+     * Variables that may stay empty instead of showing a dash.
+     *
+     * @var list<string>
+     */
+    private const OPTIONAL = ['on_behalf'];
 
     public function __construct(private readonly Settings $settings) {}
 
@@ -121,7 +129,7 @@ class ContractTemplate
             if (! array_key_exists($match[1], $values)) {
                 return $match[0];
             }
-            $value = e((string) ($values[$match[1]] ?: '–'));
+            $value = e((string) ($values[$match[1]] ?: (in_array($match[1], self::OPTIONAL, true) ? '' : '–')));
 
             // numbers, dates and times never break inside
             return in_array($match[1], self::UNBROKEN, true) ? "<span class=\"nowrap\">{$value}</span>" : $value;
