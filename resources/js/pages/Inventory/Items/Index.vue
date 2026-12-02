@@ -41,6 +41,7 @@
       searchable
       search-placeholder="Name, Artikelnummer, Kategorie oder Kennziffer"
       stacked
+      stacked-until="lg"
       @search="lookup"
     >
       <!-- wider screens: sorting right of the search; phones get it below, beside "Filter" -->
@@ -146,7 +147,7 @@
           @toggle="toggle(row.id)"
         />
       </template>
-      <!-- phones: one compact card per row instead of the cells below each other -->
+      <!-- phones and tablets: one compact card per row instead of the cells below each other -->
       <template #stacked-row="{ row }">
         <InventoryItemCell
           v-model:selected="selected"

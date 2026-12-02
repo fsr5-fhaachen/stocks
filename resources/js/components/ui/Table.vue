@@ -58,10 +58,7 @@
         >
           <table class="min-w-full divide-y divide-line text-sm">
             <thead
-              :class="[
-                'bg-surface-muted',
-                stacked ? 'hidden sm:table-header-group' : '',
-              ]"
+              :class="['bg-surface-muted', stacked ? stackedClasses.head : '']"
             >
               <tr>
                 <th
@@ -99,16 +96,11 @@
               ]"
             >
               <template v-for="row in rows" :key="idFunction(row)">
-                <tr
-                  :class="[
-                    rowClass(row),
-                    stacked ? 'block px-4 py-4 sm:table-row sm:p-0' : '',
-                  ]"
-                >
+                <tr :class="[rowClass(row), stacked ? stackedClasses.row : '']">
                   <!-- phones: one card of the page instead of the cells below each other -->
                   <td
                     v-if="stacked && $slots['stacked-row']"
-                    class="block sm:hidden"
+                    :class="stackedClasses.card"
                   >
                     <slot name="stacked-row" :row="row" />
                   </td>
@@ -118,8 +110,8 @@
                     :class="
                       stacked
                         ? $slots['stacked-row']
-                          ? 'hidden sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3'
-                          : 'block py-1 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3'
+                          ? stackedClasses.hiddenCell
+                          : stackedClasses.cell
                         : 'whitespace-nowrap px-4 py-3 sm:px-6'
                     "
                   >
@@ -131,14 +123,14 @@
                     v-if="$slots.actions"
                     :class="
                       stacked
-                        ? 'block pt-2 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3 sm:text-right'
+                        ? stackedClasses.actions
                         : 'whitespace-nowrap px-4 py-3 text-right sm:px-6'
                     "
                   >
                     <div
                       :class="[
                         'flex gap-2',
-                        stacked ? 'sm:justify-end' : 'justify-end',
+                        stacked ? stackedClasses.justify : 'justify-end',
                       ]"
                     >
                       <slot name="actions" :row="row" />
@@ -192,7 +184,7 @@ type Row = Record<string, any> & { _version?: number };
  * cells of a row) adds more <tr> right below a row, the slot "toolbar" sits between the search and
  * the rows (filters), the slot "search-actions" right of the search field (sorting); with
  * "stacked", the slot "stacked-row" (props: row) replaces the cells on phones by a card of the
- * page. While a reload runs the rows fade and a bar runs below the head. Nothing is rendered as
+ * page ("stacked-until": "lg" also on tablets). While a reload runs the rows fade and a bar runs below the head. Nothing is rendered as
  * html.
  */
 const props = defineProps({
@@ -227,6 +219,11 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // up to which screen width the rows are stacked: "sm" phones, "lg" phones and tablets
+  stackedUntil: {
+    type: String as PropType<"sm" | "lg">,
+    default: "sm",
+  },
   // update the loaded rows periodically with the changes on the server
   live: {
     type: Boolean,
@@ -248,6 +245,31 @@ const emit = defineEmits<{
   // the search was applied (debounced), e.g. to look the search up as code
   search: [search: string];
 }>();
+
+// classes of the stacked rows per breakpoint, written out in full for Tailwind
+const STACKED_CLASSES = {
+  sm: {
+    head: "hidden sm:table-header-group",
+    row: "block px-4 py-4 sm:table-row sm:p-0",
+    card: "block sm:hidden",
+    hiddenCell: "hidden sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3",
+    cell: "block py-1 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3",
+    actions:
+      "block pt-2 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3 sm:text-right",
+    justify: "sm:justify-end",
+  },
+  lg: {
+    head: "hidden lg:table-header-group",
+    row: "block px-4 py-4 sm:px-6 lg:table-row lg:p-0",
+    card: "block lg:hidden",
+    hiddenCell: "hidden lg:table-cell lg:whitespace-nowrap lg:px-6 lg:py-3",
+    cell: "block py-1 lg:table-cell lg:whitespace-nowrap lg:px-6 lg:py-3",
+    actions:
+      "block pt-2 lg:table-cell lg:whitespace-nowrap lg:px-6 lg:py-3 lg:text-right",
+    justify: "lg:justify-end",
+  },
+};
+const stackedClasses = computed(() => STACKED_CLASSES[props.stackedUntil]);
 
 const page = usePage();
 const tbodyId = `table-${useId()}`;

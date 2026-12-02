@@ -2,6 +2,12 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Gegenstände: Karten auch am Tablet, „Mangel“ unter Zustand
+
+Wunsch von Maurice: Die Liste „Gegenstände“ (und „Ohne Platz“) zeigt am Tablet die Karten wie am Handy statt der Tabelle. Die Tabelle erscheint erst ab 1024 px Breite (`lg`, `UiTable` mit `stacked-until="lg"`), vorher ab 640 px (`sm`). Grund: Fünf Spalten mit Abzeichen sind am Tablet im Hochformat zu eng. Die anderen Listen (Buchungen, Kontakte, Anfragen) bleiben bei `sm`, weil sie keine eigene Karte haben und ihre Zellen nur untereinander stellen. Verworfen: die Grenze für alle Tabellen zu verschieben. Die Filter-Knöpfe bleiben ab `sm` wie bisher.
+
+Das Abzeichen „Mangel“ (unter Mindest- oder Sollmenge) stand in der Spalte „Ort“; es steht jetzt unter „Zustand“, neben „ausgemustert“. In der Karte stand es schon neben dem Zustand.
+
 ## 2026-12-02 · Web-App auf Android installierbar
 
 Stocks ließ sich auf Android nicht als App installieren: Das Manifest war in Ordnung, aber der Service Worker wurde nur beim Einschalten von Push registriert und hatte keinen `fetch`-Handler. Chrome, Edge und Samsung Internet bieten „App installieren“ erst mit einem Worker an, der die Seite steuert. Jetzt registriert jede Seite (auch Gäste, Kiosk, Verleihseite) `/sw.js` mit dem Scope `/`; der Worker holt Seitenaufrufe weiter aus dem Netz und zeigt ohne Netz nur einen kurzen Hinweis statt der Fehlerseite des Browsers. Weiterhin kein Cache und kein Offline-Betrieb. Die Manifeste von Stocks und Kiosk haben eine feste `id` (= `start_url`), damit eine installierte App erhalten bleibt, wenn sich die Startadresse einmal ändert.
