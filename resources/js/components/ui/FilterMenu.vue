@@ -24,7 +24,7 @@
     </PopoverButton>
 
     <!-- phones: a sheet from below over a dark background; wider screens: a panel below the button -->
-    <PopoverOverlay class="fixed inset-0 z-40 bg-black/40 sm:hidden" />
+    <PopoverOverlay class="fixed inset-0 z-30 bg-black/40 sm:hidden" />
     <transition
       enter-active-class="transition duration-150 ease-out"
       enter-from-class="translate-y-4 opacity-0 sm:translate-y-1"
@@ -34,7 +34,7 @@
       leave-to-class="opacity-0"
     >
       <PopoverPanel
-        class="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col rounded-t-2xl bg-surface shadow-xl ring-1 ring-line sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-[var(--panel-left)] sm:top-full sm:mt-2 sm:max-h-[70vh] sm:rounded-lg"
+        class="fixed inset-x-0 bottom-0 z-40 flex max-h-[85vh] flex-col rounded-t-2xl bg-surface shadow-xl ring-1 ring-line sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-[var(--panel-left)] sm:top-full sm:mt-2 sm:max-h-[70vh] sm:rounded-lg"
         :style="{ '--panel-width': `${width}px`, '--panel-left': `${left}px` }"
       >
         <div class="sm:w-[var(--panel-width)]">

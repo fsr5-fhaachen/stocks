@@ -1,5 +1,10 @@
 <template>
-  <UiModal :title="item?.name ?? 'Gegenstand'" size="lg" @close="emit('close')">
+  <UiModal
+    :title="item?.name ?? 'Gegenstand'"
+    size="lg"
+    dismissible
+    @close="emit('close')"
+  >
     <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
     <p v-else-if="!item" class="text-sm text-ink-muted">Wird geladen …</p>
     <div v-else class="space-y-4">

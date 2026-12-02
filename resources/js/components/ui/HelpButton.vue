@@ -9,7 +9,13 @@
     <FontAwesomeIcon :icon="['fas', 'circle-question']" />
   </button>
 
-  <UiModal v-if="open" :title="title" size="xl" @close="open = false">
+  <UiModal
+    v-if="open"
+    :title="title"
+    size="xl"
+    dismissible
+    @close="open = false"
+  >
     <p v-if="intro" class="text-sm text-ink-muted">{{ intro }}</p>
     <section v-for="group in groups" :key="group.name" class="mt-4">
       <h3
