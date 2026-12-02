@@ -22,4 +22,18 @@ enum SignatureRole: string
             self::Receiver => 'Angenommen von',
         };
     }
+
+    /**
+     * Message under the signature field of this role while its signature is missing. The issuer and
+     * the receiver are always the signed in member, so their message speaks to them.
+     */
+    public function missingMessage(): string
+    {
+        return match ($this) {
+            self::Responsible => 'Hier fehlt die Unterschrift der verantwortlichen Person.',
+            self::Issuer => 'Hier fehlt deine Unterschrift.',
+            self::Returner => 'Hier fehlt die Unterschrift der Person, die zurückgibt.',
+            self::Receiver => 'Hier fehlt deine Unterschrift.',
+        };
+    }
 }

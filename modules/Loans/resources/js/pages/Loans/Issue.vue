@@ -277,19 +277,25 @@
   </UiCard>
 
   <!-- step: who picks it up -->
-  <UiCard v-else-if="current === 'person'" title="Wer holt ab?">
+  <UiCard
+    v-else-if="current === 'person'"
+    title="Verantwortliche Person: Wer holt ab?"
+    :description="personDescription"
+  >
     <p v-if="!changingResponsible" class="text-sm">
-      <strong>{{ loan.responsible?.name }}</strong><br />
+      <strong>{{ loan.responsible?.name }}</strong
+      ><br />
       {{ loan.responsible?.email }} · {{ loan.responsible?.phone }}<br />
       {{ loan.responsible?.address }}
     </p>
     <UiNote v-if="loan.responsible?.missing?.length" tone="danger"
-      >Es fehlen: {{ loan.responsible.missing.join(", ") }}</UiNote
+      >Für den Leihvertrag fehlen noch:
+      {{ loan.responsible.missing.join(", ") }}</UiNote
     >
     <LoansContactPicker
       v-if="changingResponsible"
       v-model="newResponsible"
-      label="Wer holt ab?"
+      label="Wer holt ab und unterschreibt?"
       :councils="councils"
     />
     <UiButton
@@ -363,12 +369,14 @@
             v-model="form.signatures.responsible"
             label="Verantwortliche Person"
             :name="loan.responsible?.name ?? ''"
+            hint="Die Person, die abholt und haftet."
             :error="form.errors['signatures.responsible']"
           />
           <LoansSignaturePad
             v-model="form.signatures.issuer"
             label="Für den Verleiher"
             :name="issuer"
+            hint="Du, weil du ausgibst."
             :error="form.errors['signatures.issuer']"
           />
         </div>
@@ -382,6 +390,9 @@
               form.scan = ($event.target as HTMLInputElement).files?.[0] ?? null
             "
           />
+          <span v-if="form.errors.scan" class="mt-1 block text-red-600">{{
+            form.errors.scan
+          }}</span>
         </label>
       </template>
       <p v-else class="text-sm text-ink-muted">
@@ -639,6 +650,15 @@ const incomplete = computed(() =>
       ),
   ),
 );
+
+// who the responsible person is and why the contract needs all of their contact data (#57)
+const personDescription = computed(() => {
+  const borrower =
+    props.loan.borrower && props.loan.borrower !== props.loan.responsible?.name
+      ? `, zusammen mit dem Entleiher (${props.loan.borrower})`
+      : "";
+  return `Die verantwortliche Person holt das Material ab, unterschreibt den Leihvertrag und haftet dafür${borrower}. Deshalb braucht der Vertrag Name, E-Mail, Telefon und Anschrift. Holt jemand anderes ab, trag diese Person über „Jemand anderes holt ab“ ein; sie wird dann die verantwortliche Person.`;
+});
 
 // the steps of the issue: the rest only when something stays here, the person only the first
 // time (a supplement is signed by the same person); after the material once something is ticked

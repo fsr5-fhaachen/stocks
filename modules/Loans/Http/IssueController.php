@@ -170,10 +170,11 @@ class IssueController extends Controller
      */
     public function complete(Request $request, Loan $loan): RedirectResponse
     {
+        $roles = $loan->isInternal() ? [] : [SignatureRole::Responsible, SignatureRole::Issuer];
         $validated = $request->validate([
-            ...SignatureInput::rules($loan->isInternal() ? [] : [SignatureRole::Responsible, SignatureRole::Issuer]),
+            ...SignatureInput::rules($roles),
             'scan' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'],
-        ]);
+        ], SignatureInput::messages($roles));
         $scan = $request->file('scan');
 
         $this->issueLoan->complete($request->user(), $loan, $validated['signatures'] ?? [], (bool) ($validated['on_paper'] ?? false), $scan instanceof UploadedFile ? $scan : null, $request->userAgent());

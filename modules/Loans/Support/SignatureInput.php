@@ -3,6 +3,7 @@
 namespace Modules\Loans\Support;
 
 use App\Models\User;
+use Illuminate\Validation\ValidationException;
 use Modules\Loans\Enums\SignatureRole;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanDocument;
@@ -10,7 +11,8 @@ use Modules\Loans\Models\LoanSignature;
 
 /**
  * Signatures sent by the signature field: a png as data uri per role, or "on_paper" when both
- * signed a printout. Images are checked to be a real png of limited size.
+ * signed a printout. Images are checked to be a real png of limited size. Every role has one message
+ * for a missing signature and all share one for an unreadable image, shown under its signature field.
  */
 class SignatureInput
 {
@@ -18,6 +20,11 @@ class SignatureInput
      * Largest image in bytes (a signature is a few kilobytes).
      */
     private const MAX_BYTES = 400_000;
+
+    /**
+     * Message for an image that is not a png or too large.
+     */
+    public const UNREADABLE = 'Die Unterschrift ließ sich nicht lesen. Bitte noch einmal unterschreiben.';
 
     /**
      * Validation rules for the given roles.
@@ -33,6 +40,48 @@ class SignatureInput
         }
 
         return $rules;
+    }
+
+    /**
+     * Validation messages for the rules of the given roles.
+     *
+     * @param  list<SignatureRole>  $roles
+     * @return array<string, string>
+     */
+    public static function messages(array $roles): array
+    {
+        $messages = [];
+        foreach ($roles as $role) {
+            $messages["signatures.{$role->value}.required_unless"] = $role->missingMessage();
+            foreach (['string', 'starts_with', 'max'] as $rule) {
+                $messages["signatures.{$role->value}.{$rule}"] = self::UNREADABLE;
+            }
+        }
+
+        return $messages;
+    }
+
+    /**
+     * Check the signatures of the given roles once more before they are stored: each one is there
+     * and a real png.
+     *
+     * @param  list<SignatureRole>  $roles
+     * @param  array<string, string|null>  $signatures  png data uris by role value
+     *
+     * @throws ValidationException
+     */
+    public static function ensureSigned(array $roles, array $signatures): void
+    {
+        $errors = [];
+        foreach ($roles as $role) {
+            $signature = $signatures[$role->value] ?? null;
+            if (! self::isPng($signature)) {
+                $errors["signatures.{$role->value}"] = blank($signature) ? $role->missingMessage() : self::UNREADABLE;
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /**

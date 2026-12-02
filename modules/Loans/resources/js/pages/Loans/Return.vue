@@ -190,9 +190,8 @@
       <ul v-if="defectRows.length" class="mt-4 space-y-1 text-sm">
         <li v-for="row in defectRows" :key="row.id">
           <span class="font-mono">{{ row.number }}</span> {{ row.name }}:
-          <strong>{{ row.state_label }}</strong><template v-if="row.note">
-            – {{ row.note }}</template
-          >
+          <strong>{{ row.state_label }}</strong
+          ><template v-if="row.note"> – {{ row.note }}</template>
         </li>
       </ul>
       <UiNote v-if="incompleteRows.length" tone="danger" class="mt-4">
@@ -240,12 +239,14 @@
             v-model="form.signatures.returner"
             label="Rückgabe durch"
             :name="form.returner"
+            hint="Die Person, die das Material zurückbringt."
             :error="form.errors['signatures.returner']"
           />
           <LoansSignaturePad
             v-model="form.signatures.receiver"
             label="Angenommen von"
             :name="receiver"
+            hint="Du, weil du annimmst."
             :error="form.errors['signatures.receiver']"
           />
         </div>

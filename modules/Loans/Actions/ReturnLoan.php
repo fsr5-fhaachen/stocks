@@ -344,11 +344,7 @@ class ReturnLoan
     private function book(User $actor, Loan $loan, Collection $rows, array $signatures, bool $onPaper, string $returner, ?string $device): void
     {
         if (! $loan->isInternal() && ! $onPaper) {
-            foreach ([SignatureRole::Returner, SignatureRole::Receiver] as $role) {
-                if (! SignatureInput::isPng($signatures[$role->value] ?? null)) {
-                    throw ValidationException::withMessages(["signatures.{$role->value}" => 'Die Unterschrift fehlt.']);
-                }
-            }
+            SignatureInput::ensureSigned([SignatureRole::Returner, SignatureRole::Receiver], $signatures);
         }
 
         DB::transaction(function () use ($actor, $loan, $rows, $signatures, $onPaper, $returner, $device) {
