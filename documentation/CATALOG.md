@@ -95,7 +95,7 @@ Verleih › Anfragen (Abzeichen mit der Zahl offener). Liste mit Suche, Filter �
 - **Ablehnen** (`DeclineRequest`) mit optionaler Begründung; der Gast bekommt eine Mail ohne Link (der Link aus der ersten Mail zeigt die Begründung).
 - **Entwurf storniert:** Wird der Entwurf einer angenommenen Anfrage storniert, bevor er bestätigt ist, wird die Anfrage „abgelehnt“ mit dem Grund der Stornierung, und der Gast bekommt die Mail der Ablehnung (`WithdrawAcceptance`, Listener im `CatalogServiceProvider`). Ist die Buchung schon bestätigt, schickt der Verleih wie immer „Buchung storniert“ über die Verleihseite; die Anfrage bleibt angenommen.
 
-**Löschen:** `catalog:prune` (täglich) löscht unbestätigte Anfragen nach der Löschfrist ab Eingang und abgelehnte ab Entscheidung (Vorgabe 30 Tage). Angenommene bleiben bei ihrer Buchung.
+**Löschen:** `catalog:prune` (täglich) löscht unbestätigte Anfragen nach der Löschfrist ab Eingang und abgelehnte ab Entscheidung (Vorgabe 30 Tage). Angenommene bleiben als Nachweis zur Buchung und werden 3 Monate nach ihrem Ende gelöscht (zurück oder storniert; gibt es die Buchung nicht mehr, 3 Monate nach der Entscheidung; `PruneCommand::ACCEPTED_MONTHS`). Die Datenschutzerklärung nennt das (Maurice).
 
 ## Einstellungen
 
