@@ -19,6 +19,7 @@ use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Enums\SignatureRole;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanItem;
+use Modules\Loans\Support\LoanComponents;
 use Modules\Loans\Support\RowTree;
 use Modules\Loans\Support\SignatureInput;
 
@@ -56,6 +57,7 @@ class ReturnController extends Controller
                 'checked_at' => $row->return_checked_at?->toIso8601String(),
                 'checked_by_scan' => $row->return_checked_by_scan,
                 'returned_quantity' => $row->returned_quantity,
+                'consumed_quantity' => $row->consumed_quantity,
                 'state' => $row->return_state?->value,
                 'state_label' => $row->return_state?->label(),
                 'note' => $row->return_note,
@@ -64,6 +66,7 @@ class ReturnController extends Controller
                 'single_check' => $inspect || in_array($row->item_id, $uncheckedBoxes, true),
                 // documented when it left, so nobody answers for it at the return
                 'issue_defect' => $row->issueDefect(),
+                'components' => LoanComponents::forReturn($row),
             ]),
             'returner' => $loan->responsibleName(),
             'conditions' => ItemCondition::options(),
@@ -83,9 +86,14 @@ class ReturnController extends Controller
             'quantity' => ['nullable', 'integer', 'min:0'],
             'quantities' => ['array'],
             'quantities.*' => ['integer', 'min:0'],
+            // consumables: how many were used up
+            'consumed' => ['nullable', 'integer', 'min:0'],
+            // used up consumables in a ticked box, by row id
+            'consumed_quantities' => ['array'],
+            'consumed_quantities.*' => ['integer', 'min:0'],
         ]);
 
-        $row = $this->returnLoan->check($request->user(), $loan, $mode === 'inspect', $validated['code'] ?? null, $validated['row_id'] ?? null, $validated['quantity'] ?? null, $validated['quantities'] ?? []);
+        $row = $this->returnLoan->check($request->user(), $loan, $mode === 'inspect', $validated['code'] ?? null, $validated['row_id'] ?? null, $validated['quantity'] ?? null, $validated['quantities'] ?? [], $validated['consumed'] ?? null, $validated['consumed_quantities'] ?? []);
 
         return back()->with('success', "{$row->item->number} abgehakt.");
     }
@@ -103,11 +111,24 @@ class ReturnController extends Controller
             'photos' => ['array', 'max:'.ItemPhoto::MAX_PER_ITEM],
             'photos.*' => ItemPhotoController::fileRules(),
             'quantity' => ['nullable', 'integer', 'min:0'],
+            'consumed' => ['nullable', 'integer', 'min:0'],
         ]);
 
-        $this->returnLoan->defect($request->user(), $loan, $mode === 'inspect', $row, ReturnState::from($validated['state']), $validated['note'], ItemCondition::find($validated['condition_id'] ?? null), $request->file('photos', []), $validated['quantity'] ?? null);
+        $this->returnLoan->defect($request->user(), $loan, $mode === 'inspect', $row, ReturnState::from($validated['state']), $validated['note'], ItemCondition::find($validated['condition_id'] ?? null), $request->file('photos', []), $validated['quantity'] ?? null, $validated['consumed'] ?? null);
 
         return back()->with('success', 'Vermerkt.');
+    }
+
+    /**
+     * Tick the components of a row: what is missing per component id, null takes it back.
+     */
+    public function components(Request $request, Loan $loan, string $mode, LoanItem $row): RedirectResponse
+    {
+        abort_unless($row->loan_id === $loan->id, 404);
+        $validated = $request->validate(LoanComponents::rules());
+        $this->returnLoan->components($request->user(), $loan, $mode === 'inspect', $row, $validated['missing']);
+
+        return back();
     }
 
     /**
@@ -158,9 +179,11 @@ class ReturnController extends Controller
      */
     private function validateSignatures(Request $request, Loan $loan): array
     {
+        $roles = $loan->isInternal() ? [] : [SignatureRole::Returner, SignatureRole::Receiver];
+
         return $request->validate([
-            ...SignatureInput::rules($loan->isInternal() ? [] : [SignatureRole::Returner, SignatureRole::Receiver]),
+            ...SignatureInput::rules($roles),
             'returner' => ['required', 'string', 'max:150'],
-        ]);
+        ], SignatureInput::messages($roles));
     }
 }

@@ -2,9 +2,11 @@
 
 namespace Modules\Loans\Support;
 
+use App\Models\ItemComponent;
 use App\Support\Notifications\NotificationEvents;
 use App\Support\Notifications\WebPush;
 use App\Support\Settings;
+use Modules\Loans\Actions\IssueLoan;
 use Modules\Loans\Enums\DocumentType;
 use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Enums\ReturnState;
@@ -94,13 +96,14 @@ class LoanPageData
 
     /**
      * Rows of the material: the positions with the current contents of boxes before the issue
-     * (read only), afterwards the rows that left with their tick of the checklist.
+     * (read only), afterwards the rows that left with their tick of the checklist and the rest that
+     * is still to come ("kommt noch", read only) until the return time.
      *
      * @return list<array<string, mixed>>
      */
     public function rows(Loan $loan): array
     {
-        $left = $loan->loanItems()->whereNotNull('issued_at')->with(['item'])->get();
+        $left = $loan->loanItems()->whereNotNull('issued_at')->with(['item.components'])->get();
         if ($left->isEmpty()) {
             return array_map(fn (array $row) => [
                 'id' => null,
@@ -111,19 +114,60 @@ class LoanPageData
                 'amount' => $row['bulk'] ? "{$row['quantity']} {$row['unit']}" : null,
                 'is_container' => false,
                 'checked' => false,
+                'components' => array_map(fn (array $component) => ['name' => $component['name'], 'quantity' => $component['quantity']], $row['components']),
+                'set' => $row['set'],
+                'incomplete' => [],
+                'issue_defect' => null,
             ], $this->documents->positions($loan));
         }
 
-        return array_map(fn (array $row) => [
+        $rows = array_map(fn (array $row) => [
             'id' => $row['id'],
             'parent_id' => $row['parent_id'],
             'depth' => $row['depth'],
             'number' => $row['number'],
             'name' => $row['name'],
-            'amount' => $row['kind'] === 'bulk' ? "{$row['quantity']} {$row['unit']}" : null,
+            'amount' => $row['kind'] === 'bulk' ? "{$row['quantity']} {$row['unit']}".($row['consumed'] ? ", davon {$row['consumed']} verbraucht" : '') : null,
             'is_container' => $row['is_container'],
             'checked' => $row['checked'],
-        ], RowTree::flatten($left, fn (LoanItem $row) => ['checked' => $row->borrower_checked_at !== null]));
+            'components' => $row['components'],
+            'set' => $row['kind'] === 'bulk',
+            'incomplete' => $row['incomplete'],
+            'issue_defect' => $row['issue_defect'],
+        ], RowTree::flatten($left, fn (LoanItem $row) => [
+            'checked' => $row->borrower_checked_at !== null,
+            'consumed' => $row->consumed_quantity ?: null,
+            // components as sub points of the checklist (ticked only in the browser), without what
+            // is missing at the item; what was missing when it left, so nobody answers for it
+            'components' => $row->item->components->map(fn (ItemComponent $component) => ['name' => $component->name, 'quantity' => $component->quantity])->values()->all(),
+            'incomplete' => LoanComponents::missingAtIssue($row),
+            // documented when it left, so nobody answers for it
+            'issue_defect' => $row->issueDefect(),
+        ]));
+
+        // the rest of a partial issue or added later: leaves with the next issue
+        if (IssueLoan::restExpired($loan) || ! IssueLoan::hasRest($loan)) {
+            return $rows;
+        }
+        foreach ($loan->positions()->whereNull('issued_at')->with('item')->get() as $rest) {
+            $rows[] = [
+                'id' => null,
+                'parent_id' => null,
+                'depth' => 0,
+                'number' => $rest->item->number,
+                'name' => $rest->item->name,
+                'amount' => $rest->isBulk() ? "{$rest->quantity} {$rest->item->unit}" : null,
+                'is_container' => $rest->item->is_container,
+                'checked' => false,
+                'components' => [],
+                'set' => false,
+                'incomplete' => [],
+                'issue_defect' => null,
+                'pending' => true,
+            ];
+        }
+
+        return $rows;
     }
 
     /**

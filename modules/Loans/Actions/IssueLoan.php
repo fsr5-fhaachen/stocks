@@ -3,13 +3,16 @@
 namespace Modules\Loans\Actions;
 
 use App\Actions\Inventory\MoveItem;
+use App\Actions\Inventory\StockBook;
 use App\Enums\ItemKind;
 use App\Enums\MovementType;
 use App\Models\Item;
 use App\Models\ItemCondition;
-use App\Models\ItemMovement;
 use App\Models\ItemPhoto;
+use App\Models\ItemStock;
+use App\Models\Location;
 use App\Models\User;
+use App\Support\Inventory\BoxContents;
 use App\Support\Inventory\CodeLookup;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -21,11 +24,13 @@ use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Enums\SignatureRole;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Loan;
+use Modules\Loans\Models\LoanComponentCheck;
 use Modules\Loans\Models\LoanDocument;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Notifications\LoanIssued;
 use Modules\Loans\Support\Availability;
 use Modules\Loans\Support\LoanDocuments;
+use Modules\Loans\Support\LoanItemInfo;
 use Modules\Loans\Support\LoanNotifier;
 use Modules\Loans\Support\SignatureInput;
 use Modules\Loans\Support\Snapshot;
@@ -37,11 +42,14 @@ use Modules\Loans\Support\Snapshot;
  * 1. prepare(): the contents of every box become rows below it (refreshed until the end),
  * 2. check() / uncheck(): every scan ticks a row off, by hand as well; fewer pieces of a bulk
  *    item than booked split the position, the rest stays a position of its own; a row of the
- *    contents of a ticked box that is taken back stays here (leaveBehind()),
- * 3. defect(): a defect found now is documented (and may keep the row back),
+ *    contents of a ticked box that is taken back stays here, and so do the pieces of a bulk row of
+ *    the contents beyond the quantity chosen for it (leaveBehind()),
+ * 3. defect(): a defect found now is documented (and may keep the row back); components(): the
+ *    components of a row are ticked (CheckComponents),
  * 4. complete(): signatures (or "auf Papier"), the contract and the material list are frozen with
  *    their SHA-256 hash, the ticked items leave their place ("ausgegeben") and the time runs. A
- *    bulk item is not split: it keeps its place and stock, the row holds how many left.
+ *    bulk item is not split: it keeps its place and stock, the row holds how many left. Components
+ *    not ticked leave as missing.
  *
  * What is not ticked off is the rest (partial issue, no defect): it stays booked and leaves later
  * with the same steps and a material list of its own ("Nachtrag"; the contract is signed only the
@@ -58,6 +66,8 @@ class IssueLoan
         private readonly RecordDefect $recordDefect,
         private readonly ReturnLoan $returnLoan,
         private readonly LoanNotifier $notifier,
+        private readonly StockBook $stock,
+        private readonly CheckComponents $components,
     ) {}
 
     /**
@@ -86,7 +96,7 @@ class IssueLoan
      *
      * @throws ValidationException
      */
-    public function check(User $actor, Loan $loan, ?string $code, ?int $rowId, ?int $quantity = null): array
+    public function check(User $actor, Loan $loan, ?string $code, ?int $rowId, ?int $quantity = null, ?string $from = null): array
     {
         $this->ensureIssuable($loan);
 
@@ -103,6 +113,19 @@ class IssueLoan
         // a box that came back unchecked counts only when its contents are ticked one by one
         if ($row->isUncheckedBox() && $row->children()->exists()) {
             throw ValidationException::withMessages(['code' => "{$row->item->number} kam ungeprüft zurück. Hake den Inhalt einzeln ab, dann ist die Box mit abgehakt."]);
+        }
+
+        // a bulk position: the place its pieces leave from (chosen, or the only one); it must hold
+        // them, checked before anything changes
+        if ($row->isBulk() && $row->parent_id === null) {
+            $source = $this->sourceOf($row->item, $from ?? $row->source_key, 'from');
+            if ($source instanceof Item && in_array($source->id, $this->boxesLeaving($loan), true)) {
+                throw ValidationException::withMessages(['from' => "Die Stücke in {$source->number} gehen schon mit der Box mit. Wähle eine andere Stelle."]);
+            }
+            $there = ItemStock::for($row->item, $source)->quantity + $this->waitingPieces($row->item);
+            if (($quantity ?? $row->quantity) > $there) {
+                throw ValidationException::withMessages(['from' => StockBook::notThereMessage($row->item, $source, $there)]);
+            }
         }
 
         if ($quantity !== null && $row->isBulk() && $row->parent_id === null) {
@@ -124,9 +147,36 @@ class IssueLoan
                 $row->save();
             }));
         }
+        // a bulk row of the contents of a box: fewer pieces than in the box, the others stay here
+        if ($quantity !== null && $row->isBulk() && $row->parent_id !== null) {
+            if ($quantity < 1 || $quantity > $row->quantity) {
+                throw ValidationException::withMessages(['quantity' => "Die Menge muss zwischen 1 und {$row->quantity} liegen, mehr ist nicht in der Box."]);
+            }
+            $row->forceFill(['issue_quantity' => $quantity < $row->quantity ? $quantity : null])->save();
+        }
+        if ($from !== null && $row->isBulk() && $row->parent_id === null) {
+            $row->forceFill(['source_key' => $from])->save();
+        }
         $this->tick($row, ['checked_at' => now(), 'checked_by' => $actor->id, 'checked_by_scan' => $rowId === null]);
 
         return ['row' => $row, 'foreign' => null];
+    }
+
+    /**
+     * Tick the components ("Bestandteile") of a row: what is missing per component id, null takes
+     * the tick back. Not for sets, they are counted at the return.
+     *
+     * @param  array<int|string, int|string|null>  $missing
+     *
+     * @throws ValidationException
+     */
+    public function components(User $actor, Loan $loan, LoanItem $row, array $missing): void
+    {
+        $this->ensureIssuable($loan, leaving: false);
+        if ($row->issued_at !== null) {
+            throw ValidationException::withMessages(['components' => 'Das ist schon ausgegeben.']);
+        }
+        $this->components->tick($actor, $row, LoanComponentCheck::ISSUE, $missing);
     }
 
     /**
@@ -141,6 +191,10 @@ class IssueLoan
 
         DB::transaction(function () use ($loan, $row) {
             $this->tick($row, ['checked_at' => null, 'checked_by' => null, 'checked_by_scan' => false]);
+            // a row of the contents taken back stays here whole; ticked again, all its pieces go
+            if ($row->parent_id !== null && $row->issue_quantity !== null) {
+                $row->forceFill(['issue_quantity' => null])->save();
+            }
             // a split bulk position becomes one again
             if ($row->parent_id === null && $row->isBulk()) {
                 $this->joinRests($loan, $row);
@@ -215,7 +269,9 @@ class IssueLoan
             if ($loan->status === LoanStatus::Confirmed && ! $loan->positions()->whereKeyNot($position->id)->exists()) {
                 throw ValidationException::withMessages(['loan' => 'Das ist die letzte Position. Storniere die Buchung, wenn nichts mitgehen soll.']);
             }
+            $before = ChangePositions::describe($loan, $position);
             $position->delete();
+            ChangePositions::log($loan, $before, null, 'bei der Ausgabe gestrichen');
             $this->returnLoan->finishIfBack($loan->refresh());
         });
     }
@@ -277,11 +333,7 @@ class IssueLoan
     {
         $this->prepare($loan);
         if (! $loan->isInternal() && ! $onPaper) {
-            foreach ([SignatureRole::Responsible, SignatureRole::Issuer] as $role) {
-                if (! SignatureInput::isPng($signatures[$role->value] ?? null)) {
-                    throw ValidationException::withMessages(["signatures.{$role->value}" => 'Die Unterschrift fehlt.']);
-                }
-            }
+            SignatureInput::ensureSigned([SignatureRole::Responsible, SignatureRole::Issuer], $signatures);
         }
 
         // one at a time (an early pickup reserves a new time), and the loan locked, so a second
@@ -314,6 +366,8 @@ class IssueLoan
             foreach (LoanItem::whereIn('id', $rowIds)->with('item.condition')->get() as $row) {
                 $row->condition_at_issue = $row->item->condition->name;
                 $row->save();
+                // components not ticked leave as missing
+                $this->components->settleIssue($row);
             }
 
             $snapshot = $this->documents->issueSnapshot($loan, $issuer, $leaving, ! $first);
@@ -337,13 +391,24 @@ class IssueLoan
                 $this->storeScan($issuer, $loan, $scan);
             }
 
-            // the items leave their place; the contents of a box stay in it and travel along. A bulk
-            // item keeps its place and stock: the row says how many are out
+            // the items leave their place; the contents of a box stay in it and travel along. Pieces
+            // of a bulk item leave the place they are taken from (the chosen source of a position,
+            // the box of a row of its contents)
+            $note = "Ausgegeben mit {$loan->number}.";
             foreach ($leaving as $position) {
-                $note = "Ausgegeben mit {$loan->number}.";
-                $position->item->kind === ItemKind::Bulk
-                    ? ItemMovement::record($position->item, MovementType::Issue, $position->item->place(), null, $issuer, $position->quantity, $note)
-                    : $this->moveItem->takeAway($issuer, $position->item, MovementType::Issue, note: $note);
+                if ($position->item->kind !== ItemKind::Bulk) {
+                    $this->moveItem->takeAway($issuer, $position->item, MovementType::Issue, note: $note);
+
+                    continue;
+                }
+                $source = $this->sourceOf($position->item, $position->source_key, 'loan');
+                $this->stowWaiting($issuer, $loan, $position->item, $source, $position->quantity);
+                $this->stock->takeOut($issuer, $position->item, $source, $position->quantity, $note);
+            }
+            $inBoxes = LoanItem::whereIn('id', $rowIds)->whereNotNull('parent_id')->with(['item', 'parent.item'])->get()
+                ->filter(fn (LoanItem $row) => $row->isBulk());
+            foreach ($inBoxes as $row) {
+                $this->stock->takeOut($issuer, $row->item, $row->parent->item, $row->quantity, $note);
             }
             LoanItem::whereIn('id', $rowIds)->update(['issued_at' => now(), 'issue_document_id' => $list->id]);
 
@@ -363,10 +428,87 @@ class IssueLoan
     }
 
     /**
-     * Rows of the contents of leaving boxes that are not ticked: they do not leave. The item is
-     * taken out of its box and put where the box stands (without place if the box has none); its
-     * row and the rows of its own contents leave the loan, so neither the material list nor the
-     * return expects them. Ticked rows inside an unticked one stay with it.
+     * Place a bulk position takes its pieces from (StockBook::sourceOf). Without a choice and with
+     * no pieces at any place, the place pieces that came back but wait to be put away go to.
+     *
+     * @throws ValidationException
+     */
+    /**
+     * Boxes that leave whole with the loan, with the boxes in them: the pieces of a bulk position
+     * never leave from them, the pieces in them go with the box.
+     *
+     * @return list<int>
+     */
+    public function boxesLeaving(Loan $loan): array
+    {
+        $ids = [];
+        $boxes = Item::whereIn('id', $loan->loanItems()->whereNull('parent_id')->pluck('item_id'))->where('is_container', true)->get();
+        foreach ($boxes as $box) {
+            $ids = [...$ids, $box->id, ...Item::whereIn('id', $this->availability->contentsOf($box))->where('is_container', true)->pluck('id')->all()];
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    private function sourceOf(Item $item, ?string $key, string $field): Location|Item|null
+    {
+        try {
+            return StockBook::sourceOf($item, $key, $field);
+        } catch (ValidationException $exception) {
+            $waiting = $key === null || $key === '' ? $this->waitingRows($item)->first() : null;
+            if ($waiting === null) {
+                throw $exception;
+            }
+
+            return LoanItemInfo::stowPlaceOf($waiting);
+        }
+    }
+
+    /**
+     * Positions of other loans whose pieces came back and wait to be put away ("Einräumen").
+     *
+     * @return Collection<int, LoanItem>
+     */
+    private function waitingRows(Item $item): Collection
+    {
+        return StowItem::pending()->where('item_id', $item->id)->whereNull('parent_id')->oldest('id')->get();
+    }
+
+    /**
+     * Pieces that came back and wait to be put away: they can leave again at once.
+     */
+    private function waitingPieces(Item $item): int
+    {
+        return (int) $this->waitingRows($item)->sum(fn (LoanItem $row) => $row->returned_quantity ?? $row->quantity);
+    }
+
+    /**
+     * Pieces that wait to be put away and leave again at once are first put at the source (as if
+     * stowed there), as far as the source has too few.
+     */
+    private function stowWaiting(User $issuer, Loan $loan, Item $item, Location|Item|null $source, int $needed): void
+    {
+        $there = ItemStock::for($item, $source)->quantity;
+        foreach ($this->waitingRows($item) as $row) {
+            if ($there >= $needed) {
+                return;
+            }
+            $returned = (int) ($row->returned_quantity ?? $row->quantity);
+            if ($returned > 0) {
+                $this->stock->putBack($issuer, $item, $source, $returned, "Gleich wieder ausgegeben mit {$loan->number}.");
+            }
+            $row->forceFill(['stowed_at' => now()])->save();
+            $there += $returned;
+        }
+    }
+
+    /**
+     * Rows of the contents of leaving boxes that do not leave: rows without tick, and the pieces of
+     * a bulk row beyond the quantity chosen at the issue (issue_quantity). They are taken out of
+     * their box and put where the outermost leaving box stands (without place if it has none; bulk
+     * pieces then go to "Eingang"); a row that stays leaves the loan with the rows of its own
+     * contents, so neither the material list nor the return expects them. Rows inside a row that
+     * stays go along with it and are not moved on their own.
      *
      * @param  Collection<int, LoanItem>  $leaving
      *
@@ -375,16 +517,37 @@ class IssueLoan
     private function leaveBehind(User $actor, Loan $loan, Collection $leaving): void
     {
         foreach ($leaving as $position) {
-            $rows = LoanItem::whereIn('id', $position->descendantIds())->with(['item', 'parent.item'])->get();
-            $stay = $rows->filter(fn (LoanItem $row) => $row->checked_at === null && $row->parent->checked_at !== null);
-            foreach ($stay as $row) {
+            $rows = LoanItem::whereIn('id', $position->descendantIds())->with(['item', 'parent.item'])->get()->keyBy('id');
+            // a row leaves when it is ticked and every box above it leaves
+            $leaves = [$position->id => true];
+            $isLeaving = function (LoanItem $row) use (&$isLeaving, &$leaves, $rows): bool {
+                return $leaves[$row->id] ??= $row->checked_at !== null && ($leaves[$row->parent_id] ?? $isLeaving($rows[$row->parent_id]));
+            };
+            $target = $position->item->place();
+
+            foreach ($rows as $row) {
+                if (! ($leaves[$row->parent_id] ?? $isLeaving($rows[$row->parent_id]))) {
+                    continue;
+                }
                 $box = $row->parent->item;
-                $target = $box->place();
-                $note = "Bleibt bei der Ausgabe von {$loan->number} hier, aus {$box->number} genommen.";
-                $target !== null
-                    ? $this->moveItem->handle($actor, $row->item, $target, note: $note)
-                    : $this->moveItem->takeAway($actor, $row->item, MovementType::Move, note: $note);
-                LoanItem::whereIn('id', [$row->id, ...$row->descendantIds()])->delete();
+                if (! $isLeaving($row)) {
+                    $note = "Bleibt bei der Ausgabe von {$loan->number} hier, aus {$box->number} genommen.";
+                    // pieces of a bulk item go where the box stands, without place into "Eingang"
+                    match (true) {
+                        $row->isBulk() => $this->stock->transfer($actor, $row->item, $box, $target, $row->quantity, $note),
+                        $target !== null => $this->moveItem->handle($actor, $row->item, $target, note: $note),
+                        default => $this->moveItem->takeAway($actor, $row->item, MovementType::Move, note: $note),
+                    };
+                    LoanItem::whereIn('id', [$row->id, ...$row->descendantIds()])->delete();
+
+                    continue;
+                }
+                // fewer pieces than in the box: the others stay here
+                if ($row->isBulk() && $row->issue_quantity !== null && $row->issue_quantity < $row->quantity) {
+                    $staying = $row->quantity - $row->issue_quantity;
+                    $this->stock->transfer($actor, $row->item, $box, $target, $staying, "{$staying} {$row->item->unit} bleiben bei der Ausgabe von {$loan->number} hier, aus {$box->number} genommen.");
+                    $row->forceFill(['quantity' => $row->issue_quantity, 'issue_quantity' => null])->save();
+                }
             }
         }
     }
@@ -409,9 +572,11 @@ class IssueLoan
     {
         $item = $this->codes->find($code);
 
-        // a split bulk item: the part that is not ticked yet first
+        // a split bulk item: the part that is not ticked yet first, then positions before the contents
+        // of boxes (the issue page picks the same row for the quantity it sends)
         return $item instanceof Item
-            ? $loan->loanItems()->where('item_id', $item->id)->whereNull('issued_at')->orderByRaw('checked_at is not null')->first()
+            ? $loan->loanItems()->where('item_id', $item->id)->whereNull('issued_at')
+                ->orderByRaw('checked_at is not null')->orderByRaw('parent_id is not null')->orderBy('id')->first()
             : null;
     }
 
@@ -424,12 +589,18 @@ class IssueLoan
             return;
         }
 
-        $contents = $box->contents()->active()->get();
-        $parent->children()->whereNotIn('item_id', $contents->modelKeys())->delete();
-        foreach ($contents as $item) {
-            $row = $parent->children()->firstOrCreate(['item_id' => $item->id], ['loan_id' => $loan->id, 'quantity' => $item->quantity]);
-            $row->update(['quantity' => $item->quantity]);
-            $this->syncContents($loan, $row, $item, $depth + 1);
+        // items of the box and the pieces of bulk items in it (with the quantity in this box)
+        $contents = BoxContents::of($box)->filter(fn (array $entry) => $entry['quantity'] > 0);
+        $parent->children()->whereNotIn('item_id', $contents->map(fn (array $entry) => $entry['item']->id)->all())->delete();
+        foreach ($contents as $entry) {
+            $item = $entry['item'];
+            $row = $parent->children()->firstOrCreate(['item_id' => $item->id], ['loan_id' => $loan->id, 'quantity' => $entry['quantity']]);
+            // a chosen quantity of pieces that the box no longer exceeds means all of them
+            $chosen = $row->issue_quantity !== null && $row->issue_quantity < $entry['quantity'] ? $row->issue_quantity : null;
+            $row->forceFill(['quantity' => $entry['quantity'], 'issue_quantity' => $chosen, 'source_key' => $entry['stock']?->place_key])->save();
+            if ($entry['stock'] === null) {
+                $this->syncContents($loan, $row, $item, $depth + 1);
+            }
         }
     }
 

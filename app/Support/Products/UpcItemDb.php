@@ -37,7 +37,7 @@ class UpcItemDb implements ProductSource
     public function find(string $gtin): ?array
     {
         try {
-            $response = Http::timeout(5)->acceptJson()->withUserAgent((string) $this->userAgent)
+            $response = Http::timeout(5)->acceptJson()->withUserAgent($this->userAgent->generic())
                 ->get(self::URL, ['upc' => Gtin::upcA($gtin) ?? $gtin]);
         } catch (ConnectionException $exception) {
             throw new SourceUnavailable($exception->getMessage(), previous: $exception);

@@ -9,7 +9,7 @@
       <div class="space-y-1 text-sm">
         <LoansStatusBadge :loan="data.loan" />
         <p>
-          <span class="text-ink-muted">Verantwortlich:</span>
+          <span class="text-ink-muted">Ausleihende Person:</span>
           {{ data.loan.responsible ?? "–" }}
         </p>
         <p>
@@ -55,9 +55,9 @@
           <p v-else-if="!row.returned" class="text-xs text-ink-muted">
             noch ausgegeben
           </p>
-          <p v-if="row.issue_defect" class="text-xs text-yellow-700">
-            Schon bei der Ausgabe: {{ row.issue_defect }}
-          </p>
+          <UiNote v-if="row.issue_defect" tone="danger" size="xs"
+            >Mangel schon bei der Ausgabe: {{ row.issue_defect }}</UiNote
+          >
         </li>
       </ul>
 

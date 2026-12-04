@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
@@ -27,6 +28,7 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property string $full_code
  * @property bool $show_in_code
  * @property Carbon|null $label_printed_at time of the last printed label
+ * @property bool $no_label marked as "Kein Etikett nötig": left out of "Etikett fehlt", see App\Support\Labels\LabelStatus
  */
 class Location extends Model implements Auditable, AuditSubject
 {
@@ -48,6 +50,7 @@ class Location extends Model implements Auditable, AuditSubject
         'description',
         'full_code',
         'show_in_code',
+        'no_label',
     ];
 
     /**
@@ -69,6 +72,7 @@ class Location extends Model implements Auditable, AuditSubject
         return [
             'type' => LocationType::class,
             'show_in_code' => 'boolean',
+            'no_label' => 'boolean',
             'label_printed_at' => 'datetime',
         ];
     }
@@ -79,6 +83,18 @@ class Location extends Model implements Auditable, AuditSubject
     public function parent(): BelongsTo
     {
         return $this->belongsTo(Location::class, 'parent_id');
+    }
+
+    /**
+     * Sort locations by full code as people count: R01.2 before R01.10, R9 before R10. The database
+     * sorts codes as text, so lists sort again here (Locations/Index.vue does the same).
+     *
+     * @param  Collection<int, Location>  $locations
+     * @return Collection<int, Location>
+     */
+    public static function naturally(Collection $locations, string $key = 'full_code'): Collection
+    {
+        return $locations->sortBy($key, SORT_NATURAL)->values();
     }
 
     /**
@@ -180,6 +196,7 @@ class Location extends Model implements Auditable, AuditSubject
             'description' => 'Beschreibung',
             'full_code' => 'Kennziffer',
             'show_in_code' => 'Im Code zeigen',
+            'no_label' => 'Kein Etikett nötig',
         ];
     }
 }

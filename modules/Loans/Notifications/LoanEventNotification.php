@@ -69,6 +69,17 @@ abstract class LoanEventNotification extends StocksNotification
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * A message a member sends by hand reaches the borrower by mail even if the borrower switched
+     * it off (decision of 2026-12-01).
+     */
+    protected function forcesMail(object $notifiable): bool
+    {
+        return $this->sentBy !== null && $notifiable instanceof Loan;
+    }
+
+    /**
      * Write the log: one row per receiver and channel.
      */
     public function sent(object $notifiable, string $channel, mixed $response): void
@@ -132,7 +143,7 @@ abstract class LoanEventNotification extends StocksNotification
 
     /**
      * Greeting of the borrower side: everyone the mail goes to (responsible person and a borrower
-     * that is another contact), e.g. "Hallo Erika Muster, hallo Fachschaft 5!".
+     * that is another contact), e.g. "Hallo Erika Muster, hallo FSR 5!".
      */
     private function greeting(): string
     {

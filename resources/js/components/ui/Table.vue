@@ -1,13 +1,26 @@
 <template>
   <div class="flex flex-col">
-    <div v-if="searchable" class="border-b border-line p-4 sm:px-6">
+    <div
+      v-if="searchable"
+      :class="[
+        'p-4 sm:px-6',
+        $slots.toolbar ? 'pb-2' : 'border-b border-line',
+        $slots['search-actions'] ? 'flex items-center gap-2' : '',
+      ]"
+    >
       <UiInput
         v-model="searchForm.search"
         label="Suche"
         type="search"
         :placeholder="searchPlaceholder"
+        :hide-label="!!$slots['search-actions']"
+        class="min-w-0 flex-1"
       />
+      <!-- e.g. sorting, right of the search -->
+      <slot name="search-actions" />
     </div>
+    <!-- filters, sorting and the like of the page, between the search and the rows -->
+    <slot name="toolbar" />
 
     <div v-if="newIds.size > 0" class="border-b border-line p-4 sm:px-6">
       <UiAlert type="info">
@@ -26,21 +39,32 @@
       </UiAlert>
     </div>
 
+    <!-- sorting, search or filters: the rows fade and a bar runs until the answer is there -->
+    <div class="relative h-0.5 overflow-hidden" aria-hidden="true">
+      <div
+        v-if="loading"
+        class="absolute inset-y-0 w-1/3 animate-[ui-table-loading_1s_ease-in-out_infinite] bg-accent"
+      />
+    </div>
+
     <!-- no flex container around the scroll container, otherwise infinite scroll detects it as scrollable parent -->
     <div>
-      <div class="overflow-x-auto">
+      <div ref="scroller" class="overflow-x-auto">
         <InfiniteScroll
           :data="data"
           :items-element="`#${tbodyId}`"
           preserve-url
           only-next
         >
-          <table class="min-w-full divide-y divide-line text-sm">
+          <table
+            ref="tableElement"
+            :class="[
+              'min-w-full text-sm',
+              cards ? 'block' : 'divide-y divide-line',
+            ]"
+          >
             <thead
-              :class="[
-                'bg-surface-muted',
-                stacked ? 'hidden sm:table-header-group' : '',
-              ]"
+              :class="['bg-surface-muted', stacked ? stackedClasses.head : '']"
             >
               <tr>
                 <th
@@ -69,20 +93,34 @@
                 </th>
               </tr>
             </thead>
-            <tbody :id="tbodyId" class="divide-y divide-line">
+            <tbody
+              :id="tbodyId"
+              :aria-busy="loading"
+              :class="[
+                'transition-opacity',
+                cards
+                  ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 p-4 sm:p-6'
+                  : 'divide-y divide-line',
+                loading ? 'pointer-events-none opacity-50' : '',
+              ]"
+            >
               <template v-for="row in rows" :key="idFunction(row)">
-                <tr
-                  :class="[
-                    rowClass(row),
-                    stacked ? 'block px-4 py-3 sm:table-row sm:p-0' : '',
-                  ]"
-                >
+                <tr :class="[rowClass(row), stacked ? stackedClasses.row : '']">
+                  <!-- phones: one card of the page instead of the cells below each other -->
+                  <td
+                    v-if="stacked && $slots['stacked-row']"
+                    :class="stackedClasses.card"
+                  >
+                    <slot name="stacked-row" :row="row" :cards="cards" />
+                  </td>
                   <td
                     v-for="column in columns"
                     :key="column.name"
                     :class="
                       stacked
-                        ? 'block py-0.5 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3'
+                        ? $slots['stacked-row']
+                          ? stackedClasses.hiddenCell
+                          : stackedClasses.cell
                         : 'whitespace-nowrap px-4 py-3 sm:px-6'
                     "
                   >
@@ -94,28 +132,32 @@
                     v-if="$slots.actions"
                     :class="
                       stacked
-                        ? 'block pt-2 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3 sm:text-right'
+                        ? stackedClasses.actions
                         : 'whitespace-nowrap px-4 py-3 text-right sm:px-6'
                     "
                   >
                     <div
                       :class="[
                         'flex gap-2',
-                        stacked ? 'sm:justify-end' : 'justify-end',
+                        stacked ? stackedClasses.justify : 'justify-end',
                       ]"
                     >
                       <slot name="actions" :row="row" />
                     </div>
                   </td>
                 </tr>
-                <!-- more rows below the row, e.g. the contents of an opened box -->
+                <!-- more rows below the row, e.g. the contents of an opened box; cards: inside the card -->
                 <slot
+                  v-if="!cards"
                   name="after-row"
                   :row="row"
                   :columns="columns.length + ($slots.actions ? 1 : 0)"
                 />
               </template>
-              <tr v-if="!rows.length">
+              <tr
+                v-if="!rows.length"
+                :class="cards ? 'col-span-full block' : ''"
+              >
                 <td
                   :colspan="columns.length + ($slots.actions ? 1 : 0)"
                   class="px-4 py-6 text-center text-ink-muted sm:px-6"
@@ -141,7 +183,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch, type PropType } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  watch,
+  type PropType,
+} from "vue";
 import { InfiniteScroll, router, usePage } from "@inertiajs/vue3";
 
 type Row = Record<string, any> & { _version?: number };
@@ -152,7 +203,12 @@ type Row = Record<string, any> & { _version?: number };
  *
  * Cells show the value of the column as text; the slot "cell-<column name>" replaces a cell, the
  * slot "actions" adds buttons per row, the slot "after-row" (props: row, columns = number of
- * cells of a row) adds more <tr> right below a row. Nothing is rendered as html.
+ * cells of a row) adds more <tr> right below a row, the slot "toolbar" sits between the search and
+ * the rows (filters), the slot "search-actions" right of the search field (sorting); with
+ * "stacked", the slot "stacked-row" (props: row, cards) replaces the cells on phones by a card of
+ * the page; with "stacked-until" "fit" the rows become cards in a grid as soon as the table does
+ * not fit its width (then "after-row" is left out, the card shows such contents itself). While a reload runs the rows fade and a bar runs below the head. Nothing is rendered as
+ * html.
  */
 const props = defineProps({
   // name of the infinite scroll prop of the page (see app/Support/Table)
@@ -186,6 +242,12 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // when the rows are stacked: "sm" on phones; "fit" as cards in a grid as soon as the table no
+  // longer fits the width (needs the slot "stacked-row")
+  stackedUntil: {
+    type: String as PropType<"sm" | "fit">,
+    default: "sm",
+  },
   // update the loaded rows periodically with the changes on the server
   live: {
     type: Boolean,
@@ -196,12 +258,87 @@ const props = defineProps({
     type: Number,
     default: 2500,
   },
+  // more props of the page that a reload brings along, e.g. the number of hits
+  alsoReload: {
+    type: Array as PropType<string[]>,
+    default: () => [],
+  },
 });
 
 const emit = defineEmits<{
   // the search was applied (debounced), e.g. to look the search up as code
   search: [search: string];
 }>();
+
+// classes of the stacked rows per breakpoint, written out in full for Tailwind
+const STACKED_CLASSES = {
+  sm: {
+    head: "hidden sm:table-header-group",
+    row: "block px-4 py-4 sm:table-row sm:p-0",
+    card: "block sm:hidden",
+    hiddenCell: "hidden sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3",
+    cell: "block py-1 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3",
+    actions:
+      "block pt-2 sm:table-cell sm:whitespace-nowrap sm:px-6 sm:py-3 sm:text-right",
+    justify: "sm:justify-end",
+  },
+  // "fit", the table fits
+  table: {
+    head: "",
+    row: "",
+    card: "hidden",
+    hiddenCell: "whitespace-nowrap px-4 py-3 sm:px-6",
+    cell: "whitespace-nowrap px-4 py-3 sm:px-6",
+    actions: "whitespace-nowrap px-4 py-3 text-right sm:px-6",
+    justify: "justify-end",
+  },
+  // "fit", the table is too wide: cards
+  cards: {
+    head: "hidden",
+    row: "block rounded-lg border border-line bg-surface p-4 shadow-sm",
+    card: "block",
+    hiddenCell: "hidden",
+    cell: "block py-1",
+    actions: "block pt-2",
+    justify: "",
+  },
+};
+const stackedClasses = computed(() =>
+  props.stackedUntil === "fit"
+    ? STACKED_CLASSES[cards.value ? "cards" : "table"]
+    : STACKED_CLASSES.sm,
+);
+
+// "fit": cards as soon as the table is wider than its place; back to the table once the place
+// reaches the width the table needed (measured when it overflowed), then checked again
+const scroller = ref<HTMLElement | null>(null);
+const tableElement = ref<HTMLElement | null>(null);
+const cards = ref(false);
+let neededWidth = 0;
+const fitCheck = () => {
+  if (props.stackedUntil !== "fit" || !scroller.value || !tableElement.value) {
+    return;
+  }
+  const width = scroller.value.clientWidth;
+  if (!cards.value) {
+    if (tableElement.value.scrollWidth > width + 1) {
+      neededWidth = tableElement.value.scrollWidth;
+      cards.value = true;
+    }
+  } else if (width >= neededWidth) {
+    cards.value = false;
+    nextTick(fitCheck);
+  }
+};
+let resizeObserver: ResizeObserver | null = null;
+onMounted(() => {
+  fitCheck();
+  if (props.stackedUntil === "fit" && scroller.value) {
+    resizeObserver = new ResizeObserver(() => fitCheck());
+    resizeObserver.observe(scroller.value);
+  }
+});
+onBeforeUnmount(() => resizeObserver?.disconnect());
 
 const page = usePage();
 const tbodyId = `table-${useId()}`;
@@ -248,6 +385,9 @@ const rows = computed<Row[]>(() => {
   return result;
 });
 
+// "fit": new or other rows can make the table wider
+watch(rows, () => nextTick(fitCheck), { flush: "post" });
+
 const clearLocalChanges = () => {
   patchedRows.value = new Map();
   removedIds.value = new Set();
@@ -266,6 +406,9 @@ const getQuery = (): Record<string, string> => {
   return query;
 };
 
+// a reload is running: the rows fade at once, so a click on a column head answers right away
+const loading = ref(false);
+
 /**
  * Reload the table from the first page with changed query parameters (sorting, search).
  */
@@ -280,11 +423,13 @@ const reload = (changes: Record<string, string | null> = {}) => {
   }
 
   router.get(window.location.pathname, query, {
-    only: [props.data],
+    only: [props.data, ...props.alsoReload],
     reset: [props.data],
     preserveState: true,
     preserveScroll: true,
     replace: true,
+    onStart: () => (loading.value = true),
+    onFinish: () => (loading.value = false),
     onSuccess: clearLocalChanges,
   });
 };
@@ -377,6 +522,10 @@ let changesSince = Number(
 );
 
 const fetchChanges = async () => {
+  // a reload brings everything new anyway; asking now would only make it wait on the server
+  if (loading.value) {
+    return;
+  }
   const url = new URL(window.location.href);
   url.searchParams.delete("page");
   url.searchParams.set("changes_since", String(changesSince));
@@ -427,6 +576,13 @@ const polling = props.live
   ? usePolling(fetchChanges, props.liveInterval)
   : null;
 
+// the page was loaded again without the rows (e.g. after "Zurück"): update them at once;
+// changesSince stays, the rows are as old as it (own poll answers do not change serverTime)
+watch(
+  () => page.props.serverTime,
+  () => polling?.run(),
+);
+
 /**
  * Update fields of a loaded row immediately (e.g. after an own action).
  */
@@ -461,3 +617,14 @@ defineExpose({
   reload,
 });
 </script>
+
+<style>
+@keyframes ui-table-loading {
+  from {
+    left: -33%;
+  }
+  to {
+    left: 100%;
+  }
+}
+</style>

@@ -1,6 +1,6 @@
 # Dev-Instanz über GitHub Actions
 
-Die Dev-Instanz läuft unter **https://stocks-dev.proxy.sntg.eu**. Jeder Push auf `dev` baut das Image und spielt es ein. Der Workflow steht in `.github/workflows/deploy-dev.yml`.
+Die Dev-Instanz läuft unter **https://dev.stocks.fsr5.de**. Jeder Push auf `dev` baut das Image und spielt es ein. Der Workflow steht in `.github/workflows/deploy-dev.yml`.
 
 ```
 GitHub (push auf dev) ──▶ build:  GitHub-Runner, docker build, push nach ghcr.io/fsr5-fhaachen/stocks
@@ -60,7 +60,7 @@ Im Repository unter *Settings › Environments* die Umgebung `dev` anlegen:
 
 ```env
 APP_KEY=base64:...                       # einmal erzeugen und nie ändern (Links der Verleihseiten)
-APP_URL=https://stocks-dev.proxy.sntg.eu
+APP_URL=https://dev.stocks.fsr5.de
 APP_ENV=production
 SETUP_TOKEN=...
 DB_PASSWORD=...
@@ -79,7 +79,7 @@ Das Image holt der Deploy mit dem Token des Laufs aus `ghcr.io`. Das Paket muss 
 
 ### 3. Reverse Proxy
 
-Auf dem Proxy-Host `stocks-dev.proxy.sntg.eu` auf `http://<NetBird-IP des Dev-Servers>:8000` leiten, mit TLS am Proxy. `APP_FORCE_HTTPS` (Vorgabe `true`) sorgt dafür, dass Stocks alle Links mit https erzeugt. Ohne HTTPS gibt es keinen Push.
+Auf dem Proxy-Host `dev.stocks.fsr5.de` auf `http://<NetBird-IP des Dev-Servers>:8000` leiten, mit TLS am Proxy. `APP_FORCE_HTTPS` (Vorgabe `true`) sorgt dafür, dass Stocks alle Links mit https erzeugt. Ohne HTTPS gibt es keinen Push.
 
 `TRUSTED_PROXIES` (Vorgabe `*`): In Produktion die Adresse des Proxys eintragen (kommagetrennt bei mehreren) oder den Port nur an die Schnittstelle des Proxys binden (`WEB_PORT=10.x.x.x:8000`). Mit `*` kann jeder, der Port 8000 direkt erreicht, seine Adresse fälschen und die Sperren nach Adresse umgehen. Auf dev ist Port 8000 nur über NetBird erreichbar.
 

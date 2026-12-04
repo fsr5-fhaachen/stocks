@@ -1,7 +1,7 @@
 <template>
   <UiPageHeader
     title="Kontakte"
-    description="Entleiher und verantwortliche Personen. Kontaktdaten sieht nur, wer Buchungen bearbeiten darf."
+    description="Ausleihende Personen und für wen sie ausleihen (Fachschaften, Vereine). Kontaktdaten sieht nur, wer Buchungen bearbeiten darf."
   >
     <UiButton icon="plus" @click="creating = true">Anlegen</UiButton>
   </UiPageHeader>
@@ -10,7 +10,7 @@
     <div class="border-b border-line p-4 sm:px-6">
       <UiSelect
         v-model="council"
-        label="Fachschaft"
+        label="Fachschaftsrat"
         :options="councils"
         class="max-w-xs"
         @update:model-value="apply"
@@ -69,7 +69,7 @@ const columns: TableColumn[] = [
   { name: "name", header: "Name", sortKey: "name" },
   {
     name: "affiliation",
-    header: "Fachschaft",
+    header: "Fachschaft / FSR",
     value: (row) => row.affiliation,
   },
   { name: "email", header: "E-Mail", value: (row) => row.email },

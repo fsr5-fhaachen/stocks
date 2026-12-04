@@ -4,10 +4,14 @@ namespace App\Support\Demo;
 
 use App\Actions\Inventory\ChangeItemCondition;
 use App\Actions\Inventory\CreateItem;
+use App\Actions\Inventory\DuplicateItem;
 use App\Actions\Inventory\MoveItem;
 use App\Actions\Inventory\RetireItem;
 use App\Actions\Inventory\SaveLocation;
+use App\Actions\Inventory\StockBook;
 use App\Actions\Labels\ReserveNumbers;
+use App\Enums\ItemKind;
+use App\Enums\LocationType;
 use App\Enums\RetireReason;
 use App\Models\Category;
 use App\Models\Item;
@@ -27,14 +31,19 @@ use App\Support\Inventory\ItemNumbers;
 class InventoryDemo implements DemoPart
 {
     /**
-     * Items in total, boxes and split off parts included.
+     * Items in total, boxes included.
      */
     public const ITEMS = 400;
 
     /**
-     * Boxes in total.
+     * Boxes in total, without the duplicated box ("Tontechnik-Kiste 1" and "2").
      */
     public const BOXES = 30;
+
+    /**
+     * Boxes of the duplicated box: the original and its copy.
+     */
+    public const DUPLICATED_BOXES = 2;
 
     /**
      * Addresses with their rooms (code => name).
@@ -136,6 +145,8 @@ class InventoryDemo implements DemoPart
         private readonly ChangeItemCondition $changeCondition,
         private readonly ReserveNumbers $reserveNumbers,
         private readonly ItemNumbers $numbers,
+        private readonly StockBook $stock,
+        private readonly DuplicateItem $duplicateItem,
     ) {}
 
     /**
@@ -148,6 +159,7 @@ class InventoryDemo implements DemoPart
         $this->createCategories();
         $this->createBoxes($demo);
         $this->createRequiredCases($demo);
+        $this->createComponentsAndCopies($demo);
 
         while ($this->created < self::ITEMS) {
             $this->createRandomItem($demo);
@@ -242,6 +254,10 @@ class InventoryDemo implements DemoPart
             $single = $this->createSingle($demo, 'Audio', $first);
             $bulk = $this->createBulk($demo, 'Kabel', $first);
             $consumable = $this->createConsumable($demo, $second);
+            // the first consumable is below its minimum stock ("Mangel", filter "Unter Mindestbestand")
+            if ($round === 0) {
+                Item::whereKey($consumable->id)->toBase()->update(['min_quantity' => $consumable->quantity + 10]);
+            }
             $defect = $this->createSingle($demo, 'Licht', $second);
             $this->changeCondition->handle($demo->actor, $defect, $this->conditions['defekt'], 'Lüfter läuft nicht mehr an.');
             $retired = $this->createSingle($demo, 'Video', $second);
@@ -250,18 +266,22 @@ class InventoryDemo implements DemoPart
             $demo->photo($hint, $hint->name);
             $demo->photo($hint, 'Zubehör');
             $this->createSingle($demo, 'Werkzeug', null);
-            // a part of a bulk item, split off by moving it into a box
-            $origin = $this->createBulk($demo, 'Möbel', $second, 20);
-            $part = $this->moveItem->handle($demo->actor, $origin, $this->boxes[0], 5, 'Für die Partybox abgeteilt.');
-            $this->created++;
+            // a bulk item at two places: some of its pieces moved into a box
+            $spread = $this->createBulk($demo, 'Möbel', $second, 20);
+            $this->moveItem->handle($demo->actor, $spread, $this->boxes[0], 5, 'Für die Partybox.');
+            // the box should hold 8 ("Sollmenge", 5 of 8: "Auffüllen"); new pieces wait in "Eingang"
+            $this->stock->setTarget($spread, $this->boxes[0], 8);
+            $this->stock->receive($demo->actor, $spread, 6, note: 'Bestellung');
+            // captured without place: the pieces wait in "Eingang", the home is a suggestion
+            $this->createBulk($demo, 'Kabel', null, null, 'neu', $first);
 
             if ($round === 0) {
                 $demo->label($single->number, $single->name, 'Einzelstück', 'Karte mit Umlagern, Zustand, Etikett.');
-                $demo->label($bulk->number, $bulk->name, 'Mengenartikel', 'Karte mit Menge; Umlagern einer Teilmenge teilt ab.');
+                $demo->label($bulk->number, $bulk->name, 'Mengenartikel', 'Karte mit Menge und der Stelle, an der sie liegt.');
                 $demo->label($consumable->number, $consumable->name, 'Verbrauchsmaterial', 'Karte mit Knopf „Verbraucht“.');
                 $demo->label($defect->number, $defect->name, 'Defekter Gegenstand', 'Zustand rot; nicht verleihbar.');
                 $demo->label($retired->number, $retired->name, 'Ausgemustert', 'Karte „ausgemustert“, keine Aktionen.');
-                $demo->label($part->number, $part->name, 'Abgeteilter Teil', 'Karte mit „Zurückbuchen“ zum Ursprung.');
+                $demo->label($spread->number, $spread->name, 'Mengenartikel an zwei Stellen', "15 in {$second->full_code}, 5 von soll 8 in {$this->boxes[0]->number}, 6 im Eingang; Umlagern fragt „Von“, die Box bietet „Auffüllen“.");
                 $demo->label($hint->number, $hint->name, 'Mit Hinweis und Fotos', 'Karte mit Foto; Etikett trägt „Achtung, zerbrechlich“.');
             }
         }
@@ -282,6 +302,47 @@ class InventoryDemo implements DemoPart
         $digits = '99999';
         $unknown = $this->numbers->prefix().'-'.$digits.ItemNumbers::checkDigit($digits);
         $demo->label($unknown, 'Unbekannt', 'Unbekannte Nummer', 'Meldung „Zu … gibt es nichts.“');
+    }
+
+    /**
+     * Components ("Bestandteile") with something missing, and a box duplicated with its contents.
+     * Not on the test sheet (it has room for 24 labels), found by name.
+     */
+    private function createComponentsAndCopies(DemoContext $demo): void
+    {
+        [$first, $second] = $demo->tagged('compartment');
+
+        // a tool case whose hammer is missing: not complete, "Prüfen" on its page
+        [, $makers] = self::SINGLES['Werkzeug'];
+        $case = $this->create($demo, [
+            'name' => 'Werkzeugkoffer '.$demo->pick($makers),
+            'kind' => 'single',
+            'category_id' => $this->categories['Werkzeug']->id,
+            'components' => [['name' => 'Hammer', 'quantity' => 1], ['name' => 'Schraubendreher-Set', 'quantity' => 1], ['name' => 'Zange', 'quantity' => 2]],
+        ], 'gut', $first);
+        $case->components()->where('name', 'Hammer')->update(['missing' => 1]);
+
+        // sets of cutlery (unit "Sets" has components): 2 knives are missing over all sets
+        $cutlery = $this->create($demo, [
+            'name' => 'Besteck-Set',
+            'kind' => 'bulk',
+            'quantity' => 12,
+            'unit' => 'Sets',
+            'category_id' => $this->categories['Küche']->id,
+            'components' => [['name' => 'Messer', 'quantity' => 1], ['name' => 'Gabel', 'quantity' => 1], ['name' => 'Löffel', 'quantity' => 2]],
+        ], 'gut', $second);
+        $cutlery->components()->where('name', 'Messer')->update(['missing' => 2]);
+
+        // a box with sound equipment, duplicated: "Tontechnik-Kiste 1" and "Tontechnik-Kiste 2";
+        // its cables come out of "Eingang" for the copy
+        $box = $this->create($demo, ['name' => 'Tontechnik-Kiste', 'kind' => 'single', 'is_container' => true, 'category_id' => $this->categories['Boxen']->id], 'gut', $second);
+        $this->createSingle($demo, 'Audio', $box);
+        $this->createSingle($demo, 'Audio', $box);
+        $cables = $this->createBulk($demo, 'Kabel', null, 12);
+        $this->stock->transfer($demo->actor, $cables, null, $box, 4);
+        $this->stock->setTarget($cables, $box, 4);
+        $copy = $this->duplicateItem->handle($demo->actor, $box, 1, $this->conditions['gut'], array_fill_keys(DuplicateItem::TAKE, true), null, true);
+        $this->duplicateItem->copyPhotos($copy['photos']);
     }
 
     /**
@@ -385,8 +446,10 @@ class InventoryDemo implements DemoPart
     }
 
     /**
-     * Most items have a printed label; one in ten has none yet ("Noch ohne Etikett"). Written as
-     * query like the print itself, so neither audit nor updated_at change.
+     * Most items have a printed label; one in ten has none yet ("Etikett fehlt"). Of the rest, one
+     * in four bulk items and one in five compartments need no label ("Kein Etikett nötig", e.g.
+     * cables in a crate). Written as query like the print itself, so neither audit nor updated_at
+     * change.
      */
     private function markLabels(DemoContext $demo): void
     {
@@ -399,5 +462,21 @@ class InventoryDemo implements DemoPart
 
         Item::whereNotIn('id', $unlabeled)->toBase()->update(['label_printed_at' => $demo->today->subDays(3)]);
         Location::query()->toBase()->update(['label_printed_at' => $demo->today->subDays(3)]);
+
+        $noLabel = [];
+        foreach (Item::where('kind', ItemKind::Bulk)->whereNotIn('id', $unlabeled)->orderBy('id')->pluck('id') as $id) {
+            if ($demo->chance(0.25)) {
+                $noLabel[] = $id;
+            }
+        }
+        Item::whereIn('id', $noLabel)->toBase()->update(['label_printed_at' => null, 'no_label' => true]);
+
+        $noLabel = [];
+        foreach (Location::where('type', LocationType::Compartment)->orderBy('id')->pluck('id') as $id) {
+            if ($demo->chance(0.2)) {
+                $noLabel[] = $id;
+            }
+        }
+        Location::whereIn('id', $noLabel)->toBase()->update(['label_printed_at' => null, 'no_label' => true]);
     }
 }

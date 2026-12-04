@@ -21,6 +21,7 @@ use App\Support\Audit\AuditSubjects;
 use App\Support\Demo\InventoryDemo;
 use App\Support\Extensions\DashboardTiles;
 use App\Support\Extensions\DemoData;
+use App\Support\Extensions\GuestHome;
 use App\Support\Extensions\ItemExtensions;
 use App\Support\Extensions\Navigation;
 use App\Support\Extensions\SurfaceRoutes;
@@ -63,6 +64,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(Navigation::class);
         $this->app->singleton(DashboardTiles::class);
         $this->app->singleton(DemoData::class);
+        $this->app->singleton(GuestHome::class);
         $this->app->singleton(ItemExtensions::class);
         $this->app->singleton(SurfaceRoutes::class);
         $this->app->singleton(AuditSubjects::class);
@@ -163,6 +165,7 @@ class AppServiceProvider extends ServiceProvider
         $navigation->add('inventory', 'Erfassen', 'inventory.capture', 'plus', 'inventory.edit', mobile: true, order: 12);
         $navigation->add('inventory', 'Scannen', 'inventory.scan', 'qrcode', 'inventory.view', mobile: true, order: 15);
         $navigation->add('inventory', 'Umlagern', 'inventory.move', 'right-left', 'inventory.move', order: 20);
+        $navigation->add('inventory', 'Mengenartikel', 'inventory.bulk-items', 'cubes', 'inventory.view', order: 25);
         $navigation->add('inventory', 'Ohne Platz', 'inventory.items.misplaced', 'circle-question', 'inventory.view', order: 30);
         $navigation->add('inventory', 'Standorte', 'inventory.locations.index', 'location-dot', 'inventory.view', order: 40);
 

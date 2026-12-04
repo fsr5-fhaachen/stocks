@@ -281,7 +281,7 @@
       <ul class="divide-y divide-line">
         <li v-for="(row, index) in visibleRows" :key="row.id ?? `r${index}`">
           <div
-            class="flex min-h-[44px] items-center gap-3 py-2 pr-4 sm:pr-6"
+            class="flex min-h-[44px] items-start gap-3 py-2.5 pr-4 sm:pr-6"
             :style="{ paddingLeft: `${1 + row.depth * 1.25}rem` }"
           >
             <input
@@ -289,12 +289,12 @@
               type="checkbox"
               :checked="row.checked"
               :aria-label="`${row.name} abhaken`"
-              class="h-6 w-6 shrink-0 rounded border-line bg-surface text-accent focus:ring-accent"
+              class="mt-0.5 h-6 w-6 shrink-0 rounded border-line bg-surface text-accent focus:ring-accent"
               @change="
                 tick(row.id, ($event.target as HTMLInputElement).checked)
               "
             />
-            <span class="min-w-0 flex-1">
+            <div class="min-w-0 flex-1">
               <span
                 :class="[
                   'block break-words',
@@ -309,18 +309,76 @@
                 >
                   · {{ row.amount }}</template
                 >
+                <UiBadge v-if="row.pending" class="ml-1"
+                  >kommt noch, bei der nächsten Abholung</UiBadge
+                >
               </span>
-            </span>
+              <!-- what was missing when it left: nobody answers for it -->
+              <UiNote v-if="row.issue_defect" tone="danger" size="xs"
+                >Mangel schon bei der Ausgabe: {{ row.issue_defect }}</UiNote
+              >
+              <UiNote v-if="row.incomplete?.length" tone="warning" size="xs"
+                >Fehlte schon bei der Ausgabe:
+                {{ row.incomplete.join(", ") }}</UiNote
+              >
+              <!-- components as sub points, ticked only on this device; folded with the row -->
+              <span
+                v-if="row.components?.length && !collapsed.has(rowKey(row))"
+                class="mb-0.5 mt-2 block border-l-2 border-line pl-3"
+              >
+                <span class="block text-xs text-ink-muted">{{
+                  row.set ? "Bestandteile je Set" : "Bestandteile"
+                }}</span>
+                <span class="mt-1 block space-y-1">
+                  <label
+                    v-for="(component, part) in row.components"
+                    :key="part"
+                    :class="[
+                      'flex items-center gap-2 text-sm',
+                      state.checklist && row.id ? 'cursor-pointer' : '',
+                    ]"
+                  >
+                    <input
+                      v-if="state.checklist && row.id"
+                      type="checkbox"
+                      :checked="partsTicked.includes(partKey(row, part))"
+                      :aria-label="`${component.name} abhaken`"
+                      class="h-4 w-4 shrink-0 rounded border-line bg-surface text-accent focus:ring-accent"
+                      @change="togglePart(partKey(row, part))"
+                    />
+                    <span
+                      class="min-w-[2.5ch] shrink-0 text-right text-xs tabular-nums text-ink-muted"
+                      >{{ component.quantity }}×</span
+                    >
+                    <span
+                      :class="
+                        partsTicked.includes(partKey(row, part))
+                          ? 'text-ink-muted line-through'
+                          : 'text-ink'
+                      "
+                      >{{ component.name }}</span
+                    >
+                  </label>
+                </span>
+              </span>
+            </div>
+            <!-- folds the contents of a box and the components of the row -->
             <UiButton
-              v-if="row.is_container && hasChildren(row)"
+              v-if="
+                (row.is_container && hasChildren(row)) || row.components?.length
+              "
               variant="ghost"
               size="sm"
               class="min-h-[44px] min-w-[44px]"
-              :icon="collapsed.has(row.id!) ? 'chevron-right' : 'chevron-down'"
-              :aria-label="
-                collapsed.has(row.id!) ? 'Inhalt zeigen' : 'Inhalt verbergen'
+              :icon="
+                collapsed.has(rowKey(row)) ? 'chevron-right' : 'chevron-down'
               "
-              @click="toggle(row.id!)"
+              :aria-label="
+                collapsed.has(rowKey(row))
+                  ? 'Inhalt zeigen'
+                  : 'Inhalt verbergen'
+              "
+              @click="toggle(rowKey(row))"
             />
           </div>
         </li>
@@ -468,6 +526,15 @@ type Row = {
   amount: string | null;
   is_container: boolean;
   checked: boolean;
+  // components ("Bestandteile"); a set lists them per set
+  components?: { name: string; quantity: number }[];
+  set?: boolean;
+  // components missing when it left
+  incomplete?: string[];
+  // defect noted at the issue
+  issue_defect?: string | null;
+  // rest that did not leave yet, comes with the next issue
+  pending?: boolean;
 };
 
 type Person = {
@@ -547,9 +614,9 @@ const openNotifications = async () => {
 
 const people = computed(() =>
   [
-    { role: "Verantwortlich", ...props.contacts.responsible },
+    { role: "Ausleihende Person", ...props.contacts.responsible },
     props.contacts.borrower
-      ? { role: "Entleiher", ...props.contacts.borrower }
+      ? { role: "Ausgeliehen für", ...props.contacts.borrower }
       : null,
   ].filter((person): person is Person & { role: string } =>
     Boolean(person?.name),
@@ -561,18 +628,54 @@ const checkable = computed(() => rows.value.filter((row) => row.id));
 const checkedCount = computed(
   () => checkable.value.filter((row) => row.checked).length,
 );
-const collapsed = reactive(new Set<number>());
+// folded rows by id, before the issue (rows without id) by number
+const collapsed = reactive(new Set<number | string>());
+const rowKey = (row: Row): number | string => row.id ?? `n${row.number}`;
 const hasChildren = (row: Row) =>
-  rows.value.some((other) => other.parent_id === row.id);
-const toggle = (id: number) =>
+  row.id !== null && rows.value.some((other) => other.parent_id === row.id);
+const toggle = (id: number | string) =>
   collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
 const hidden = (row: Row): boolean => {
+  // before the issue the rows have no id: a null parent must not find a row without id (itself)
+  if (row.parent_id === null) {
+    return false;
+  }
   const parent = rows.value.find((other) => other.id === row.parent_id);
   return parent ? collapsed.has(parent.id!) || hidden(parent) : false;
 };
 const visibleRows = computed(() => rows.value.filter((row) => !hidden(row)));
 
+// sub points of the components: kept only in this browser
+const partsKey = `stocks.loan-parts.${props.loan.number}`;
+const readParts = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(partsKey) ?? "[]");
+  } catch {
+    return [];
+  }
+};
+const partsTicked = ref<string[]>(readParts());
+const partKey = (row: Row, part: number) => `${row.id}:${part}`;
+const togglePart = (key: string) => {
+  partsTicked.value = partsTicked.value.includes(key)
+    ? partsTicked.value.filter((entry) => entry !== key)
+    : [...partsTicked.value, key];
+  try {
+    localStorage.setItem(partsKey, JSON.stringify(partsTicked.value));
+  } catch {
+    // private mode: not remembered
+  }
+};
+
 const tick = async (row: number | null, checked: boolean, reset = false) => {
+  if (reset) {
+    partsTicked.value = [];
+    try {
+      localStorage.removeItem(partsKey);
+    } catch {
+      // private mode: nothing kept
+    }
+  }
   const result = await sendJson<{ rows: Row[] }>(
     "POST",
     `${props.base}/ticks`,

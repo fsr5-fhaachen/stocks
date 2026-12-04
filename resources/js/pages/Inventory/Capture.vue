@@ -1,15 +1,32 @@
 <template>
   <UiPageHeader
     title="Erfassen"
-    description="Neue Gegenstände Schritt für Schritt anlegen und gleich das Etikett drucken."
+    description="Neue Gegenstände Schritt für Schritt anlegen und gleich das Etikett drucken, oder neue Stücke eines vorhandenen Mengenartikels einbuchen."
   >
-    <UiButton variant="ghost" icon="arrow-left" href="/inventory/items">
+    <UiButton variant="ghost" icon="arrow-left" :href="url('/inventory/items')">
       Zur Liste
     </UiButton>
   </UiPageHeader>
 
+  <!-- new item, or more pieces of a bulk item that exists ("Nachbuchen") -->
+  <UiSegmented
+    v-if="!resultIds"
+    v-model="mode"
+    label="Was erfassen?"
+    :options="modes"
+    class="mb-4"
+  />
+
+  <UiCard
+    v-if="mode === 'stock' && !resultIds"
+    title="Mengenartikel nachbuchen"
+    description="Neue Stücke eines vorhandenen Mengenartikels kommen in den Eingang; eingeräumt wird unter Inventar › Mengenartikel."
+  >
+    <InventoryStockInForm :item="stockItem" @create="startNew" />
+  </UiCard>
+
   <!-- the round: everything captured in this tab -->
-  <template v-if="showRound">
+  <template v-else-if="showRound">
     <UiCard title="Diese Runde" flush>
       <ul v-if="round.length" class="divide-y divide-line">
         <li
@@ -28,9 +45,7 @@
               <InventoryPlaceLink :place="entry.place" empty="ohne Ort" />
             </span>
           </span>
-          <UiBadge :variant="entry.printed ? 'success' : 'warning'">
-            {{ entry.printed ? "etikettiert" : "ohne Etikett" }}
-          </UiBadge>
+          <InventoryCaptureLabelBadge :entry="entry" />
         </li>
       </ul>
       <UiEmptyState v-else icon="plus" title="Noch nichts erfasst" />
@@ -40,7 +55,7 @@
         v-if="can('labels.print') && unprintedInRound.length"
         variant="secondary"
         icon="print"
-        :href="`/labels/print?items=${unprintedInRound.join(',')}`"
+        :href="url(`/labels/print?items=${unprintedInRound.join(',')}`)"
       >
         {{ unprintedInRound.length }} Etiketten drucken
       </UiButton>
@@ -73,9 +88,7 @@
               <InventoryPlaceLink :place="entry.place" empty="ohne Ort" />
             </span>
           </span>
-          <UiBadge :variant="entry.printed ? 'success' : 'warning'">
-            {{ entry.printed ? "etikettiert" : "ohne Etikett" }}
-          </UiBadge>
+          <InventoryCaptureLabelBadge :entry="entry" />
         </li>
       </ul>
 
@@ -170,7 +183,7 @@
         <UiButton
           variant="secondary"
           icon="print"
-          :href="`/labels/print?items=${unprintedResult.join(',')}`"
+          :href="url(`/labels/print?items=${unprintedResult.join(',')}`)"
         >
           Etikett drucken
         </UiButton>
@@ -184,7 +197,9 @@
       <UiButton
         variant="secondary"
         :href="
-          resultItems.length === 1 ? resultItems[0].href : '/inventory/items'
+          resultItems.length === 1
+            ? resultItems[0].href
+            : url('/inventory/items')
         "
       >
         {{ resultItems.length === 1 ? "Zum Gegenstand" : "Zur Liste" }}
@@ -225,18 +240,28 @@
         :categories="categories"
         :kinds="kinds"
         :units="units"
+        :component-units="componentUnits"
         :conditions="conditions"
         collapsible
       >
         <template #kind>
-          <UiInput
+          <UiStepper
             v-if="form.kind === 'single'"
-            v-model="form.count"
+            :model-value="Number(form.count) || 1"
             label="Anzahl gleicher Stücke"
-            type="number"
-            inputmode="numeric"
+            :min="1"
+            :max="maxCount"
+            required
             :hint="`Für Dinge, die man einzeln wiedererkennen muss; jedes bekommt eine Nummer und ein Etikett. Sonst „Menge“ wählen. Höchstens ${maxCount}.`"
             :error="errors.count"
+            @update:model-value="form.count = $event ?? 1"
+          />
+          <UiCheckbox
+            v-if="countNumber > 1"
+            :model-value="form.number_names !== false"
+            label="Namen nummerieren"
+            :description="`„${numberedStem} 1“ bis „${numberedStem} ${countNumber}“; gibt es schon welche, kommen die freien Zahlen dran. Eine Zahl am Ende bleibt Teil des Namens, außer es gibt schon nummerierte Stücke dazu.`"
+            @update:model-value="form.number_names = !!$event"
           />
         </template>
         <template #more>
@@ -246,6 +271,12 @@
             label="Hinweis fürs Etikett"
             placeholder="z. B. Achtung, zerbrechlich"
             :error="errors.label_hint"
+          />
+          <UiCheckbox
+            v-if="!printing"
+            v-model="form.no_label"
+            label="Kein Etikett nötig"
+            description="Gilt als bewusst ohne Etikett und fehlt unter „Etikett fehlt“."
           />
           <div class="space-y-4 sm:col-span-2">
             <UiCheckbox
@@ -262,6 +293,19 @@
           </div>
         </template>
       </InventoryItemFields>
+      <!-- a bulk item with this barcode or name exists: book the pieces there instead -->
+      <UiNote v-if="duplicate" tone="warning" class="mt-5">
+        Gibt es schon: <strong>{{ duplicate.name }}</strong> ({{
+          duplicate.number
+        }}, {{ duplicate.quantity }} {{ duplicate.unit }}).
+        <button
+          type="button"
+          class="font-medium underline"
+          @click="bookInto(duplicate)"
+        >
+          Menge dort einbuchen
+        </button>
+      </UiNote>
     </UiCard>
 
     <UiCard
@@ -297,141 +341,153 @@
     </UiCard>
 
     <template v-else-if="step === 'label' && printing">
-      <UiAlert v-if="!printing.baseUrlConfirmed" type="warning" class="mb-4">
-        Die Codes führen auf
-        <strong class="font-mono">{{ printing.baseUrl }}</strong>. Ändert sich
-        diese Adresse später, öffnet die Handykamera die Etiketten nicht mehr.
-        <button
-          type="button"
-          class="ml-1 font-bold underline"
-          @click="confirmAddress"
-        >
-          Adresse stimmt, weiter
-        </button>
-      </UiAlert>
-      <UiEmptyState
-        v-if="!design"
-        icon="tag"
-        :title="`Keine Vorlage für ${target === 'box' ? 'Boxen' : 'Gegenstände'}`"
-        description="Ohne Vorlage gibt es kein Etikett; der Gegenstand wird trotzdem angelegt."
-      />
-      <template v-else-if="previewData">
-        <!-- the editor only on request: on phones it takes the whole screen and moves elements
+      <UiCard class="mb-4">
+        <UiCheckbox
+          v-model="form.no_label"
+          label="Kein Etikett nötig"
+          description="Es wird nichts gedruckt, der Gegenstand gilt als bewusst ohne Etikett und fehlt unter „Etikett fehlt“."
+        />
+      </UiCard>
+      <template v-if="!form.no_label">
+        <UiAlert v-if="!printing.baseUrlConfirmed" type="warning" class="mb-4">
+          Die Codes führen auf
+          <strong class="font-mono">{{ printing.baseUrl }}</strong>. Ändert sich
+          diese Adresse später, öffnet die Handykamera die Etiketten nicht mehr.
+          <button
+            type="button"
+            class="ml-1 font-bold underline"
+            @click="confirmAddress"
+          >
+            Adresse stimmt, weiter
+          </button>
+        </UiAlert>
+        <UiEmptyState
+          v-if="!design"
+          icon="tag"
+          :title="`Keine Vorlage für ${target === 'box' ? 'Boxen' : 'Gegenstände'}`"
+          description="Ohne Vorlage gibt es kein Etikett; der Gegenstand wird trotzdem angelegt."
+        />
+        <template v-else-if="previewData">
+          <!-- the editor only on request: on phones it takes the whole screen and moves elements
              while scrolling -->
-        <template v-if="editing">
-          <LabelsEditor
-            :key="target"
-            v-model="designs[target]"
-            :data="previewData"
-            :variables="printing.variables[target] ?? []"
-            :logo-url="printing.logoUrl"
-            :printer="printer"
-          />
-          <div class="mt-3 flex justify-end">
-            <UiButton
-              variant="secondary"
-              size="sm"
-              icon="check"
-              @click="editing = false"
-            >
-              Fertig angepasst
-            </UiButton>
-          </div>
-        </template>
-        <template v-else>
-          <LabelsPreview
-            :template="design"
-            :data="previewData"
-            :logo-url="printing.logoUrl"
-            :printer="printer"
-          />
-          <div class="mt-2 flex justify-end">
-            <UiButton
-              variant="ghost"
-              size="sm"
-              icon="pen"
-              @click="editing = true"
-            >
-              Etikett anpassen
-            </UiButton>
-          </div>
-        </template>
-        <UiCard title="Druck" class="mt-4">
-          <div class="space-y-4">
-            <UiSelect
-              v-if="printing.printers.length"
-              v-model="printerId"
-              label="Drucker"
-              :options="
-                printing.printers.map((entry) => ({
-                  value: entry.id,
-                  label: entry.name,
-                }))
-              "
-              :placeholder="null"
+          <template v-if="editing">
+            <LabelsEditor
+              :key="target"
+              v-model="designs[target]"
+              :data="previewData"
+              :variables="printing.variables[target] ?? []"
+              :logo-url="printing.logoUrl"
+              :printer="printer"
             />
-            <p v-else class="text-sm text-ink-muted">
-              Es ist kein Drucker angelegt.
-              <UiLink v-if="can('labels.manage')" href="/labels/printers"
-                >Drucker anlegen</UiLink
+            <div class="mt-3 flex justify-end">
+              <UiButton
+                variant="secondary"
+                size="sm"
+                icon="check"
+                @click="editing = false"
               >
-            </p>
-            <UiSelect
-              :model-value="templateIds[target]"
-              label="Vorlage"
-              :options="templatesOf(target)"
-              :placeholder="null"
-              @update:model-value="chooseTemplate(target, Number($event))"
-            />
-            <UiInput
-              v-model="form.label_hint"
-              label="Hinweis fürs Etikett"
-              placeholder="z. B. Achtung, zerbrechlich"
-              hint="Wird beim Gegenstand gespeichert. Leer: Das Element bleibt weg."
-              :error="errors.label_hint"
-            />
-            <UiInput
-              v-model="copies"
-              label="Kopien je Stück"
-              type="number"
-              inputmode="numeric"
-            />
-
-            <!-- connecting needs its own tap (the browser asks for the device) -->
-            <div
-              v-if="printer?.driver === 'niimbot'"
-              class="space-y-2 border-t border-line pt-4"
-            >
-              <template v-if="connections.length">
-                <UiButton
-                  v-for="connection in connections"
-                  v-show="!connected"
-                  :key="connection"
-                  variant="secondary"
-                  class="w-full"
-                  :disabled="busy"
-                  @click="connectPrinter(connection)"
-                >
-                  {{
-                    connection === "bluetooth"
-                      ? "Per Bluetooth verbinden"
-                      : "Per USB verbinden"
-                  }}
-                </UiButton>
-                <p v-if="connected" class="text-sm text-ink-muted">
-                  Verbunden{{ deviceName ? ` mit ${deviceName}` : "" }}.
-                </p>
-                <p v-else class="text-xs text-ink-muted">
-                  Ohne Verbindung wird erst angelegt, gedruckt wird danach.
-                </p>
-              </template>
-              <LabelsDirectPrintHint v-else />
-              <p v-if="printError" class="text-sm text-red-600">
-                {{ printError }}
-              </p>
+                Fertig angepasst
+              </UiButton>
             </div>
-          </div>
-        </UiCard>
+          </template>
+          <template v-else>
+            <LabelsPreview
+              :template="design"
+              :data="previewData"
+              :logo-url="printing.logoUrl"
+              :printer="printer"
+            />
+            <div class="mt-2 flex justify-end">
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon="pen"
+                @click="editing = true"
+              >
+                Etikett anpassen
+              </UiButton>
+            </div>
+          </template>
+          <UiCard title="Druck" class="mt-4">
+            <div class="space-y-4">
+              <UiSelect
+                v-if="printing.printers.length"
+                v-model="printerId"
+                label="Drucker"
+                :options="
+                  printing.printers.map((entry) => ({
+                    value: entry.id,
+                    label: entry.name,
+                  }))
+                "
+                :placeholder="null"
+              />
+              <p v-else class="text-sm text-ink-muted">
+                Es ist kein Drucker angelegt.
+                <UiLink
+                  v-if="can('labels.manage')"
+                  :href="url('/labels/printers')"
+                  >Drucker anlegen</UiLink
+                >
+              </p>
+              <UiSelect
+                :model-value="templateIds[target]"
+                label="Vorlage"
+                :options="templatesOf(target)"
+                :placeholder="null"
+                @update:model-value="chooseTemplate(target, Number($event))"
+              />
+              <UiInput
+                v-model="form.label_hint"
+                label="Hinweis fürs Etikett"
+                placeholder="z. B. Achtung, zerbrechlich"
+                hint="Wird beim Gegenstand gespeichert. Leer: Das Element bleibt weg."
+                :error="errors.label_hint"
+              />
+              <UiStepper
+                v-model="copies"
+                label="Kopien je Stück"
+                :min="1"
+                :max="100"
+                required
+              />
+
+              <!-- connecting needs its own tap (the browser asks for the device) -->
+              <div
+                v-if="printer?.driver === 'niimbot'"
+                class="space-y-2 border-t border-line pt-4"
+              >
+                <template v-if="connections.length">
+                  <UiButton
+                    v-for="connection in connections"
+                    v-show="!connected"
+                    :key="connection"
+                    variant="secondary"
+                    class="w-full"
+                    :disabled="busy"
+                    @click="connectPrinter(connection)"
+                  >
+                    {{
+                      connection === "bluetooth"
+                        ? "Per Bluetooth verbinden"
+                        : "Per USB verbinden"
+                    }}
+                  </UiButton>
+                  <p v-if="connected" class="text-sm text-ink-muted">
+                    Verbunden{{ deviceName ? ` mit ${deviceName}` : "" }}.
+                  </p>
+                  <p v-else class="text-xs text-ink-muted">
+                    Ohne Verbindung wird erst angelegt, gedruckt wird danach.
+                  </p>
+                </template>
+                <LabelsDirectPrintHint v-else />
+                <p v-if="printError" class="text-sm text-red-600">
+                  {{ printError }}
+                </p>
+              </div>
+            </div>
+          </UiCard>
+        </template>
       </template>
     </template>
 
@@ -472,6 +528,10 @@
           <div>
             <dt class="text-ink-muted">Zustand</dt>
             <dd>{{ labelOf(conditions, form.condition_id) }}</dd>
+          </div>
+          <div v-if="page.props.modules.includes('catalog')">
+            <dt class="text-ink-muted">Im Verleih</dt>
+            <dd>{{ catalogRelease }}</dd>
           </div>
           <div v-if="form.description" class="sm:col-span-2">
             <dt class="text-ink-muted">Beschreibung</dt>
@@ -537,7 +597,7 @@
           >
         </template>
         <LabelsPreview
-          v-if="design && previewData"
+          v-if="design && previewData && !form.no_label"
           :template="design"
           :data="previewData"
           :logo-url="printing.logoUrl"
@@ -550,6 +610,10 @@
 
       <p v-if="countNumber > 1" class="text-sm font-medium">
         Legt {{ countNumber }} Gegenstände an{{
+          form.number_names !== false
+            ? ` („${numberedStem} 1“ …, freie Zahlen zuerst)`
+            : ""
+        }}{{
           willPrint ? `, druckt ${countNumber * copyCount()} Etiketten` : ""
         }}.
       </p>
@@ -598,10 +662,11 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
-import { router } from "@inertiajs/vue3";
+import { router, usePage } from "@inertiajs/vue3";
 import type { PrintLabel } from "../../labels/drivers";
 import type { CaptureForm } from "../../composables/useCapture";
 import type { ProductSuggestion } from "../../components/inventory/capture/ProductLookup.vue";
+import type { BulkMatch } from "../../components/inventory/StockInForm.vue";
 
 /**
  * Guided capture of new items: data, photos, place (and home), label, summary, then one tap
@@ -612,6 +677,8 @@ const props = defineProps<{
   categories: Option[];
   kinds: Option[];
   units: Option[];
+  // units whose bulk items are sets with components
+  componentUnits: string[];
   conditions: Option[];
   maxPhotos: number;
   maxCount: number;
@@ -631,12 +698,25 @@ const props = defineProps<{
 const { can } = usePermissions();
 const { url } = useSurface();
 
+// "Neu anlegen" or "Mengenartikel nachbuchen" (?mode=stock, e.g. from the page "Mengenartikel")
+const modes = [
+  { value: "new", label: "Neu anlegen", icon: "plus" },
+  { value: "stock", label: "Mengenartikel nachbuchen", icon: "cubes" },
+];
+const mode = ref(
+  new URLSearchParams(window.location.search).get("mode") === "stock"
+    ? "stock"
+    : "new",
+);
+const stockItem = ref<BulkMatch | null>(null);
+
 const defaults = (): CaptureForm => ({
   name: "",
   description: "",
   category_id: null,
   kind: "single",
   quantity: 1,
+  min_quantity: null,
   // the units come from the settings; the first one is "Stück"
   unit: props.units[0] ? String(props.units[0].value) : null,
   // "gut" if it exists, otherwise the first condition
@@ -647,13 +727,19 @@ const defaults = (): CaptureForm => ({
     )?.value ?? null,
   notes: "",
   count: 1,
+  number_names: true,
   is_container: false,
   public_contents: true,
+  catalog_public: false,
+  catalog_councils: false,
   label_hint: "",
+  no_label: false,
   place_code: "",
   home_code: "",
   home_same: true,
   ean: "",
+  has_components: false,
+  components: [],
 });
 
 const {
@@ -683,8 +769,75 @@ const {
   markPrinted,
   next,
   finish,
-} = useCapture(defaults, { printing: () => props.printing !== null });
+} = useCapture(defaults, {
+  printing: () => props.printing !== null,
+  componentUnits: () => props.componentUnits,
+});
 
+// a new bulk item whose barcode or name exists already: offer to book the pieces there
+const duplicate = ref<BulkMatch | null>(null);
+let duplicateTimer: ReturnType<typeof setTimeout> | undefined;
+const findBulk = async (query: string): Promise<BulkMatch[]> => {
+  const response = await fetch(
+    url(`/inventory/stock-in/search?q=${encodeURIComponent(query)}`),
+    { headers: { Accept: "application/json" } },
+  );
+  return response.ok ? response.json() : [];
+};
+watch(
+  () => [form.kind, form.ean, form.name],
+  () => {
+    clearTimeout(duplicateTimer);
+    duplicate.value = null;
+    const ean = String(form.ean ?? "").trim();
+    const name = String(form.name ?? "")
+      .trim()
+      .toLowerCase();
+    if (form.kind !== "bulk" || (ean.length < 8 && name.length < 2)) {
+      return;
+    }
+    duplicateTimer = setTimeout(async () => {
+      const byEan = ean.length >= 8 ? await findBulk(ean) : [];
+      const digits = (code: string) =>
+        code.replace(/\D/g, "").replace(/^0+/, "");
+      const sameEan = byEan.find(
+        (item) => item.ean && digits(item.ean) === digits(ean),
+      );
+      const byName = !sameEan && name.length >= 2 ? await findBulk(name) : [];
+      duplicate.value =
+        sameEan ??
+        byName.find((item) => item.name.trim().toLowerCase() === name) ??
+        null;
+    }, 400);
+  },
+);
+const bookInto = (item: BulkMatch) => {
+  stockItem.value = item;
+  mode.value = "stock";
+};
+// "Neu anlegen" from the search of "Nachbuchen": a new bulk item with the typed name
+const startNew = (name: string) => {
+  mode.value = "new";
+  form.kind = "bulk";
+  if (!form.name) {
+    form.name = name;
+  }
+};
+
+const page = usePage<SharedProps>();
+// release for the public page in the summary
+const catalogRelease = computed(
+  () =>
+    [
+      form.catalog_public ? "öffentlich" : null,
+      form.catalog_councils ? "für Fachschaftsräte" : null,
+    ]
+      .filter(Boolean)
+      .join(", ") || "nein",
+);
+// the name as stem: a number at its end belongs to it unless numbered pieces exist
+// (App\Support\Inventory\ItemNames::stemOf(), only the server knows those)
+const numberedStem = computed(() => form.name.trim() || "Name");
 const countNumber = computed(() =>
   form.kind === "single"
     ? Math.max(1, Math.min(props.maxCount, Number(form.count) || 1))
@@ -885,7 +1038,7 @@ const previewData = computed<LabelData | null>(() =>
     : null,
 );
 
-const copies = ref<number | string>(1);
+const copies = ref<number | null>(1);
 const copyCount = () => Math.max(1, Math.min(100, Number(copies.value) || 1));
 
 const baseUrlConfirmed = computed(
@@ -907,11 +1060,16 @@ const unprintedLabels = computed(() =>
 const anyPrinted = computed(() =>
   resultItems.value.some((entry) => entry.printed),
 );
+// "Kein Etikett nötig" needs no print
 const unprintedResult = computed(() =>
-  resultItems.value.filter((entry) => !entry.printed).map((entry) => entry.id),
+  resultItems.value
+    .filter((entry) => !entry.printed && !entry.no_label)
+    .map((entry) => entry.id),
 );
 const unprintedInRound = computed(() =>
-  round.value.filter((entry) => !entry.printed).map((entry) => entry.id),
+  round.value
+    .filter((entry) => !entry.printed && !entry.no_label)
+    .map((entry) => entry.id),
 );
 
 const printLabels = (): (PrintLabel & { name: string })[] =>
@@ -975,11 +1133,15 @@ const directReady = computed(
 const willPrint = computed(
   () =>
     props.printing !== null &&
+    !form.no_label &&
     design.value !== null &&
     baseUrlConfirmed.value &&
     (printer.value?.driver === "paper" || directReady.value),
 );
 const printSummary = computed(() => {
+  if (form.no_label) {
+    return "Kein Etikett nötig: Es wird nur angelegt.";
+  }
   if (!design.value) {
     return "Keine Vorlage: Es wird nur angelegt.";
   }

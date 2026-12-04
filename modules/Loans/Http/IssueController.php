@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Inventory\ItemPhotoController;
 use App\Models\ItemCondition;
 use App\Models\ItemPhoto;
+use App\Models\ItemStock;
 use App\Support\Surface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanBoxCheck;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Support\Availability;
+use Modules\Loans\Support\LoanComponents;
 use Modules\Loans\Support\LoanDocuments;
 use Modules\Loans\Support\RowTree;
 use Modules\Loans\Support\SignatureInput;
@@ -43,10 +45,18 @@ class IssueController extends Controller
     public function show(Request $request, Loan $loan, LoanDocuments $documents, Availability $availability): Response
     {
         $this->issueLoan->prepare($loan);
-        $loan->load(['responsible.council', 'borrower', 'event']);
+        $loan->load(['responsible.council', 'responsible.faculty.council', 'borrower', 'event']);
         // what left before (partial issue) is not part of the page
-        $rows = $loan->loanItems()->whereNull('issued_at')->with(['item', 'boxChecks'])->get();
+        $rows = $loan->loanItems()->whereNull('issued_at')->with([
+            'item.components',
+            // places of bulk positions to take the pieces from: "Eingang" first, then by code
+            'item.stocks' => fn ($query) => $query->where('quantity', '>', 0)->with(['location', 'container']),
+            'boxChecks',
+            'componentChecks',
+        ])->get();
         $snapshot = $documents->issueSnapshot($loan, $request->user());
+        // a box that leaves whole with the loan is no place to take pieces from
+        $leaving = $this->issueLoan->boxesLeaving($loan);
 
         return Inertia::render('Loans::Loans/Issue', [
             'loan' => [
@@ -65,11 +75,22 @@ class IssueController extends Controller
                 'checked_at' => $row->checked_at?->toIso8601String(),
                 'checked_by_scan' => $row->checked_by_scan,
                 'stock' => $row->item->quantity,
+                // bulk row of the contents of a box: pieces chosen to leave, null all in the box
+                'issue_quantity' => $row->parent_id !== null && $row->isBulk() ? $row->issue_quantity : null,
+                // bulk position: places with pieces to take them from, and the chosen one
+                'sources' => $row->parent_id === null && $row->isBulk()
+                    ? $row->item->stocks
+                        ->reject(fn (ItemStock $stock) => in_array($stock->container_id, $leaving, true))
+                        ->sortBy(fn (ItemStock $stock) => ($stock->place_key === ItemStock::INCOMING ? '0' : '1').($stock->location?->full_code ?? $stock->container?->number), SORT_NATURAL)
+                        ->map(fn (ItemStock $stock) => $stock->summary())->values()->all()
+                    : [],
+                'source_key' => $row->source_key,
                 'box_checks' => $row->boxChecks->map(fn (LoanBoxCheck $check) => "kontrolliert von {$check->name} am {$check->checked_at->format('d.m. H:i')} (".count($check->ticks)." von {$check->total})")->all(),
                 'hints' => $row->parent_id === null && $row->item->is_container ? $availability->check($row->item, 1, $loan->pickup_at, $loan->return_at, $loan)['hints'] : [],
                 'issue_state' => $row->issue_state?->value,
                 'issue_defect' => $row->issueDefect(),
                 'early' => $this->earlyConflict($loan, $row, $availability),
+                'components' => LoanComponents::forIssue($row),
             ]),
             'states' => array_values(array_filter(ReturnState::options(), fn (array $state) => in_array($state['value'], [ReturnState::Damaged->value, ReturnState::Dirty->value, ReturnState::Incomplete->value], true))),
             'conditions' => ItemCondition::options(),
@@ -91,9 +112,11 @@ class IssueController extends Controller
             'code' => ['nullable', 'required_without:row_id', 'string', 'max:200'],
             'row_id' => ['nullable', 'integer'],
             'quantity' => ['nullable', 'integer', 'min:1'],
+            // bulk position: place the pieces leave from (item_stocks.place_key)
+            'from' => ['nullable', 'string', 'max:20'],
         ]);
 
-        $result = $this->issueLoan->check($request->user(), $loan, $validated['code'] ?? null, $validated['row_id'] ?? null, $validated['quantity'] ?? null);
+        $result = $this->issueLoan->check($request->user(), $loan, $validated['code'] ?? null, $validated['row_id'] ?? null, $validated['quantity'] ?? null, $validated['from'] ?? null);
         if ($foreign = $result['foreign']) {
             $check = $availability->check($foreign->load('condition'), 1, $loan->pickup_at, $loan->return_at, $loan);
 
@@ -106,6 +129,18 @@ class IssueController extends Controller
         }
 
         return back()->with('success', "{$result['row']->item->number} abgehakt.");
+    }
+
+    /**
+     * Tick the components of a row: what is missing per component id, null takes the tick back.
+     */
+    public function components(Request $request, Loan $loan, LoanItem $row): RedirectResponse
+    {
+        abort_unless($row->loan_id === $loan->id, 404);
+        $validated = $request->validate(LoanComponents::rules());
+        $this->issueLoan->components($request->user(), $loan, $row, $validated['missing']);
+
+        return back();
     }
 
     /**
@@ -127,7 +162,7 @@ class IssueController extends Controller
         $validated = $request->validate(['responsible_contact_id' => ['required', 'integer', 'exists:contacts,id']]);
         $this->issueLoan->changeResponsible($loan, Contact::findOrFail($validated['responsible_contact_id']));
 
-        return back()->with('success', 'Die verantwortliche Person wurde geändert.');
+        return back()->with('success', 'Die ausleihende Person wurde geändert.');
     }
 
     /**
@@ -135,10 +170,11 @@ class IssueController extends Controller
      */
     public function complete(Request $request, Loan $loan): RedirectResponse
     {
+        $roles = $loan->isInternal() ? [] : [SignatureRole::Responsible, SignatureRole::Issuer];
         $validated = $request->validate([
-            ...SignatureInput::rules($loan->isInternal() ? [] : [SignatureRole::Responsible, SignatureRole::Issuer]),
+            ...SignatureInput::rules($roles),
             'scan' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'],
-        ]);
+        ], SignatureInput::messages($roles));
         $scan = $request->file('scan');
 
         $this->issueLoan->complete($request->user(), $loan, $validated['signatures'] ?? [], (bool) ($validated['on_paper'] ?? false), $scan instanceof UploadedFile ? $scan : null, $request->userAgent());

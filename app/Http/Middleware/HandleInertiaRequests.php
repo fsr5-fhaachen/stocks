@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Support\AppVersion;
 use App\Support\Branding;
 use App\Support\Extensions\Navigation;
+use App\Support\Modules\ModuleRegistry;
 use App\Support\Settings;
 use App\Support\Surface;
 use Illuminate\Http\Request;
@@ -38,6 +39,8 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user()->only(['id', 'firstname', 'lastname', 'email', 'name']),
                 'permissions' => $request->user()->getAllPermissions()->pluck('name'),
             ] : null,
+            // keys of the active modules, e.g. for fields that only exist with a module ("catalog")
+            'modules' => fn () => $request->user() ? app(ModuleRegistry::class)->activeKeys() : [],
             // a surface (e.g. the kiosk) has no menu
             'navigation' => fn () => $request->user() && ! Surface::current() ? app(Navigation::class)->forUser($request->user()) : [],
             // surface of the request (e.g. the kiosk) or null, see App\Support\Surface
@@ -61,6 +64,8 @@ class HandleInertiaRequests extends Middleware
                 'info' => $request->session()->get('info'),
                 // item with a new number (e.g. split off part): offer to print its label
                 'label' => $request->session()->get('label'),
+                // items made by duplicating: list with links, they have no label yet
+                'created' => $request->session()->get('created'),
             ],
             // start time of the live update of tables, see App\Support\Table\Table
             'serverTime' => fn () => now()->timestamp,

@@ -5,6 +5,7 @@ namespace Modules\Loans\Support;
 use App\Models\Item;
 use App\Models\User;
 use App\Support\Branding;
+use App\Support\Inventory\BoxContents;
 use App\Support\Settings;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -75,9 +76,16 @@ class LoanDocuments
                 'depth' => $row->parent_id ? 1 : 0,
                 'quantity' => $row->isBulk() ? ($row->returned_quantity ?? $row->quantity) : null,
                 'of' => $row->isBulk() ? $row->quantity : null,
+                'consumed' => $row->consumed_quantity ?: null,
                 'unit' => $row->item->unit,
                 'state' => $row->isReturnHandled() ? ($row->return_state ?? ReturnState::Ok)->label() : 'ungeprüft',
-                'note' => implode('; ', array_filter([$row->return_note, $row->issueDefect() ? "schon bei der Ausgabe: {$row->issueDefect()}" : null])) ?: null,
+                'note' => implode('; ', array_filter([
+                    $row->return_note,
+                    $row->issueDefect() ? "schon bei der Ausgabe: {$row->issueDefect()}" : null,
+                    ($atIssue = LoanComponents::missingAtIssue($row)) ? 'fehlte schon bei der Ausgabe: '.implode(', ', $atIssue) : null,
+                ])) ?: null,
+                // components missing now (single items and boxes) or in the sets that came back
+                'components' => $row->isReturnHandled() ? LoanComponents::missingAtReturn($row) : [],
                 'manual' => $row->return_checked_at !== null && ! $row->return_checked_by_scan,
             ])->values()->all(),
             'date' => now()->format('d.m.Y H:i'),
@@ -153,6 +161,7 @@ class LoanDocuments
             'lender' => $this->settings->get('loans.lender'),
             'issuer' => $issuer,
             'borrower' => ($loan->borrower ?? $responsible)?->name,
+            'on_behalf' => $loan->borrower && $loan->borrower->isNot($responsible) ? ', ausleihend für '.$loan->borrower->name : '',
             'responsible' => $responsible?->name,
             'responsible_address' => $responsible?->address(),
             'responsible_phone' => $responsible?->phone,
@@ -197,7 +206,8 @@ class LoanDocuments
             'address' => $contact->address(),
             'phone' => $contact->phone,
             'email' => $contact->email,
-            'affiliation' => $contact->affiliation(),
+            // the contract keeps "Name (FSR x)", without the faculty
+            'affiliation' => $contact->council?->name ?? 'privat',
         ] : null;
     }
 
@@ -209,12 +219,12 @@ class LoanDocuments
      */
     public function positions(Loan $loan, ?EloquentCollection $positions = null): array
     {
-        $positions = $positions?->load(['item.condition', 'children.item.condition', 'boxChecks'])
-            ?? $loan->positions()->with(['item.condition', 'children.item.condition', 'boxChecks'])->get();
+        $positions = $positions?->load(['item.condition', 'item.components', 'children.item.condition', 'boxChecks'])
+            ?? $loan->positions()->with(['item.condition', 'item.components', 'children.item.condition', 'boxChecks'])->get();
 
         $rows = [];
         foreach ($positions as $position) {
-            $rows[] = $this->row($position->item, $position->item, $position->quantity, 0, $position->condition_at_issue, $this->notes($this->boxNote($position), $position));
+            $rows[] = [...$this->row($position->item, $position->item, $position->quantity, 0, $position->condition_at_issue, $this->notes($this->boxNote($position), $position), LoanComponents::forList($position->item, $position)), ...$this->pageFields($position, $this->boxNote($position))];
             // the rows of the contents exist from the start of the issue, and stay as they left
             $frozen = $position->issued_at !== null || $position->children->isNotEmpty();
             $rows = [...$rows, ...($frozen ? $this->frozenRows($position, 1) : $this->liveRows($position->item, 1))];
@@ -229,8 +239,34 @@ class LoanDocuments
     private function notes(?string $note, LoanItem $row): ?string
     {
         $defect = $row->issueDefect() ? "Mangel bei der Ausgabe: {$row->issueDefect()}" : null;
+        $missing = LoanComponents::missingAtIssue($row);
+        $incomplete = $missing ? 'Unvollständig ausgegeben, es fehlt: '.implode(', ', $missing) : null;
 
-        return implode('; ', array_filter([$note, $defect])) ?: null;
+        return implode('; ', array_filter([$note, $defect, $incomplete])) ?: null;
+    }
+
+    /**
+     * Fields for the page of the loan, apart so it can colour them (documentation/DECISIONS.md):
+     * defects at the issue and the return, hints of the pack pin checks.
+     *
+     * @return array{issue_defect: string|null, returned: string|null, hint: string|null}
+     */
+    private function pageFields(LoanItem $row, ?string $hint): array
+    {
+        return ['issue_defect' => $row->issueDefect(), 'returned' => $this->returnDefect($row), 'hint' => $hint];
+    }
+
+    /**
+     * Defect found at the return or the inspection as one line (for the page of the loan; at the
+     * issue, when documents are frozen, nothing is back yet).
+     */
+    private function returnDefect(LoanItem $row): ?string
+    {
+        if ($row->return_state === null || $row->return_state === ReturnState::Ok) {
+            return null;
+        }
+
+        return $row->return_state->label().($row->return_note ? ": {$row->return_note}" : '');
     }
 
     /**
@@ -241,8 +277,10 @@ class LoanDocuments
     private function frozenRows(LoanItem $parent, int $depth): array
     {
         $rows = [];
-        foreach ($parent->children()->with(['item.condition', 'children'])->get() as $child) {
-            $rows[] = $this->row($child->item, $child->item, $child->quantity, $depth, $child->condition_at_issue, $this->notes(null, $child));
+        foreach ($parent->children()->with(['item.condition', 'item.components', 'children'])->get() as $child) {
+            // before the issue: the pieces chosen to leave (IssueLoan::leaveBehind() takes the others out)
+            $quantity = $child->issue_quantity ?? $child->quantity;
+            $rows[] = [...$this->row($child->item, $child->item, $quantity, $depth, $child->condition_at_issue, $this->notes(null, $child), LoanComponents::forList($child->item, $child)), ...$this->pageFields($child, null)];
             $rows = [...$rows, ...$this->frozenRows($child, $depth + 1)];
         }
 
@@ -261,18 +299,23 @@ class LoanDocuments
         }
 
         $rows = [];
-        foreach ($box->contents()->active()->with('condition')->get() as $item) {
-            $rows[] = $this->row($item, $item, $item->quantity, $depth, null, null);
-            $rows = [...$rows, ...$this->liveRows($item, $depth + 1)];
+        // items and the pieces of bulk items in the box (with the quantity in this box)
+        foreach (BoxContents::of($box, ['condition', 'components']) as $entry) {
+            $item = $entry['item'];
+            $rows[] = $this->row($item, $item, $entry['quantity'], $depth, null, null, LoanComponents::forList($item, null));
+            if ($entry['stock'] === null) {
+                $rows = [...$rows, ...$this->liveRows($item, $depth + 1)];
+            }
         }
 
         return $rows;
     }
 
     /**
+     * @param  list<array{name: string, quantity: int, missing: int|null}>  $components
      * @return array<string, mixed>
      */
-    private function row(Item $physical, Item $item, int $quantity, int $depth, ?string $condition, ?string $note): array
+    private function row(Item $physical, Item $item, int $quantity, int $depth, ?string $condition, ?string $note, array $components = []): array
     {
         return [
             'number' => $physical->number,
@@ -283,6 +326,9 @@ class LoanDocuments
             'condition' => $condition ?? $item->condition?->name,
             'depth' => $depth,
             'note' => $note,
+            // components below the name; a set shows them per set
+            'components' => $components,
+            'set' => $item->isBulk() && $components !== [],
         ];
     }
 

@@ -16,10 +16,24 @@ enum SignatureRole: string
     public function label(): string
     {
         return match ($this) {
-            self::Responsible => 'Verantwortliche Person',
+            self::Responsible => 'Ausleihende Person',
             self::Issuer => 'Für den Verleiher',
             self::Returner => 'Rückgabe durch',
             self::Receiver => 'Angenommen von',
+        };
+    }
+
+    /**
+     * Message under the signature field of this role while its signature is missing. The issuer and
+     * the receiver are always the signed in member, so their message speaks to them.
+     */
+    public function missingMessage(): string
+    {
+        return match ($this) {
+            self::Responsible => 'Hier fehlt die Unterschrift der ausleihenden Person.',
+            self::Issuer => 'Hier fehlt deine Unterschrift.',
+            self::Returner => 'Hier fehlt die Unterschrift der Person, die zurückgibt.',
+            self::Receiver => 'Hier fehlt deine Unterschrift.',
         };
     }
 }

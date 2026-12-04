@@ -2,6 +2,250 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-02 · Home-Bildschirm-App startet auf der Startseite
+
+Maurice: Fügt man Stocks zum Home-Bildschirm hinzu, landet man beim Start im Login statt auf der Startseite. Ursache: Das Manifest startete auf `/dashboard`, das nur Angemeldete sehen; Gäste kamen deshalb immer zur Anmeldung. Jetzt ist `start_url` `/` (Wunsch von Maurice): Angemeldete kommen wie bisher zum Dashboard, Gäste zur öffentlichen Startseite (ohne Katalog zur Anmeldung). Die `id` bleibt `/dashboard`, damit schon installierte Apps dieselbe App bleiben. Auf dem iPhone gilt die neue Startadresse erst, wenn man die App neu zum Home-Bildschirm hinzufügt (iOS liest das Manifest nur beim Hinzufügen). Der Kiosk hat ein eigenes Manifest und bleibt unverändert.
+
+## 2026-12-02 · „Ausleihende Person“ und „Ausgeliehen für“ (Korrektur zu #57)
+
+Maurice: „Verantwortliche Person“ ist nicht eindeutig (klingt nach dem Mitglied, das ausgibt), und „Entleiher ist die Person, die ausleiht, nicht die Fachschaft; am besten ‚Ausleihende Person‘“. Das hebt die Ablehnung von „Ausleihende Person“ im Eintrag darunter auf: Die zwei Rollen bleiben, sie heißen nur so, dass man sie nicht verwechselt.
+
+- **„Ausleihende Person“** ist der Kontakt `responsible_contact_id`, der abholt, unterschreibt und haftet, überall, wo es zählt: Formular, Buchungsseite, Liste (Spalte), Buchungsfenster, Kontakte, Verleihseite (Karte Kontakte, Chat), Ausgabe (Schritt „Ausleihende Person: Wer holt ab?“, Unterschriftsfeld, Meldung „Hier fehlt die Unterschrift der ausleihenden Person.“), Zeile unter der Unterschrift in Leihvertrag und Materialliste (`SignatureRole::label()`, die PDFs lesen sie von dort), Meldungen, Feldnamen (`lang/de/validation.php`), Änderungsprotokoll, „Überfällig“ an den FSR, Nachrichten-Protokoll. Im Chat schreibt die Verleihseite als „Name (ausleihende Person)“.
+- **„Ausgeliehen für“** ist der optionale zweite Kontakt `borrower_contact_id` (Fachschaft, Verein, auch eine Privatperson); der Haken im Formular heißt „Für jemand anderen ausgeliehen“. Fehlt er, leiht die ausleihende Person für sich selbst aus. Auf der Ausgabe steht dann „Ausgeliehen wird für …“.
+- **Die Spalte der Liste** heißt auch bei Eigenbedarf „Ausleihende Person“ und zeigt dort das verantwortliche Mitglied; es leiht ja für den FSR aus. Verworfen: „Ausleihende Person / Mitglied“ (zu lang für eine Spalte).
+- **Unterschriften alter Dokumente** bleiben richtig: Gespeichert ist die Rolle (`loan_signatures.role`, z. B. `responsible`), die Zeile kommt beim Erzeugen der PDF aus `SignatureRole::label()`. Schon unterschriebene Dokumente zeigen deshalb die neue Zeile; der Snapshot und seine Prüfsumme enthalten sie nicht.
+- **Vertrag auch (Maurice: „Ja“, er muss auch für Personen ohne Fachschaft gelten):** Vertragspartei im mitgelieferten Vertrag (`resources/contract.txt`) ist die ausleihende Person mit Anschrift und Kontaktdaten. Leiht sie für eine Fachschaft, einen Verein oder eine andere Stelle aus, nennt der Kopf sie über die neue Variable `{on_behalf}` („, ausleihend für …“, sonst leer), und § 4 lässt diese Stelle den Pflichten beitreten; beide haften als Gesamtschuldner wie vorher Entleiher und verantwortliche Person. Ohne zweiten Kontakt gilt der Vertrag für die Person allein. Der Personenblock der PDFs zeigt „Ausleihende Person“ und „Ausgeliehen für“ nur, wenn das ein anderer Kontakt ist (auch für ältere Dokumente). Eigene Vertragstexte aus den Einstellungen bleiben unverändert, `{borrower}` gibt es weiter. Ebenso bleiben „Verantwortliches Mitglied“ bei Eigenbedarf, „Verantwortlich“ an Veranstaltungen (dort leiht niemand), Spalten und Namen im Code.
+
+Verworfen: „Entleiher“ für die Person und „Entleiht für“ für den zweiten Kontakt (kurz ausprobiert): Maurice findet „Ausleihende Person“ klarer, und solange der Vertrag „Entleiher“ für die Vertragspartei nutzt, hieße das Wort in Oberfläche und Vertrag zweierlei. „Organisation“ oder „Einrichtung“ für den zweiten Kontakt (kann auch eine Privatperson sein).
+
+## 2026-12-02 · Ausgabe: „Verantwortliche Person“ bleibt und wird erklärt (#57)
+
+Rückmeldung aus dem Test: „Wer holt ab?“ sei unklar (wer leiht oder wer aus dem Lager holt?), die vielen Angaben zur Person wirkten unnötig, „verantwortliche Person“ klinge nach dem Mitglied, das ausgibt, und die Meldungen bei fehlender Unterschrift waren uneinheitlich.
+
+- **Der Begriff „Verantwortliche Person“ bleibt.** Er steht im Leihvertrag, in den PDFs, den Mails und auf der Verleihseite. Stattdessen erklärt der Schritt „Person“ den Ablauf: Titel „Verantwortliche Person: Wer holt ab?“, darunter, dass sie abholt, den Leihvertrag unterschreibt und (mit dem Entleiher, falls es ein anderer ist) haftet, wie § 4 des Vertrags es sagt, und dass bei einer anderen abholenden Person diese über „Jemand anderes holt ab“ die verantwortliche wird. An jedem Unterschriftsfeld steht, wer dort unterschreibt („Die Person, die abholt und haftet.“, „Du, weil du ausgibst.“, bei der Rückgabe entsprechend). Verworfen: Umbenennen in „Ausleihende Person“, weil der Entleiher (oft eine Fachschaft) und die verantwortliche Person zwei verschiedene Rollen sind.
+- **Volle Kontaktdaten bleiben Pflicht** (`Contact::REQUIRED`: Name, E-Mail, Telefon, Straße, PLZ, Ort). Grund: Die Person schließt den Leihvertrag und haftet; ohne Anschrift und Telefon ist der Vertrag nichts wert. Der Hinweis heißt jetzt „Für den Leihvertrag fehlen noch: …“. Verworfen: nur die E-Mail der abholenden Person.
+- **Eine Meldung je Unterschrift, unter ihrem Feld.** Vorher kam für das leere Feld die rohe Laravel-Meldung („… muss ausgefüllt sein, wenn on_paper nicht true ist“, für die verantwortliche Person mit dem Feldschlüssel statt eines Namens) und aus der Aktion „Die Unterschrift fehlt.“. Jetzt hat jede Rolle einen Satz derselben Form (`SignatureRole::missingMessage()`): „Hier fehlt die Unterschrift der verantwortlichen Person.“, „Hier fehlt die Unterschrift der Person, die zurückgibt.“ und für Ausgabe und Annahme, die immer das angemeldete Mitglied unterschreibt, „Hier fehlt deine Unterschrift.“; ein Bild, das kein PNG oder zu groß ist: „Die Unterschrift ließ sich nicht lesen. Bitte noch einmal unterschreiben.“ Regeln und Aktion nutzen dieselben Texte (`SignatureInput::messages()`, `ensureSigned()`), bei Ausgabe, Nachausgabe, Rückgabe und „Ungeprüft annehmen“, am Kiosk wie am PC (dieselben Seiten). Verworfen: die allgemeinen Texte in `lang/de/validation.php` ändern, weil sie für alle Formulare gelten.
+
+## 2026-12-02 · Fenster: kein Schließen per Klick daneben, über der Seitenleiste
+
+Zwei Meldungen von einem Tablet im Querformat (Issues #59 und #60).
+
+**Fenster schließen nicht mehr durch einen Klick daneben (#59).** In „Veranstaltung anlegen“ landete der Tipp, der die Datumsauswahl des Browsers schließen sollte, auf dem dunklen Hintergrund; das Fenster ging zu und die Eingaben waren weg. `UiModal` schließt jetzt nur noch über das X, Escape und die Knöpfe seines Inhalts (Speichern, Abbrechen). Ein Klick daneben schließt nur Fenster mit `dismissible`: Hilfe (`UiHelpButton`), Rückfragen (`UiConfirmModal`), Info-Fenster eines Gegenstands, Menü „Mehr“, Warenkorb, QR-Code der Verleihseite und die PIN-Eingabe der Kiosk-Sperre. Grund für diese Richtung: Fast alle Fenster sind Formulare; wer bei einem neuen das Attribut vergisst, verliert so keine Eingaben, sondern höchstens eine Bequemlichkeit. Verworfen: ein OK-Knopf für das Datum (Vorschlag der Meldung). Die Auswahl gehört dem Browser und sieht je Gerät anders aus; ein eigener Knopf daneben würde sie nicht schließen, und eine eigene Datumsauswahl wäre ein neues Paket für ein Problem, das am Fenster liegt. Ebenfalls verworfen: `dismissible` als Standard und nur Formulare ausnehmen (jedes vergessene Formular wäre wieder der Fehler).
+
+**Fenster liegen über Seitenleiste und Leisten (#60).** Die Hilfe (breites Fenster) lag am Tablet im Querformat unter der Seitenleiste: Das Fenster hatte `z-10`, die Seitenleiste `z-20`. Die Ebenen sind jetzt: `z-10` obere und untere Leiste am Handy sowie haftende Köpfe und Leisten innerhalb der Seite, `z-20` Seitenleiste am PC und die Warenkorb-Leiste des Katalogs, `z-30`/`z-40` Hintergrund und Blatt der Filter (`UiFilterMenu`, vorher 40/50), `z-50` Fenster (`UiModal`) samt Hintergrund, `z-[60]` Vollbild-Vorschau (`UiFileViewer`). Die Vorschau öffnet bisher nicht aus einem offenen Fenster: Headless UI setzt solange den Rest der App auf `inert`, und die Vorschau hängt in der App. Menüs innerhalb eines Fensters liegen in dessen Ebene und damit darüber. Alle Fenster nutzen `UiModal`, es gibt keinen zweiten Dialog.
+
+## 2026-12-02 · „Zurück“ auf jeder Seite
+
+Wunsch von Maurice: ein Zurück-Knopf, der wie der des Browsers den Stand der vorherigen Seite behält. Als Home-Bildschirm-App hat Stocks keinen Zurück-Knopf des Browsers, und nur wenige Seiten hatten einen eigenen.
+
+**Ein Knopf im Layout:** `LayoutBackButton` steht einmal in `AppLayout`, oben links über dem Seitentitel, am PC, Tablet und Handy und auf allen Seiten der Module. Nicht in der oberen Leiste am Handy, nicht am Kiosk (eigenes „Zurück“ in der Kopfzeile) und nicht auf den öffentlichen Seiten. Verworfen: ein Knopf je Seite im Seitenkopf (jede neue Seite müsste daran denken).
+
+**Verlauf des Tabs, sonst eine Ebene höher** (`useBackNavigation`): Ist der Eintrag davor im Verlauf dieses Tabs eine Seite des angemeldeten Bereichs, ruft der Knopf `history.back()` auf. Inertia stellt die Seite dann wieder her: Suche, Filter und Sortierung (stehen in der Adresse), Position und schon nachgeladene Einträge. Sonst (Link, gescannter Code, neuer Tab, frisch gestartete App, Seite davor ist die Anmeldung oder eine öffentliche Seite) geht er eine Ebene höher: zum nächsten Menüeintrag über der Adresse (`/inventory/items/5/edit` → `/inventory/items`), sonst zum Dashboard. Dieser Sprung ersetzt den Eintrag im Verlauf, damit das nächste „Zurück“ weiter nach oben führt und nicht wieder zurück. Auf dem Dashboard erscheint der Knopf nur, wenn es eine Seite davor gibt. Der Knopf verlässt Stocks nie. Verworfen: die Adresse stückweise kürzen (`/admin/roles/5` gibt es als Seite nicht; Adressen aus dem Menü gibt es immer, und der Nutzer darf sie öffnen).
+
+**Nach dem Zurückgehen wird die Seite neu geladen** (Nachtrag von Maurice, 02.12.2026: sonst fehlen Aktualisierungen). Inertia stellt eine Seite aus dem Verlauf wieder her, ohne den Server zu fragen; sie ist so alt wie der Moment, in dem man sie verlassen hat (bearbeiteter Gegenstand, geänderter Status einer Buchung). Der Knopf merkt sich deshalb vor `history.back()` in `sessionStorage`, dass neu geladen werden soll, und `reloadAfterBack()` holt nach dem Wiederherstellen (Inertia-Ereignis `navigate` vom Typ `history`) die Seite einmal frisch vom Server; Adresse (Suche, Filter, Sortierung) und Position bleiben. Dasselbe gilt für eine Seite, die der Browser aus seinem Zwischenspeicher zurückholt (bfcache, `pageshow`, kein `navigate`). Der Merker gilt nur für die nächste Seite: jedes `navigate` und jeder erfolgreiche Seitenaufruf (z. B. wenn Inertia einen fehlenden Verlaufseintrag selbst lädt) löscht ihn, damit kein späteres Vor/Zurück des Browsers neu lädt. Das Neuladen ersetzt den Eintrag nicht ausdrücklich (gleiche Adresse ersetzt ohnehin): leitet der Server um (abgelaufene Anmeldung), bekommt das Ziel einen eigenen Eintrag. Eine Seite ohne Liste wird dabei neu aufgebaut, damit auch Formulare und anderer Zustand, der aus den Daten entsteht, frisch sind. Eine Seite mit Liste (`UiTable`) behält ihren Zustand, und die Zeilen der Liste werden nicht neu geholt (`except`): nachgeladene Einträge und Position bleiben, die Zeilen aktualisiert das Live-Update der Tabelle, das nach dem Neuladen sofort läuft (geänderte Zeilen an Ort und Stelle, gelöschte verschwinden, für neue erscheint der Hinweis „Aktualisieren“). `sessionStorage` statt einer Variable, weil „Zurück“ zu einem Eintrag von vor einem vollen Neuladen des Tabs die Seite ganz neu lädt und Inertia sie auch dann aus dem Verlauf nimmt. Der Zurück- und der Vor-Knopf des Browsers bleiben, wie sie sind (sofort, ohne Anfrage). Inertia 3 hat dafür keine eigene Einstellung. Verworfen: die Liste mit neu laden (`reset`): nur die erste Seite käme zurück, und die Position spränge. Verworfen: `router.reload()` auf jeder Seite (Formulare blieben auf dem alten Stand).
+
+**Woher der Knopf den Verlauf kennt:** `AppLayout` merkt sich je Tab (`sessionStorage`), welche Einträge es gezeigt hat. Mit der Navigation API (Chrome, Edge, Safari ab 26.2, Firefox ab 147) sind das die Schlüssel der Einträge des Browsers; ältere Browser bekommen eine eigene Liste der Seiten seit dem letzten vollen Laden des Tabs, nur im Speicher (`trackHistory()` in `app.ts`): nach Neuladen oder einer fremden Seite geht der Knopf dort eine Ebene höher. Im Zweifel gilt „keine Seite davor“. Verworfen: die Liste in `sessionStorage` über Neuladen und Vor/Zurück hinweg nachzuführen (viel Code, Rückkehr von fremden Seiten war trotzdem nicht sicher zu erkennen). Verworfen: `history.length` (zählt auch fremde Seiten und die Anmeldung) und der `Referer`.
+
+**Doppelte Knöpfe entfernt:** „Zurück“ im Seitenkopf von „Gegenstand bearbeiten/anlegen“ und „Rolle bearbeiten“ entfällt; auf „Etikett drucken“ steht es nur noch am Kiosk. Geblieben sind Knöpfe mit festem, benanntem Ziel („Alle Vorlagen“, „Zur Buchung“, „Zur Liste“) und „Zurück“ als Schritt in Erfassen, Ausgabe und Rückgabe.
+
+## 2026-12-02 · Gegenstände: Karten im Raster, sobald die Tabelle nicht passt
+
+Nachtrag von Maurice zum Eintrag darunter: keine feste Grenze (1024 px), sondern umschalten, sobald die Tabelle nicht mehr in die Breite passt; die Karten stehen dann in einem Raster mit Abstand, das die Breite füllt (`repeat(auto-fill, minmax(20rem, 1fr))`, am Handy eine Spalte). `UiTable` mit `stacked-until="fit"` misst dafür: Ist die Tabelle breiter als ihr Platz (`scrollWidth`), merkt sie sich diese Breite und zeigt Karten; erst wenn der Platz wieder so breit ist, kommt die Tabelle zurück und wird erneut geprüft (`ResizeObserver`, auch nach neuen Zeilen). Aufgeklappte Boxen zeigen ihren Inhalt in den Karten innerhalb der Karte der Box, mit einer Linie links je Ebene. Verworfen: Container-Queries, weil die nötige Breite von den Inhalten (Namen, Abzeichen) abhängt und keine feste Zahl ist.
+
+## 2026-12-02 · Gegenstände: Karten auch am Tablet, „Mangel“ unter Zustand
+
+Wunsch von Maurice: Die Liste „Gegenstände“ (und „Ohne Platz“) zeigt am Tablet die Karten wie am Handy statt der Tabelle. Die Tabelle erscheint erst ab 1024 px Breite (`lg`, `UiTable` mit `stacked-until="lg"`), vorher ab 640 px (`sm`). Grund: Fünf Spalten mit Abzeichen sind am Tablet im Hochformat zu eng. Die anderen Listen (Buchungen, Kontakte, Anfragen) bleiben bei `sm`, weil sie keine eigene Karte haben und ihre Zellen nur untereinander stellen. Verworfen: die Grenze für alle Tabellen zu verschieben. Die Filter-Knöpfe bleiben ab `sm` wie bisher.
+
+Das Abzeichen „Mangel“ (unter Mindest- oder Sollmenge) stand in der Spalte „Ort“; es steht jetzt unter „Zustand“, neben „ausgemustert“. In der Karte stand es schon neben dem Zustand.
+
+## 2026-12-02 · Web-App auf Android installierbar
+
+Stocks ließ sich auf Android nicht als App installieren: Das Manifest war in Ordnung, aber der Service Worker wurde nur beim Einschalten von Push registriert und hatte keinen `fetch`-Handler. Chrome, Edge und Samsung Internet bieten „App installieren“ erst mit einem Worker an, der die Seite steuert. Jetzt registriert jede Seite (auch Gäste, Kiosk, Verleihseite) `/sw.js` mit dem Scope `/`; der Worker holt Seitenaufrufe weiter aus dem Netz und zeigt ohne Netz nur einen kurzen Hinweis statt der Fehlerseite des Browsers. Weiterhin kein Cache und kein Offline-Betrieb. Die Manifeste von Stocks und Kiosk haben eine feste `id` (= `start_url`), damit eine installierte App erhalten bleibt, wenn sich die Startadresse einmal ändert.
+
+## 2026-12-02 · Anzahl je Etikett beim Sammeldruck
+
+Wunsch von Maurice: Bei „Einzeln“ (z. B. Box und Inhalt) soll jedes angekreuzte Etikett seine eigene Anzahl haben. Einzelheiten in [LABELS.md](LABELS.md#drucken).
+
+**Anzahl in jeder Zeile, gemeinsames Feld weg:** Jede Zeile der Liste hat einen Zähler (1 bis 100, Start 1); ihn zu ändern kreuzt die Zeile an. Im Modus „Einzeln“ ist „Anzahl je Etikett“ ausgeblendet, bei „Alle drucken“ und einem einzelnen Etikett gilt es wie bisher. Verworfen: das gemeinsame Feld als Startwert neuer Zeilen (zwei Stellen für dieselbe Zahl). Technisch trägt jedes Etikett seine Anzahl (`PrintLabel.copies`); Papier, PDF und Niimbot-Direktdruck nutzen sie, sonst gilt die gemeinsame Zahl. Das Bild für die Niimbot-App bleibt eines je Etikett.
+
+## 2026-12-02 · Angenommene Anfragen 3 Monate nach der Buchung löschen
+
+Frage aus dem Review: Angenommene Anfragen blieben mit Name, E-Mail und Telefon des Gastes für immer stehen. Maurice: die Daten bleiben als Nachweis zur Buchung, die Datenschutzerklärung sagt das, und nach 3 Monaten werden sie gelöscht. `catalog:prune` löscht eine angenommene Anfrage 3 Monate nach dem Ende ihrer Buchung (zurück oder storniert) bzw., wenn es die Buchung nicht mehr gibt, 3 Monate nach der Entscheidung. Die Buchung behält ihre Notiz „Aus Anfrage A-…“, nur der Link entfällt. Verworfen: nur auf Anfrage löschen (DSGVO verlangt eine Frist) und E-Mail und Telefon beim Löschen des Kontakts entfernen (Vorschlag, nicht gewünscht).
+
+## 2026-12-01 · Positionen nachträglich ändern
+
+Antworten von Maurice (Übergabe `handoffs/buchung-bearbeiten-teilausgabe-2026-12-01.md`, Entwurf `entwuerfe/buchung-bearbeiten-entwurf.html` in den Projektdateien). Einzelheiten in [LOANS.md](LOANS.md#buchungen-und-positionen).
+
+**Positionen auch unter „Bearbeiten“** (Entscheidungskarte): Die Karte „Positionen“ der Buchung steht unter dem Formular, als gemeinsame Komponente. Änderungen gelten sofort wie auf der Buchung. Verworfen: nur ein Hinweis im Formular.
+
+**Nach der Ausgabe kommt Neues als Rest dazu** und geht über die vorhandene Nachausgabe raus (Materialliste „Nachtrag“, beide unterschreiben, kein neuer Vertrag). Ausgegebene Zeilen bleiben, wie sie unterschrieben sind; weniger nur über die Rückgabe. Mehr Stück eines ausgegebenen Mengenartikels werden eine eigene Rest-Zeile. Bis zum Rückgabetermin, danach erst verlängern. Verworfen: zweite Buchung in derselben Veranstaltung (bisheriger Weg).
+
+**Änderungsprotokoll:** Hinzufügen, Menge, Entfernen, Ausbuchen und „Streichen“ schreiben einen Eintrag „Positionen: alt → neu“ an der Buchung (`AuditRecorder`, Ereignis „Geändert“). Die Positionen selbst werden nicht auditiert (zu viele technische Felder).
+
+**Keine Nachricht an den Entleiher** bei geänderten Positionen (Maurice). Die Verleihseite zeigt den Rest als „kommt noch“ (Annahme, nicht ausdrücklich bestätigt).
+
+**„Hinzufügen“ per Suche bei der Ausgabe** mit `loans.manage`, nicht am Kiosk (dort gibt es keine Suche von Gegenständen).
+
+## 2026-12-01 · Anzahl für Mengenartikel im Inhalt einer Box bei der Ausgabe
+
+Rückmeldung von Maurice: Bei der Ausgabe ließ sich bei Mengenartikeln die Stückzahl nicht bestimmen, gemeint waren Stücke im Inhalt einer Box, auch in Boxen in Boxen (Übergabe in den Projektdateien, `handoffs/buchung-bearbeiten-teilausgabe-2026-12-01.md`).
+
+**Mengenzeilen im Inhalt einer Box bekommen „Anzahl ausgeben … von n in der Box“** (1 bis n). Die übrigen Stücke bleiben hier und kommen beim Abschluss aus der Box, wie ein Teil ohne Haken. Gespeichert wird die gewählte Anzahl (`loan_items.issue_quantity`), nicht der Rest: Der Inhalt wird bis zum Abschluss mit der Box abgeglichen, eine gewählte Anzahl bleibt so gültig, auch wenn jemand nachpackt. Verworfen: den Rest als eigene Position abteilen wie bei einer Mengen-Position (die Stücke liegen physisch in der Box und könnten nicht später mitgehen).
+
+**Was hierbleibt, kommt an den Platz der äußersten Box, die mitgeht**, nicht mehr an den Platz der Box, in der es lag. Vorher landete ein Teil ohne Haken aus einer Box in einer Box in der äußeren Box, die mit ausgegeben wurde, ohne in der Buchung zu stehen. Was in einer Box liegt, die selbst hierbleibt, geht mit ihr und wird nicht einzeln umgelagert.
+
+**Die Verfügbarkeit zählt bis zum Abschluss die ganze Menge der Box**; erst der Abschluss gibt die übrigen Stücke frei. Verworfen: Rest schon beim Abhaken freigeben (die Box kann sich bis zum Abschluss noch ändern).
+
+**Das Feld der Mengen-Position heißt jetzt auch „Anzahl ausgeben … von n gebucht“.**
+
+## 2026-12-01 · Review Duplizieren: Sperren, Fotos nach dem Speichern, Löschen fragt die Module
+
+Review nach dem Merge (`reviews/review-duplizieren-2026-12-01.md` in den Projektdateien). Selbst entschieden, da Review-Korrekturen kein „Los“ brauchen:
+
+- **Bestandszeilen werden für Änderungen gesperrt gelesen** (`ItemStock::for(..., lock: true)` in `StockBook`). Grund: Unter MySQL liest eine Transaktion ohne Sperre ihren alten Schnappschuss; zwei gleichzeitige Kopien aus dem Eingang hätten Stücke erfunden. Verworfen: alle Mengenartikel vorab sperren (deckt die Mehrfachaktion nicht).
+- **Fotos der Kopien erst nach dem Speichern** (`DuplicateItem::copyPhotos`). Grund: kein Datei-Müll nach einem Abbruch, die Sperre der Artikelnummern hält nur so lange wie die Zeilen. Folge: Fällt der Speicher dabei aus, bleiben die Kopien ohne Fotos, die Meldung sagt es. Verworfen: Fotos in der Transaktion und Dateien beim Fehler löschen (hält die Nummernsperre weiter lang).
+- **Nummerieren sperrt den Namen ohne Zahl bis zum Speichern** (`ItemNames::locked`, Cache-Sperre). Verworfen: eindeutiger Index auf Namen (gleiche Namen sind erlaubt).
+- **Löschen fragt die Module** (`ItemInfoProvider::usedBy`): Ein Gegenstand in einem Verleih, auch im Entwurf, wird nur ausgemustert. Vorher brach das Löschen am Fremdschlüssel mit einem Fehler ab.
+- **Häkchen in der Liste mit jedem Recht der Leiste**, nicht nur mit `labels.print`. **Filter oder Suche leeren die Auswahl**, damit Ausmustern und Löschen nichts Unsichtbares treffen.
+- **Zahl am Namensende ohne Geschwister gehört zum Namen** (Maurice, Entscheidungskarte): „iPhone 12“ dupliziert wird „iPhone 12 1“, „iPhone 12 2“; gibt es schon nummerierte Stücke auf dem Stamm, wird weitergezählt. Verworfen: Haken bei Zahl am Ende standardmäßig aus; alles lassen.
+- In der Mehrfachaktion zählt „nichts zu tun“ als übersprungen, Inhalt kommt beim Ausmustern vor seiner Box, ein Gegenstand in einer mitgewählten Box wird nicht doppelt dupliziert.
+
+## 2026-12-01 · Duplizieren und Mehrfachaktionen in der Liste
+
+Antworten von Maurice auf die Rückfragen und den Entwurf (Übergabe in den Projektdateien, `stocks-kontext/artefakte/duplizieren-uebergabe.md`). Einzelheiten in [INVENTORY.md](INVENTORY.md#duplizieren).
+
+**Duplizieren am Gegenstand und per Mehrfachauswahl in der Liste**; die Liste bekommt dazu weitere Aktionen für die Auswahl (Umlagern, Kategorie, Zustand, Kein Etikett nötig, Ausmustern, Löschen). Mengenartikel lassen sich nicht duplizieren (eine Nummer, Bestand je Stelle; mehr Stück kommen über Nachbuchen).
+
+**Das Original wird „Name 1“, die Kopien bekommen die freien Zahlen, Lücken zuerst** (Maurice: „Lücken auffüllen“). Ausgemusterte geben ihre Zahl frei. Hat das Original schon eine Zahl, bleibt sein Name. Gleiche Regel bei „Anzahl gleicher Stücke“ im Erfassen. Verworfen: immer nach der höchsten Zahl weiterzählen.
+
+**Zustand wie das Original, ohne Zustandsverlauf**; der Dialog sagt das. **Übernommene Bestandteile gelten als geprüft.**
+
+**Zu wenig im Eingang sperrt**, mit dem Knopf „Trotzdem erstellen, Sollmenge festlegen“: Die Kopie bekommt, was da ist, und eine Sollmenge, „Auffüllen“ holt den Rest. Verworfen: still mit weniger anlegen.
+
+**Kein Etikettendruck danach**; die Kopien zeigen „Etikett fehlt“. **Grenze 200 neue Gegenstände**, Mengenartikel zählen nicht mit.
+
+**Mehrfachaktionen überspringen, was nicht geht, und nennen es**; Duplizieren ist alles oder nichts (Annahme). Gebuchtes wird beim Ausmustern und bei „defekt“ übersprungen statt nachzufragen (das fragt die Seite des Gegenstands). **Keine neue Spalte für die Herkunft einer Kopie**, sie steht als „Kopie von <Nummer>“ im Verlauf (Annahme).
+
+## 2026-12-01 · Box und Eintrag im Warenkorb: die Zeile kommt obendrauf
+
+Wunsch von Maurice: Kollisionen im Warenkorb direkt erkennen und sichtbar umrechnen. Konzept vorher von einem eigenen Agenten durchdacht (`handoffs/catalog-warenkorb-umrechnen-2026-12-01.md` in den Projektdateien), Antworten von Maurice:
+
+- **Die Menge einer Zeile kommt immer zum Inhalt gewählter Boxen dazu** (Box mit 12 plus 5 = 17, Box mit 1 plus 300 = 301). Der Warenkorb zeigt die Summe und die Aufteilung. Verworfen: die Zeile als Gesamtmenge lesen (Fables Vorschlag) oder auf den Inhalt der Box anheben.
+- **Einzeln gewählte Teile einer Box zählen genauso mit** („Insgesamt 305: 5 aus „Partybox“, 300 einzeln.“).
+- **Die Zeile bleibt oben auf eigener Ebene**, unter der Box stehen nur ihre Teile.
+- **Ganze Box statt Teile:** Box mit 300 Bechern, 6 daraus plus 300 über die Zeile: die ganze Box wird gebucht, 6 aus dem übrigen Bestand, aber nur wenn nur dieser Artikel in der Box liegt; sonst werden die Stücke gebucht. Verworfen: immer die ganze Box (brächte ungefragt anderes mit) und nie (die Box würde nur angebrochen).
+- Gespeichert wird weiter die Menge der Zeile, die Aufteilung rechnet `SelectionCheck` jedes Mal neu; keine Spalte, keine Migration. Dabei behoben: Box in gewählter Box zählte ihren Bestand doppelt, eine als Teil gewählte Box zählte im Warenkorb nicht als Box, Teil und Zeile konnten dasselbe Stück zweimal planen, und im Verleih zählte der Bestand einer gebuchten Box nicht, sobald die Buchung denselben Mengenartikel auch einzeln hatte.
+
+## 2026-12-01 · Storno des Entwurfs einer Anfrage meldet sich beim Gast
+
+Fehler von Maurice: Wurde eine Anfrage angenommen und ihr Entwurf dann storniert, bekam der Gast keine Mail (ein Entwurf hat keine Verleihseite, also schickt der Verleih nichts). Jetzt wird die Anfrage dabei „abgelehnt“ mit dem Grund der Stornierung, und der Gast bekommt die bekannte Mail der Ablehnung, genau einmal. Eine bestätigte Buchung meldet sich wie bisher selbst. Verworfen: „Buchung storniert“ an den Kontakt eines Entwurfs schicken (der Gast kennt keine Buchung, nur seine Anfrage).
+
+## 2026-12-01 · Warenkorb rechts, Boxen und ihr Inhalt im Verleih
+
+Wünsche und Antworten von Maurice; Randfälle vorher von einem eigenen Agenten untersucht (Übergabe in den Projektdateien, `handoffs/catalog-randfaelle-box-2026-12-01.md`). Einzelheiten in [CATALOG.md](CATALOG.md#boxen-und-inhalt).
+
+**Freigegebener Inhalt einer Box ist ein eigener Eintrag.** Vorher waren solche Gegenstände unsichtbar, obwohl sie freigegeben waren. Verworfen: unsichtbar lassen und nur am Gegenstand „Offline“ zeigen.
+
+**Eine Box mit verliehenem Teil bleibt frei** (Maurice: „es kann ja noch der Rest von der Box verliehen werden“), mit Hinweis „Teilweise verliehen“. Verworfen: Box für Gäste als belegt.
+
+**Box und Teil in einer Auswahl: die Box gewinnt**, der Teil steht unter ihr; beim Annehmen nie doppelt gebucht, Boxen zuerst (vorher konnte die Box ganz aus dem Entwurf fallen). Verworfen: Weitergehen sperren.
+
+**Einzelne Teile aus einer Box wählen**, nur bei „Inhalt öffentlich“; Bestandteile gehen immer komplett mit; die eigenen Bestandteile der Box nur mit der ganzen Box (Annahme). Ohne neue Spalte: der Teil wird als Gegenstand mit „(aus „Box“)“ im Namen gespeichert.
+
+**Mengenartikel in einer gebuchten Box zählen ab der Bestätigung als belegt** (`Availability`, gilt für den ganzen Verleih); vorher erst ab „Vorbereiten“ der Ausgabe, dazwischen ließ sich überbuchen.
+
+**Vermisste Einzelstücke stehen nicht im Katalog.**
+
+**Der Warenkorb speichert nur Kennung, Name und Menge**; Bild, frei und Hinweise kommen bei jeder Änderung frisch vom Server (`/auswahl`), weil die Bildlinks nach 60 Minuten ablaufen und Kennungen von Gruppen wechseln können. Verworfen: `localStorage` mit Ablauf (der Warenkorb bleibt je Tab).
+
+## 2026-12-01 · Anfrage als Warenkorb in zwei Schritten
+
+Wunsch von Maurice: wie in einem Shop zuerst sehen, was man gewählt hat, dann die Anfrage stellen. Der Knopf der Leiste heißt „Warenkorb“; die Seite `/anfrage` hat zwei Schritte (Warenkorb, Deine Angaben) ohne neue Route, die Auswahl bleibt im Browser. Verworfen: eigene Route je Schritt (der Server prüft ohnehin alles beim Senden, eine zweite Seite brächte nur einen weiteren Ladevorgang).
+
+## 2026-12-01 · Öffentliche Seite aus dem Dashboard, Freigabe per Schalter
+
+Wunsch von Maurice: aus dem Dashboard zum öffentlichen Verleih kommen und einen Gegenstand direkt öffentlich oder für FSR freigeben.
+
+**Die Namen der Portale in der Kachel sind Links, angemeldete Mitglieder brauchen das FSR-Passwort nicht.** Grund: wer angemeldet ist, sieht in Stocks ohnehin mehr als das Portal zeigt. Verworfen: eigene Seite „Vorschau“ im Bereich der Mitglieder.
+
+**Auf der Seite des Gegenstands je Portal eine Zeile wie in der Kachel des Dashboards** (Abzeichen „Online“ / „Offline“, Knopf „Einschalten“ / „Ausschalten“; zuerst waren es zwei Knöpfe, deren Zustand Maurice nicht erkennen konnte); ein Klick schaltet ein Portal um und lässt das andere, über denselben Endpunkt wie „Freigabe setzen“ der Liste (Protokoll je Gegenstand). Verworfen: Umweg über das Formular.
+
+## 2026-12-01 · Öffentliche Seite (Phase 6)
+
+Alle Annahmen der Übergabe hat Maurice am 01.12. bestätigt; Einzelheiten in [CATALOG.md](CATALOG.md).
+
+**Eigenes Modul `catalog`, braucht den Verleih.** Die Startseite für Gäste kommt über den neuen Erweiterungspunkt `GuestHome`, damit der Kern kein Modul kennt. Angemeldete kommen auf `/` zum Dashboard; ohne Modul führt `/` zur Anmeldung. Verworfen: Startseite im Kern mit Prüfung auf das Modul.
+
+**Freigabe als zwei Spalten am Gegenstand im Kern** (`catalog_public`, `catalog_councils`), gepflegt im Formular, in „Erfassen“ und für mehrere in der Liste. Grund: Filter und Formular des Kerns brauchen sie ohne Join; ohne Modul ignoriert `ItemInput` sie. Verworfen: eigene Tabelle im Modul.
+
+**Gleiche Einzelstücke sind ein Eintrag** (gleicher Name ohne Groß- und Kleinschreibung, gleiche Kategorie). Mengenartikel und Boxen sind je ein Eintrag. Gegenstände in Boxen stehen nicht einzeln im Katalog, die Box zeigt sie (auch verschachtelt, Wunsch von Maurice). Verworfen: eigene „Katalogartikel“ zum Pflegen (doppelte Arbeit).
+
+**Auswahl im Browser** (`sessionStorage` je Portal) statt Warenkorb auf dem Server. Grund: keine Sitzung und keine Daten, solange niemand etwas sendet.
+
+**Passwort für Fachschaftsräte als Hash in den Einstellungen, gilt je Browser-Sitzung höchstens 24 Stunden** und endet, wenn sich das Passwort ändert. Verworfen: Konten für Fachschaftsräte (zu viel Pflege für ein gemeinsames Passwort).
+
+**Spamschutz ohne Dritte:** verstecktes Feld, Mindestzeit, Grenzen je Adresse und E-Mail, Bestätigung per Mail. Die harten Grenzen zählen nur gesendete Anfragen, nicht Tippfehler. Verworfen: Captcha-Dienste (Daten an Dritte).
+
+**Anfragen blockieren nichts.** Erst „Annehmen“ macht einen Entwurf, erst „Bestätigen“ reserviert. Nicht freie Positionen dürfen angefragt werden; beim Annehmen nimmt Stocks zuerst freie Stücke, den Rest meldet es als Warnung. Kontakte werden über die E-Mail gefunden, sonst angelegt.
+
+**Link der Anfrage statt Konto:** ein Token (nur als Hash gespeichert) bestätigt, zeigt den Stand und führt nach der Bestätigung der Buchung zur Verleihseite. Die Ablehnungsmail hat keinen Link, weil der Token nicht wiederherstellbar ist; der Link der ersten Mail zeigt die Begründung. Verworfen: neuen Token bei Ablehnung (zwei gültige Links).
+
+**Fachschaften unter Fachschaftsräten** (`faculties`), ein Kontakt hat eine Fachschaft und damit ihren Rat. Vertrag und Dokumente zeigen weiter den Fachschaftsrat. Die Pflege zog von Verwaltung › Einstellungen › Verleih nach Verleih › Fachschaften, weil sie zu den Kontakten gehört.
+
+**„Aus Anfrage …“ mit Link an der Buchung** (Wunsch von Maurice): über den Erweiterungspunkt `LoanOrigins` des Verleihs, in den sich das Modul `catalog` einträgt; der Verleih kennt das Modul nicht. Die Notiz des Entwurfs nennt die Anfrage zusätzlich.
+
+**FSR-Passwort mindestens 8 Zeichen** (Entscheidung von Maurice), Versuche 5 je Minute und Adresse und 100 je Stunde insgesamt.
+
+**Unbestätigte und abgelehnte Anfragen werden nach 30 Tagen gelöscht** (`catalog:prune`, einstellbar), angenommene bleiben bei ihrer Buchung.
+
+## 2026-12-01 · Offene Fragen geklärt, Aufräumen
+
+**„Erinnerung senden“ von Hand erzwingt die E-Mail** (Entscheidung von Maurice): Schickt ein Mitglied eine Nachricht von Hand, geht die E-Mail an den Entleiher, auch wenn er sie auf der Verleihseite abgeschaltet hat (`LoanEventNotification::forcesMail()`). Push folgt weiter seinen Einstellungen. Das Fenster sagt das ausdrücklich; ohne E-Mail-Adresse warnt es, dass nur Push rausgeht. Automatische Erinnerungen folgen weiter den Einstellungen. Grund: Wer von Hand schickt, will, dass es ankommt. Verworfen: auch Push erzwingen; Einstellung immer beachten (dann käme beim Knopfdruck nichts an).
+
+**Abholort:** Es gilt, was in den Einstellungen unter `loans.pickup_place` steht (leer: Anschrift der Organisation). Keine weitere Logik.
+
+**Tabellen-Import gestrichen** (Entscheidung von Maurice): Der Import aus einer Tabelle (Phase 1) kommt nicht. Gegenstände kommen über „Erfassen“ ins System.
+
+**Push-Test auf echten Geräten bleibt auf der Warteliste.** Push ist gebaut und automatisch getestet; der Test am iPhone, Android und PC folgt später.
+
+**Keine SMS, vorerst** (Entscheidung von Maurice): Nachrichten gehen per E-Mail und Push. SMS ist Future Work und kommt vielleicht irgendwann; der Kern (`NotificationEvents`, `StocksNotification`) ist darauf vorbereitet, einen weiteren Kanal aufzunehmen.
+
+**Neue Dev-Adresse `dev.stocks.fsr5.de`** statt `stocks-dev.proxy.sntg.eu` (Workflow `deploy-dev.yml`, `DEPLOY.md`). Runner-Gruppe und Label `stocks-dev` bleiben.
+
+**Paketnamen `fsr5-fhaachen/stocks`** (Composer) und `@fsr5-fhaachen/stocks` (npm) statt eines persönlichen Namens.
+
+## 2026-11-28 · Boxen immer zum Aufklappen, kein Schalter „Nach Boxen“
+
+**Der Schalter „Nach Boxen gruppieren“ entfällt** (Entscheidung von Maurice): Boxen sind in der Liste immer zugeklappt und laden ihren Inhalt beim Aufklappen, auch mit Suche und Filtern (vorher war die Liste dann flach und „Art: Boxen“ zeigte keinen Inhalt). Ohne Suche und Filter steht der Inhalt nur unter seiner Box. Ersetzt die Einträge vom 23.11. und 26.11. (Schalter, Cookie).
+
+## 2026-11-28 · Nachbuchen in „Erfassen“, Seite „Mengenartikel“
+
+**„Wareneingang“ gibt es nicht mehr** (Entscheidung von Maurice): Der Name klang nach allem, was ankommt, galt aber nur für Mengenartikel. Neue Stücke eines vorhandenen Mengenartikels bucht man jetzt in „Erfassen“ („Mengenartikel nachbuchen“, Suche auch nach Name); die Seite heißt „Mengenartikel“ und zeigt, was im Eingang liegt und was unter Mindest- oder Sollmenge ist. Legt man einen Mengenartikel neu an, den es nach Barcode oder Name schon gibt, bietet „Erfassen“ das Nachbuchen an. Verworfen: umbenennen in „Mengen einbuchen“ (zwei Orte zum Erfassen), „Wareneingang für alles“ (zweiter Weg für Einzelstücke neben „Erfassen“).
+
+## 2026-11-28 · Zahlenfelder und Abhaken für Finger
+
+**Zahlen werden mit „−“ und „+“ eingegeben, überall** (Entscheidungen von Maurice): Kleine Zahlenfelder mit Browser-Pfeilen, rechts an den Rand gedrückt, sind am Handy und Tablet kaum zu treffen. Dafür gibt es wiederverwendbare Bausteine in `resources/js/components/ui`:
+
+- **`UiStepper`**: Zahl mit „−“ und „+“ (mindestens 44 Pixel, mit der Maus kleiner: `[@media(pointer:fine)]`, nicht nach Bildschirmbreite, damit Tablets groß bleiben), tippen geht auch (Ziffernblock), gedrückt halten wiederholt. `v-model` folgt jedem Schritt, `@commit` kommt erst, wenn die Zahl ruht: Seiten, die jede Änderung an den Server schicken, senden so eine Anfrage für mehrere Tipper.
+- **`UiCheckRow`**: Zeile zum Abhaken von Unterpunkten, der ganze Text ist die Tippfläche; Aktionen (Slot `actions`) rutschen am Handy unter den Text statt ihn zu quetschen.
+- **`UiToggleButton`**: Knopf, der gedrückt bleibt (z. B. „fehlt“).
+- **`UiHelpButton`**: „?“ oben rechts in einer Karte (Slot `help` von `UiCard`), öffnet ein Fenster mit Symbol, Name und Zweck jedes Knopfs und Symbols (zuerst: Inhalt einer Box). Symbol-Knöpfe ohne Text tragen dazu `title` für den Mauszeiger.
+
+**Eine Bedeutung je Farbe** (Entscheidungen von Maurice): `UiNote` (Symbol und Text) mit `tone`, im Verleih überall gleich. **Rot** (`danger`): Mangel, Schaden, Verlust oder etwas, das nicht geht (Kollision); auch ein Mangel, der schon bei der Ausgabe vermerkt wurde („Mangel ist Mangel“, der Text sagt „bei der Ausgabe“). **Gelb** (`warning`): Hinweis ohne Schaden (ungeprüft, bleibt hier, Kontrolle per Pack-PIN, fehlte schon bei der Ausgabe). **Grün** (`success`): erledigt. Abzeichen „fehlt“ an Bestandteilen sind rot. Formularfehler bleiben am Feld. Verworfen: Farbe nach Haftung (Ausgabe gelb, Rückgabe rot), weil dieselbe Sache sonst zwei Farben hat.
+
+Gilt auch für Verwaltung und Etiketten (Entscheidung von Maurice), nicht nur für Zählstellen. Bestandteile mit Menge 1 bekommen nur den Schalter „fehlt“, mehrere „fehlt etwas“ mit Stepper. Verworfen: Zahlenfelder behalten und nur vergrößern (Pfeile bleiben winzig, am Handy fehlen sie ganz).
+
+## 2026-11-28 · Bestand von Mengenartikeln je Stelle
+
+**Ein Mengenartikel hat keinen Ort mehr, sein Bestand liegt je Stelle** (Entscheidungen von Maurice, Testrunde 27.11.2026 Punkt 1). Tabelle `item_stocks`: je Gegenstand und Stelle (Standort `L<id>`, Box `B<id>` oder virtuelles Fach „Eingang“ `IN`) eine Menge und eine optionale Sollmenge. `items.quantity` ist der ganze Bestand: Summe der Stellen plus ausgegeben, vermisst und zurück, aber noch nicht eingeräumt. Alle Mengenänderungen laufen durch `StockBook` (sperrt die Zeile des Gegenstands, schreibt den Bewegungsverlauf). Grund: Kabel in drei Kisten waren drei Gegenstände mit drei Nummern; jetzt ist es einer mit einer Nummer, der an drei Stellen liegt. Verworfen: Abteilen behalten.
+
+- **Abteilen und Zurückbuchen entfallen ganz** (`MergeItem`, Bewegung `split`/`merge` nur noch im alten Verlauf). Die Migration (`StockMigration`) führt bestehende Teile zusammen: Wurzel ist der Ursprung, ist er ausgemustert, der älteste aktive Teil (behält seine Nummer); die übrigen werden als „zusammengeführt“ ausgemustert, `merged_into_id` zeigt auf die Wurzel, ihr Scan führt dorthin (Entscheidung von Maurice).
+- **Stammplatz ist nur ein Vorschlag** (Entscheidung von Maurice): fürs Einräumen nach dem Verleih und später fürs Auffüllen.
+- **Buchung reserviert nur eine Anzahl, abgezogen wird bei der Ausgabe** (Entscheidung von Maurice), von der gewählten Stelle (`loan_items.source_key`) oder der einzigen. Umlagern von Stücken fragt deshalb nicht mehr nach, wenn eine Buchung damit rechnet.
+- **Einräumen nach dem Verleih: der Scan entscheidet die Stelle** (Entscheidung von Maurice); vorgeschlagen wird die Stelle, von der die Stücke kamen, sonst der Stammplatz. Zurück, aber noch nicht eingeräumt, darf gleich wieder ausgegeben werden: die Ausgabe räumt diese Stücke dann an der Quelle ein. Gefundene vermisste Stücke landen im Eingang.
+- **Ganz verbraucht heißt nicht ausgemustert**: ein Mengenartikel mit 0 Stück bleibt, damit er wieder aufgefüllt werden kann. Ausmustern als Ganzes geht weiter über „Ausmustern“ ohne Menge.
+- **Das Formular ändert die Menge nicht mehr**; sie folgt den Stellen (Wareneingang, „+“ aus dem Eingang, Verbraucht, Ausmustern). Ein eigenes Zählen gibt es nicht (Entscheidung von Maurice): ein falsch erfasster Bestand wird über Ausmustern oder Wareneingang korrigiert.
+
 ## 2026-11-27 · Barcode der Verpackung beim Erfassen
 
 **Nur kostenlose Quellen, UPCitemdb zuerst** (Entscheidungen von Maurice): UPCitemdb (Free-Plan) kennt Technik am besten, Open Food Facts und Open Products Facts eher Verbrauchsmaterial. Verworfen: EAN-Search (bezahlt, ohne Produktbilder), Go-UPC und Barcode Lookup (bezahlt).
@@ -150,11 +394,11 @@ Gehört zu Phase 5, keine neue Phase. Entscheidungen von Maurice vom 15.11. und 
 
 **Chat-Nachrichten gebündelt** (eine Benachrichtigung je 15 Minuten und Seite, solange nichts gelesen wurde), über einen Cache-Schlüssel, den das Lesen löscht.
 
-**Abholort als Einstellung** (`loans.pickup_place`, leer: Anschrift der Organisation), **Zusatztexte je Nachricht** statt frei gestalteter Mails. Offen bei Maurice: Abholort und Wortlaut prüfen, SMS (Frage 6 des Gesamtplans, frühestens Phase 7).
+**Abholort als Einstellung** (`loans.pickup_place`, leer: Anschrift der Organisation), **Zusatztexte je Nachricht** statt frei gestalteter Mails. Abholort und SMS entschieden am 01.12.2026 (siehe dort).
 
 **Kein Webpush ohne Paketquelle in der Entwicklungsumgebung:** Packagist war aus der Cloud nicht erreichbar; `composer.lock` wurde aus den Quellen auf GitHub mit denselben Adressen wie bei Packagist erzeugt (9 neue Pakete, keine bestehenden geändert). `php-http/discovery` bringt ein Composer-Plugin mit, das in `allow-plugins` abgeschaltet ist; es wird nicht gebraucht.
 
-**Ergebnis des Push-Tests auf echten Geräten:** offen. Maurice prüft auf stocks-dev iPhone (vom Home-Bildschirm), Android und PC (Profil › „Push auf diesem Gerät einschalten“, „Testbenachrichtigung senden“). Ergebnis hier eintragen.
+**Ergebnis des Push-Tests auf echten Geräten:** auf der Warteliste (01.12.2026). Geprüft wird auf der Dev-Instanz iPhone (vom Home-Bildschirm), Android und PC (Profil › „Push auf diesem Gerät einschalten“, „Testbenachrichtigung senden“). Ergebnis hier eintragen.
 
 ## 2026-11-12 · Review von Phase 3 und 4
 

@@ -1,0 +1,16 @@
+{
+  "key": "catalog",
+  "name": "Öffentliche Seite",
+  "description": "Startseite für Gäste, Katalog mit Fotos und freien Zeiten, Anfragen von außen (öffentlich und für Fachschaftsräte mit Passwort). Braucht den Verleih.",
+  "version": "0.1.0",
+  "provider": "Modules\\Catalog\\CatalogServiceProvider",
+  "requires": ["loans"],
+  "permissions": {
+    "catalog.manage": "Öffentliche Seite ein- und ausschalten, FSR-Passwort und Texte ändern",
+    "catalog.requests": "Anfragen der öffentlichen Seite sehen, annehmen und ablehnen"
+  },
+  "start_roles": {
+    "Vorstand": ["catalog.manage", "catalog.requests"],
+    "FSR-Mitglied": ["catalog.requests"]
+  }
+}

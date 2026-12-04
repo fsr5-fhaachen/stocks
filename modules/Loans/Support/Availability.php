@@ -4,6 +4,7 @@ namespace Modules\Loans\Support;
 
 use App\Enums\ItemKind;
 use App\Models\Item;
+use App\Models\ItemStock;
 use App\Support\Settings;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -23,12 +24,15 @@ use Modules\Loans\Models\LoanItem;
  * An item is taken in a time if a confirmed or issued loan holds it in an overlapping time:
  * - directly, or through a box it lies in (a booked box takes its whole contents),
  * - a bulk item counts its quantity: free is the stock minus the quantities of overlapping loans
- *   and minus the pieces still missing after a return (a bulk item is never split for a loan),
+ *   and minus the pieces still missing after a return (a bulk item is never split for a loan);
+ *   its pieces lying in a booked box count as taken from the confirmation on (until the issue
+ *   gives the box rows of its contents, which then count instead),
  * - an overdue loan holds its items until they are back, so it overlaps every later time,
  * - between two loans the setting "loans.buffer_hours" stays free.
  *
  * Drafts reserve nothing; they are reported as "Vormerkung". A box whose single item is booked
- * elsewhere can be booked with a hint (it is incomplete then).
+ * elsewhere can be booked with a hint (it is incomplete then, "incomplete" in the check; the
+ * catalog treats such a box as taken).
  */
 class Availability
 {
@@ -66,18 +70,36 @@ class Availability
     }
 
     /**
-     * Check every position of a loan for its time.
+     * Check every position of a loan for its time; of an issued loan its rest, from now on.
      *
-     * @return array<int, array{problem: string|null, conflicts: list<array<string, mixed>>, drafts: list<array<string, mixed>>, hints: list<string>, free: int|null, next_free: string|null, blocked: bool}> by loan item id
+     * @return array<int, array{problem: string|null, conflicts: list<array<string, mixed>>, drafts: list<array<string, mixed>>, hints: list<string>, free: int|null, next_free: string|null, blocked: bool, incomplete: bool}> by loan item id
      */
     public function forLoan(Loan $loan): array
     {
+        // an issued loan: only its rest, which reserves from now on
+        $issued = $loan->status === LoanStatus::Issued;
+        $from = $issued ? now()->max($loan->pickup_at) : $loan->pickup_at;
         $result = [];
-        foreach ($loan->positions()->with('item.condition')->get() as $position) {
-            $result[$position->id] = $this->check($position->item, $position->quantity, $loan->pickup_at, $loan->return_at, $loan);
+        foreach ($loan->positions()->when($issued, fn ($query) => $query->whereNull('issued_at'))->with('item.condition')->get() as $position) {
+            $held = $issued ? $this->heldBy($loan, $position->item, $position->id) : 0;
+            $result[$position->id] = $this->check($position->item, $position->quantity + $held, $from, $loan->return_at, $loan);
         }
 
         return $result;
+    }
+
+    /**
+     * Pieces of a bulk item an issued loan holds beside one of its positions: what is out and not
+     * back (in boxes too) and its other rests. check() leaves the loan out, so a rest adds these.
+     */
+    public function heldBy(Loan $loan, Item $item, ?int $exceptRowId = null): int
+    {
+        if (! $item->isBulk()) {
+            return 0;
+        }
+
+        return (int) $loan->loanItems()->where('item_id', $item->id)->whereNull('returned_at')
+            ->when($exceptRowId, fn ($query) => $query->whereKeyNot($exceptRowId))->sum('quantity');
     }
 
     /**
@@ -107,24 +129,27 @@ class Availability
      * "blocked" is true if the item can not be lent: not lendable at all ("problem"), held by another
      * loan ("conflicts"), or not enough of a bulk item left ("free"). "next_free" is the next start
      * time at which the same duration is free (null if unknown, e.g. while an overdue loan holds it).
+     * "incomplete" is true for a box of which something is booked elsewhere in the time.
      *
      * @param  Loan|null  $except  loan whose own positions do not count
-     * @return array{problem: string|null, conflicts: list<array<string, mixed>>, drafts: list<array<string, mixed>>, hints: list<string>, free: int|null, next_free: string|null, blocked: bool}
+     * @return array{problem: string|null, conflicts: list<array<string, mixed>>, drafts: list<array<string, mixed>>, hints: list<string>, free: int|null, next_free: string|null, blocked: bool, incomplete: bool}
      */
     public function check(Item $item, int $quantity, Carbon $from, Carbon $to, ?Loan $except = null): array
     {
         $problem = $this->problemOf($item);
         [$conflicts, $free] = $this->conflicts($item, $from, $to, $except);
         $blocked = $problem !== null || ! $this->isFree($item, $quantity, $conflicts, $free);
+        $bookedContents = $this->bookedContents($item, $from, $to, $except);
 
         return [
             'problem' => $problem,
             'conflicts' => collect($conflicts)->pluck('loan')->unique('id')->values()->all(),
             'drafts' => $this->drafts($item, $from, $to, $except),
-            'hints' => $this->hints($item, $from, $to, $except),
+            'hints' => $this->hints($item, $from, $to, $except, $bookedContents),
             'free' => $item->kind === ItemKind::Bulk ? max(0, $free) : null,
             'next_free' => $blocked && $problem === null ? $this->nextFree($item, $quantity, $from, $to, $except)?->toIso8601String() : null,
             'blocked' => $blocked,
+            'incomplete' => $bookedContents->isNotEmpty(),
         ];
     }
 
@@ -191,8 +216,53 @@ class Availability
         // missing after a return are not there
         $missing = LoanItem::where('item_id', $item->id)->stillMissing()->sum('missing_quantity');
         $booked = $rows->where('item_id', $item->id)->sum('quantity');
+        [$inBoxes, $boxRows] = $this->stockInBookedBoxes($item, $from, $to, $except);
+        $conflicts = [...$conflicts, ...$boxRows];
 
-        return [$conflicts, $item->quantity - (int) $missing - (int) $booked];
+        return [$conflicts, $item->quantity - (int) $missing - (int) $booked - $inBoxes];
+    }
+
+    /**
+     * Pieces of a bulk item that lie in boxes (also boxes in boxes) booked by other reserving
+     * loans in the time, and those rows (marked "stock", they take a quantity, not the item). A
+     * loan that already has the contents of its box as rows of the bulk item (child rows after
+     * "Vorbereiten") counts through those rows instead; a position of its own beside the box does
+     * not stop the box from counting.
+     *
+     * @return array{0: int, 1: list<array{row: LoanItem, loan: array<string, mixed>, stock: true}>}
+     */
+    private function stockInBookedBoxes(Item $item, Carbon $from, Carbon $to, ?Loan $except): array
+    {
+        $stocks = ItemStock::where('item_id', $item->id)->whereNotNull('container_id')->where('quantity', '>', 0)->get(['id', 'container_id', 'quantity']);
+        if ($stocks->isEmpty()) {
+            return [0, []];
+        }
+
+        // every box a stock lies in, with the boxes around it
+        $boxes = Item::whereIn('id', $stocks->pluck('container_id')->unique())->get(['id', 'container_id']);
+        $around = $this->boxesAroundAll($boxes);
+        $chains = $stocks->mapWithKeys(fn (ItemStock $stock) => [$stock->id => [$stock->container_id, ...($around[$stock->container_id] ?? [])]]);
+
+        $rows = $this->overlapping(LoanStatus::reserving(), $from, $to, $except)
+            ->whereIn('loan_items.item_id', $chains->flatten()->unique()->values()->all())
+            ->whereNotExists(fn ($own) => $own->selectRaw('1')->from('loan_items as own')
+                ->whereColumn('own.loan_id', 'loan_items.loan_id')
+                ->where('own.item_id', $item->id)
+                ->whereNotNull('own.parent_id'))
+            ->get();
+
+        $taken = 0;
+        $conflicts = [];
+        foreach ($rows->groupBy('loan_id') as $loanRows) {
+            $boxIds = $loanRows->pluck('item_id')->all();
+            $quantity = $stocks->filter(fn (ItemStock $stock) => array_intersect($chains[$stock->id], $boxIds) !== [])->sum('quantity');
+            if ($quantity > 0) {
+                $taken += $quantity;
+                $conflicts[] = ['row' => $loanRows->first(), 'loan' => $this->loanSummary($loanRows->first()->loan), 'stock' => true];
+            }
+        }
+
+        return [$taken, $conflicts];
     }
 
     /**
@@ -208,7 +278,7 @@ class Availability
         }
 
         foreach ($conflicts as $conflict) {
-            if ($conflict['row']->item_id !== $item->id) {
+            if ($conflict['row']->item_id !== $item->id && ! ($conflict['stock'] ?? false)) {
                 return false;
             }
         }
@@ -236,15 +306,11 @@ class Availability
      *
      * @return list<string>
      */
-    private function hints(Item $item, Carbon $from, Carbon $to, ?Loan $except): array
+    private function hints(Item $item, Carbon $from, Carbon $to, ?Loan $except, Collection $bookedContents): array
     {
         $hints = [];
-        if ($item->is_container) {
-            $contents = $this->contentsOf($item);
-            $rows = $contents === [] ? collect() : $this->overlapping(LoanStatus::reserving(), $from, $to, $except)->whereIn('loan_items.item_id', $contents)->with('item')->get();
-            foreach ($rows as $row) {
-                $hints[] = "Unvollständig: {$row->item->number} {$row->item->name} aus der Box ist in {$row->loan->number} gebucht.";
-            }
+        foreach ($bookedContents as $row) {
+            $hints[] = "Unvollständig: {$row->item->number} {$row->item->name} aus der Box ist in {$row->loan->number} gebucht.";
         }
 
         $unchecked = LoanItem::where('item_id', $item->id)->whereNotNull('returned_at')->whereNull('inspected_at')->with('loan')->first();
@@ -253,6 +319,19 @@ class Availability
         }
 
         return $hints;
+    }
+
+    /**
+     * Rows of other reserving loans that hold something of a box (boxes in it included) in the
+     * time; empty for an item that is no box.
+     *
+     * @return Collection<int, LoanItem>
+     */
+    private function bookedContents(Item $item, Carbon $from, Carbon $to, ?Loan $except): Collection
+    {
+        $contents = $item->is_container ? $this->contentsOf($item) : [];
+
+        return $contents === [] ? collect() : $this->overlapping(LoanStatus::reserving(), $from, $to, $except)->whereIn('loan_items.item_id', $contents)->with('item')->get();
     }
 
     /**

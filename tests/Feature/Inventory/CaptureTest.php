@@ -166,13 +166,13 @@ class CaptureTest extends TestCase
         {
             private int $calls = 0;
 
-            public function handle(User $actor, array $data, ItemCondition $condition, Location|Item|null $place, Location|Item|null $home, array $photos = [], ?ReservedNumber $reserved = null, array $photoSources = []): Item
+            public function handle(User $actor, array $data, ItemCondition $condition, Location|Item|null $place, Location|Item|null $home, array $photos = [], ?ReservedNumber $reserved = null, array $photoSources = [], ?string $note = null): Item
             {
                 if (++$this->calls === 3) {
                     throw ValidationException::withMessages(['name' => 'kaputt']);
                 }
 
-                return parent::handle($actor, $data, $condition, $place, $home, $photos, $reserved, $photoSources);
+                return parent::handle($actor, $data, $condition, $place, $home, $photos, $reserved, $photoSources, $note);
             }
         });
 
@@ -213,5 +213,20 @@ class CaptureTest extends TestCase
         $this->actingAs($this->userWithPermissions('inventory.view', 'inventory.edit'))->postJson('/inventory/capture', [
             'name' => 'Beamer', 'kind' => 'single', 'condition_id' => $this->conditionId('gut'),
         ])->assertUnprocessable()->assertJsonValidationErrors('capture_key');
+    }
+
+    public function test_an_item_without_label_gets_nothing_to_print(): void
+    {
+        $actor = $this->userWithPermissions('inventory.view', 'inventory.edit', 'labels.print');
+
+        $this->actingAs($actor)->postJson('/inventory/capture', [
+            'name' => 'XLR-Kabel', 'kind' => 'single', 'count' => 2, 'condition_id' => $this->conditionId('gut'), 'no_label' => true, 'capture_key' => 'n1',
+        ])
+            ->assertCreated()
+            ->assertJsonCount(2, 'items')
+            ->assertJsonPath('items.0.no_label', true)
+            ->assertJsonCount(0, 'labels');
+
+        $this->assertSame(2, Item::where('no_label', true)->count());
     }
 }

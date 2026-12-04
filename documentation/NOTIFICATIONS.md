@@ -14,6 +14,7 @@ Seit Phase 5 benachrichtigt Stocks per **E-Mail** und **Push** (Web Push über d
 - [Warteschlange und Zeitplan](#warteschlange-und-zeitplan)
 - [Testen und Fehlersuche](#testen-und-fehlersuche)
 - [Code](#code)
+- [Future Work](#future-work)
 
 ## Überblick
 
@@ -77,10 +78,12 @@ $events->add(
 );
 ```
 
+**Öffentliche Seite (Phase 6):** `catalog.request_new` „Neue Anfrage“ (Gruppe Verleih, Mitglieder mit `catalog.requests`, Vorgabe Push) nach der Bestätigung durch den Gast; ohne solche Mitglieder geht eine Mail an die Kontaktadresse. Gäste bekommen Mails ohne Konto (`Notification::route('mail', …)`): Bestätigungslink und Ablehnung. Alle drei achten auf `NotificationEvents::isMuted()`.
+
 ## Einstellungen
 
 - **Mitglieder:** Profil › Benachrichtigungen, je Ereignis E-Mail und Push. Es erscheinen nur Ereignisse, für die das Konto das Recht hat. E-Mails sind für Mitglieder vorab aus und werden selbst eingeschaltet (sonst schreibt jede Buchung, die man angefasst hat, Mails); Push ist vorab an, kommt aber nur auf Geräte, auf denen man ihn eingeschaltet hat. Hat bei einer Buchung niemand der Beteiligten etwas eingeschaltet, bekommt auch niemand sonst die Nachricht; die Kontaktadresse springt nur ein, wenn es gar keine Beteiligten gibt. Gespeichert wird nur, was von der Vorgabe abweicht (`users.notification_preferences`). Darunter die Geräte mit Push (Gerät, eingetragen, zuletzt genutzt, „Entfernen“), „Testmail senden“ und „Testbenachrichtigung senden“. Am Kiosk gibt es die Karte nicht.
-- **Entleiher:** Karte „Benachrichtigungen“ auf der Verleihseite, gespeichert an der Buchung (`loans.notification_preferences`), gilt für alle mit dem Link. Pflicht-Mails haben einen festen Haken „kommt immer“.
+- **Entleiher:** Karte „Benachrichtigungen“ auf der Verleihseite, gespeichert an der Buchung (`loans.notification_preferences`), gilt für alle mit dem Link. Pflicht-Mails haben einen festen Haken „kommt immer“. Schickt ein Mitglied eine Nachricht von Hand („Erinnerung senden“ auf der Buchung), geht die E-Mail auch raus, wenn sie hier abgeschaltet ist (`forcesMail()` in `StocksNotification`); Push folgt weiter der Einstellung.
 - Die Spalte Push ist ausgegraut, solange kein Gerät Push eingeschaltet hat; ohne Schlüssel auf dem Server fehlt sie ganz.
 
 ## Push einrichten
@@ -103,9 +106,9 @@ Push-Nachrichten sind verschlüsselt, laufen aber über Apple, Google, Mozilla o
 | PC, Mac (Chrome, Edge, Firefox, Safari ab macOS 13) | Knopf klicken, erlauben; der Browser muss laufen. |
 | Abgelehnt oder blockiert | In den Einstellungen des Browsers (Schloss neben der Adresse) bzw. am iPhone unter Einstellungen › Mitteilungen wieder erlauben. |
 
-Mitglieder registrieren den Worker mit dem Scope `/`, die Verleihseite mit ihrem Link als Scope und eigenem Manifest; so ist sie auf dem Home-Bildschirm eine eigene App.
+Jede Seite registriert den Worker mit dem Scope `/` (damit Android die App installieren lässt, siehe [DECISIONS.md](DECISIONS.md), 02.12.2026); Push der Mitglieder nutzt diese Registrierung, die Verleihseite mit ihrem Link als Scope und eigenem Manifest; so ist sie auf dem Home-Bildschirm eine eigene App.
 
-**Ergebnis des Tests auf echten Geräten:** steht in [DECISIONS.md](DECISIONS.md), sobald Maurice iPhone, Android und PC auf stocks-dev geprüft hat. Geht es auf einem Gerät nicht, bleibt dort die Mail.
+**Test auf echten Geräten:** steht auf der Warteliste (siehe [DECISIONS.md](DECISIONS.md), 01.12.2026). Geht es auf einem Gerät nicht, bleibt dort die Mail.
 
 ## Aussehen der Mails
 
@@ -142,3 +145,7 @@ Seit Review Phase 5 haben alle Mails (Benachrichtigungen, Einladung, Passwort zu
 | Mails | `MailLayout`, `resources/views/mail/stocks.blade.php`, `resources/views/vendor/mail`, `resources/views/vendor/notifications/email.blade.php` |
 | Befehl | `routes/console.php` (`stocks:notify-test`, `stocks:mail-status`) |
 | Tests | `tests/Feature/NotificationsTest.php`, `MailLayoutTest.php`, `MailStatusScheduleTest.php`, im Verleih `NotificationsTest`, `ChatTest`, `RemindersTest` |
+
+## Future Work
+
+- **SMS:** vorerst nicht geplant (Entscheidung vom 01.12.2026), kommt vielleicht irgendwann. Ein weiterer Kanal käme in `NotificationEvents::CHANNELS` und `StocksNotification::via()` dazu, die Inhalte liefert schon `NotificationMessage` (`pushText()` als Kurztext).

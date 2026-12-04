@@ -65,12 +65,12 @@ export const disconnect = async () => {
 };
 
 /**
- * Print labels one after the other. The canvases are already in the dots of the printer and black
- * and white (see prepareForNiimbot). Stops before the next label when the signal is aborted.
+ * Print labels one after the other, each as often as its copies say. The canvases are already in
+ * the dots of the printer and black and white (see prepareForNiimbot). Stops before the next label
+ * when the signal is aborted.
  */
 export const printDirect = async (
-  canvases: HTMLCanvasElement[],
-  copies: number,
+  labels: { canvas: HTMLCanvasElement; copies: number }[],
   printer: PrinterData,
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
@@ -84,7 +84,7 @@ export const printDirect = async (
       printer.model?.print_task ??
       "B1") as Parameters<typeof client.protocol.newPrintTask>[0],
     {
-      totalPages: canvases.length * copies,
+      totalPages: labels.reduce((sum, label) => sum + label.copies, 0),
       density: printer.settings.density ?? 3,
       labelType: lib.LabelType.WithGaps,
     },
@@ -93,7 +93,7 @@ export const printDirect = async (
 
   try {
     await task.printInit();
-    for (const [index, canvas] of canvases.entries()) {
+    for (const [index, { canvas, copies }] of labels.entries()) {
       if (signal.aborted) {
         break;
       }
@@ -106,7 +106,7 @@ export const printDirect = async (
         copies,
       );
       await task.waitForPageFinished();
-      onProgress(index + 1, canvases.length);
+      onProgress(index + 1, labels.length);
     }
     await task.waitForFinished();
   } finally {

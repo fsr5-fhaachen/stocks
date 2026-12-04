@@ -1,5 +1,5 @@
 {
-  "name": "momithso/stocks",
+  "name": "fsr5-fhaachen/stocks",
   "type": "project",
   "description": "Inventory and lending software for student councils, based on the structure of Portals.",
   "keywords": [],
@@ -41,6 +41,7 @@
   },
   "autoload-dev": {
     "psr-4": {
+      "Modules\\Catalog\\Tests\\": "modules/Catalog/tests/",
       "Modules\\Kiosk\\Tests\\": "modules/Kiosk/tests/",
       "Modules\\Loans\\Tests\\": "modules/Loans/tests/",
       "Tests\\": "tests/"

@@ -30,6 +30,9 @@
         .box-row .name { font-weight: bold; }
         .tag { font-size: 6.5pt; border: 0.4pt solid #888; border-radius: 1mm; padding: 0 1mm; color: #333; }
         .text { font-size: 7.5pt; color: #444; margin-top: 0.8mm; }
+        .parts { margin: 0.8mm 0 0 0; padding: 0; list-style: none; font-size: 7.5pt; }
+        .parts li { margin-top: 0.6mm; }
+        .parts .check { width: 2.6mm; height: 2.6mm; vertical-align: -0.3mm; margin-right: 1mm; }
     </style>
 </head>
 <body>
@@ -112,6 +115,14 @@
             </tr>
         </table>
 
+        {{-- components of the box come before its contents --}}
+        @if ($box->components->isNotEmpty())
+            <div style="margin-bottom: 4mm;">
+                <div style="font-weight: bold;">Bestandteile der Box</div>
+                @include('pdf.partials.components', ['item' => $box])
+            </div>
+        @endif
+
         @if (count($rows))
             <table class="list">
                 <thead>
@@ -143,9 +154,10 @@
                                 @if ($item->notes)
                                     <div class="text"><em>Notiz:</em> {!! nl2br(e($item->notes)) !!}</div>
                                 @endif
+                                @include('pdf.partials.components', ['item' => $item])
                             </td>
                             <td class="mono" style="font-size: 8pt;">{{ $item->number }}</td>
-                            <td style="text-align: right;">{{ $item->kind->value === 'bulk' ? trim($item->quantity.' '.$item->unit) : '1' }}</td>
+                            <td style="text-align: right;">{{ $item->kind->value === 'bulk' ? trim($row['quantity'].' '.$item->unit) : '1' }}@if ($row['target'] !== null)<div class="text">soll {{ $row['target'] }}</div>@endif</td>
                         </tr>
                     @endforeach
                 </tbody>

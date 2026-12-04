@@ -1,6 +1,9 @@
 <template>
   <div>
-    <label :for="id" class="block text-sm font-medium">
+    <label
+      :for="id"
+      :class="hideLabel ? 'sr-only' : 'block text-sm font-medium'"
+    >
       {{ label }}<span v-if="required" class="text-red-600"> *</span>
     </label>
     <input
@@ -16,7 +19,8 @@
       :aria-invalid="!!error"
       :aria-describedby="error || hint ? `${id}-help` : undefined"
       :class="[
-        'mt-1 block w-full rounded-md border-0 bg-surface py-2 text-ink shadow-sm ring-1 ring-inset placeholder:text-ink-muted focus:ring-2 focus:ring-inset focus:ring-accent sm:text-sm',
+        hideLabel ? 'block' : 'mt-1 block',
+        'w-full rounded-md border-0 bg-surface py-2 text-ink shadow-sm ring-1 ring-inset placeholder:text-ink-muted focus:ring-2 focus:ring-inset focus:ring-accent sm:text-sm',
         error ? 'ring-red-500' : 'ring-line',
         type === 'color' ? 'h-10 p-1' : '',
         // iOS gives date fields a fixed minimum width and centres the value: they stick out of dialogs
@@ -53,6 +57,8 @@ defineProps({
   placeholder: { type: String, default: null },
   // number fields: "0.5" allows halves, "any" all decimals
   step: { type: String, default: null },
+  // label only for screen readers, e.g. a search field with a placeholder
+  hideLabel: { type: Boolean, default: false },
 });
 
 const model = defineModel<string | number | null>();

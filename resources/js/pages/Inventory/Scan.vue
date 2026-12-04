@@ -46,29 +46,22 @@
 
     <div class="space-y-4">
       <!-- second step of moving, or putting everything at one place -->
-      <UiAlert v-if="mode?.type === 'move'" type="info">
-        <strong>Umlagern:</strong> {{ mode.item.number }} {{ mode.item.name }}
-        <template v-if="mode.item.kind === 'bulk'">
-          ({{ moveQuantity }} {{ mode.item.unit }})</template
-        >. Scanne jetzt das Ziel.
-        <button
-          type="button"
-          class="ml-1 font-bold underline"
-          @click="mode = null"
-        >
-          Abbrechen
-        </button>
-      </UiAlert>
-      <UiAlert v-if="mode?.type === 'here'" type="info">
-        <strong>Hierher umlagern:</strong> Jeder gescannte Gegenstand kommt nach
-        {{ mode.code }}.
-        <button
-          type="button"
-          class="ml-1 font-bold underline"
-          @click="mode = null"
-        >
-          Beenden
-        </button>
+      <UiAlert v-if="mode" type="info">
+        <p>
+          <strong>{{ mode.type === "move" ? moveTitle : hereTitle }}:</strong>
+          {{ modeText }}
+        </p>
+        <!-- switch left, leaving the mode right: stays in place however long the text is -->
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <InventoryMoveTargetSwitch v-model="moveMode" />
+          <button
+            type="button"
+            class="font-bold underline"
+            @click="mode = null"
+          >
+            {{ mode.type === "move" ? "Abbrechen" : "Beenden" }}
+          </button>
+        </div>
       </UiAlert>
       <UiAlert v-if="error" type="error">{{ error }}</UiAlert>
       <InventoryReservedConfirm
@@ -103,7 +96,20 @@
               <template v-if="card.is_container"
                 >Box mit {{ card.contents_count }} Gegenständen ·
               </template>
-              <InventoryPlaceLink :place="card.place" empty="kein Ort" />
+              <!-- bulk items lie at several places: their places with pieces -->
+              <template v-if="card.kind === 'bulk'">
+                <template v-for="(stock, index) in card.stocks" :key="stock.key"
+                  ><template v-if="index">, </template
+                  ><span class="font-mono">{{
+                    stock.place?.code ?? "Eingang"
+                  }}</span>
+                  {{ stock.quantity }}</template
+                >
+                <span v-if="!card.stocks.length" class="text-ink-muted"
+                  >an keinem Platz</span
+                >
+              </template>
+              <InventoryPlaceLink v-else :place="card.place" empty="kein Ort" />
             </p>
             <UiBadge :variant="card.condition_is_defect ? 'danger' : 'neutral'">
               {{ card.condition }}
@@ -121,15 +127,28 @@
             {{ notice.text }}
           </UiAlert>
         </template>
-        <UiInput
-          v-if="card.kind === 'bulk' && canMove"
-          v-model="moveQuantity"
-          class="mt-4"
-          label="Menge zum Umlagern"
-          type="number"
-          inputmode="numeric"
-          :hint="`Von ${card.quantity} ${card.unit ?? ''}${card.quantity_here !== null && card.quantity_here < card.quantity ? `, vorhanden ${card.quantity_here}` : ''}. Eine Teilmenge wird ein eigener Gegenstand.`"
-        />
+        <!-- bulk items: from which place and how many -->
+        <div
+          v-if="card.kind === 'bulk' && canMove && card.stocks.length"
+          class="mt-4 grid gap-3 sm:grid-cols-2"
+        >
+          <UiSelect
+            v-if="card.stocks.length > 1"
+            v-model="moveFrom"
+            label="Von"
+            :options="sourceOptions"
+            :placeholder="null"
+            @update:model-value="moveQuantity = stockAt(moveFrom)"
+          />
+          <UiStepper
+            v-model="moveQuantity"
+            label="Menge zum Umlagern"
+            :min="1"
+            :max="stockAt(moveFrom) || null"
+            :unit="card.unit"
+            :hint="`Dort liegen ${stockAt(moveFrom)} ${card.unit ?? ''}.`"
+          />
+        </div>
         <div
           class="mt-4 grid grid-cols-2 gap-2 [&>*]:min-h-[44px] lg:[&>*]:text-base"
         >
@@ -171,13 +190,18 @@
             Zustand
           </UiButton>
           <UiButton
-            v-if="canMove && card.can_merge"
+            v-if="
+              can('inventory.retire') &&
+              !card.retired &&
+              !isLocked &&
+              (card.kind !== 'bulk' || stockAt(moveFrom) > 0)
+            "
             variant="secondary"
-            icon="rotate"
+            icon="box-archive"
             size="md"
-            @click="mergeOpen = true"
+            @click="retireOpen = true"
           >
-            Zurückbuchen
+            Ausmustern
           </UiButton>
           <UiButton
             v-if="can('labels.print') && !card.retired"
@@ -218,7 +242,7 @@
             "
             icon="right-left"
             size="md"
-            @click="mode = { type: 'here', code: card.full_code }"
+            @click="startHere(card.full_code)"
           >
             Hierher umlagern
           </UiButton>
@@ -269,7 +293,19 @@
   <InventoryConsumeModal
     v-if="consumeOpen && card?.type === 'item'"
     :item="card"
+    :from="moveFrom"
+    :sources="card.stocks"
     @close="consumeOpen = false"
+    @done="afterAction"
+  />
+  <!-- bulk items: pieces from the place chosen above -->
+  <InventoryRetireModal
+    v-if="retireOpen && card?.type === 'item'"
+    :item="card"
+    :reasons="retireReasons"
+    :from="card.kind === 'bulk' ? moveFrom : null"
+    :there="card.kind === 'bulk' ? stockAt(moveFrom) : null"
+    @close="retireOpen = false"
     @done="afterAction"
   />
   <InventoryConditionModal
@@ -279,28 +315,12 @@
     @close="conditionOpen = false"
     @done="afterAction"
   />
-  <UiModal
-    v-if="mergeOpen && card?.type === 'item'"
-    title="Zurückbuchen"
-    @close="mergeOpen = false"
-  >
-    <form class="space-y-5" @submit.prevent="merge">
-      <UiInput
-        v-model="mergeQuantity"
-        label="Menge"
-        type="number"
-        inputmode="numeric"
-        required
-        :hint="`Von ${card.quantity} ${card.unit ?? ''}. Die Menge kommt zurück zu ${card.split_from?.code}.`"
-      />
-      <UiButton type="submit" class="w-full">Zurückbuchen</UiButton>
-    </form>
-  </UiModal>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { router } from "@inertiajs/vue3";
+import type { MoveMode } from "../../components/inventory/MoveTargetSwitch.vue";
 
 type ScannedItem = {
   type: "item";
@@ -321,8 +341,8 @@ type ScannedItem = {
   photo_url: string | null;
   contents_count: number;
   consumable: boolean;
-  can_merge: boolean;
-  split_from: Place | null;
+  // bulk item: pieces per place
+  stocks: StockEntry[];
   href: string | null;
   notices: ItemNotice[];
 };
@@ -349,7 +369,7 @@ type Scanned = ScannedItem | ScannedLocation | ScannedReserved;
  * location. "Umlagern" makes the next scan the target; "Hierher umlagern" at a location books every
  * following item there until it is ended.
  */
-defineProps<{ conditions: Option[] }>();
+defineProps<{ conditions: Option[]; retireReasons: Option[] }>();
 
 const { can } = usePermissions();
 const { url } = useSurface();
@@ -359,7 +379,62 @@ const error = ref<string | null>(null);
 const mode = ref<
   { type: "move"; item: ScannedItem } | { type: "here"; code: string } | null
 >(null);
-const moveQuantity = ref<number | string>(1);
+const moveQuantity = ref<number | null>(1);
+// bulk item: the place the pieces come from (item_stocks.place_key)
+const moveFrom = ref<string | null>(null);
+const stockAt = (key: string | null) =>
+  card.value?.type === "item"
+    ? (card.value.stocks?.find((stock) => stock.key === key)?.quantity ?? 0)
+    : 0;
+const sourceOptions = computed<Option[]>(() =>
+  card.value?.type === "item"
+    ? card.value.stocks
+        .filter((stock) => stock.quantity > 0)
+        .map((stock) => ({
+          value: stock.key,
+          label: `${stock.place ? stock.place.code : "Eingang"} (${stock.quantity})`,
+        }))
+    : [],
+);
+// the target becomes the place, the home or both; every move starts with "Ort"
+const moveMode = ref<MoveMode>("place");
+const moveTitle = computed(
+  () =>
+    ({
+      place: "Umlagern",
+      home: "Stammplatz ändern",
+      both: "Umlagern mit Stammplatz",
+    })[moveMode.value],
+);
+// text of the move and "Hierher umlagern" notices, built here so no stray space lands before the
+// full stop
+const modeText = computed(() => {
+  const current = mode.value;
+  if (current?.type === "move") {
+    const { item } = current;
+    const amount =
+      item.kind === "bulk" && moveMode.value !== "home"
+        ? ` (${moveQuantity.value} ${item.unit})`
+        : "";
+    return `${item.number} ${item.name}${amount}. Scanne jetzt das Ziel.`;
+  }
+  if (current?.type === "here") {
+    return {
+      place: `Jeder gescannte Gegenstand kommt nach ${current.code}.`,
+      home: `Jeder gescannte Gegenstand bekommt ${current.code} als Stammplatz.`,
+      both: `Jeder gescannte Gegenstand kommt nach ${current.code}, das wird auch sein Stammplatz.`,
+    }[moveMode.value];
+  }
+  return "";
+});
+const hereTitle = computed(
+  () =>
+    ({
+      place: "Hierher umlagern",
+      home: "Stammplatz hier",
+      both: "Hierher mit Stammplatz",
+    })[moveMode.value],
+);
 
 const canMove = computed(
   () =>
@@ -410,14 +485,17 @@ const show = async (code: string) => {
   if (found) {
     card.value = found;
     if (found.type === "item") {
-      moveQuantity.value = found.quantity;
-      mergeQuantity.value = found.quantity;
+      // bulk items: the first place with pieces ("Eingang" first) and all that lies there
+      moveFrom.value =
+        found.stocks?.find((stock) => stock.quantity > 0)?.key ?? null;
+      moveQuantity.value =
+        found.kind === "bulk" ? stockAt(moveFrom.value) : found.quantity;
     }
   }
 };
 
 // a move: by the next scan (mode "move") or to the place of mode "here"
-// a split of a booked item asks first ("Ja, trotzdem" sends it again confirmed)
+// a booked item asks first ("Ja, trotzdem" sends it again confirmed)
 const reserved = ref<{ message: string; retry: () => void } | null>(null);
 const move = (
   itemId: number,
@@ -425,10 +503,19 @@ const move = (
   quantity: number | null,
   onSuccess?: () => void,
   confirmed = false,
+  target: MoveMode = "place",
+  from: string | null = null,
 ) =>
   router.post(
     url("/inventory/move"),
-    { item_id: itemId, target_code: targetCode, quantity, confirmed },
+    {
+      item_id: itemId,
+      target_code: targetCode,
+      quantity: target === "home" ? null : quantity,
+      from,
+      confirmed,
+      mode: target,
+    },
     {
       preserveScroll: true,
       preserveState: true,
@@ -440,7 +527,8 @@ const move = (
         if (errors.confirm) {
           reserved.value = {
             message: errors.confirm,
-            retry: () => move(itemId, targetCode, quantity, onSuccess, true),
+            retry: () =>
+              move(itemId, targetCode, quantity, onSuccess, true, target, from),
           };
           return;
         }
@@ -449,6 +537,8 @@ const move = (
           errors.target ??
           errors.item ??
           errors.quantity ??
+          errors.from ??
+          errors.mode ??
           null;
       },
     },
@@ -466,6 +556,9 @@ const scanned = async (code: string) => {
       code,
       item.kind === "bulk" ? Number(moveQuantity.value) : null,
       () => show(item.number),
+      false,
+      moveMode.value,
+      item.kind === "bulk" ? moveFrom.value : null,
     );
     return;
   }
@@ -474,7 +567,14 @@ const scanned = async (code: string) => {
     const found = await lookup(code);
     if (found?.type === "item") {
       card.value = found;
-      move(found.id, mode.value.code, null, () => show(found.number));
+      move(
+        found.id,
+        mode.value.code,
+        null,
+        () => show(found.number),
+        false,
+        moveMode.value,
+      );
     } else if (found) {
       error.value =
         "Das ist kein Gegenstand. „Hierher umlagern“ beenden, um etwas anderes zu scannen.";
@@ -496,8 +596,13 @@ const submitTyped = () => {
 
 const startMove = () => {
   if (card.value?.type === "item") {
+    moveMode.value = "place";
     mode.value = { type: "move", item: card.value };
   }
+};
+const startHere = (code: string) => {
+  moveMode.value = "place";
+  mode.value = { type: "here", code };
 };
 
 const hasResult = computed(() => !!(card.value || mode.value || error.value));
@@ -511,25 +616,13 @@ const closeSheet = () => {
 // dialogs
 const consumeOpen = ref(false);
 const conditionOpen = ref(false);
-const mergeOpen = ref(false);
-const mergeQuantity = ref<number | string>(1);
+const retireOpen = ref(false);
 const afterAction = () => {
   consumeOpen.value = false;
   conditionOpen.value = false;
-  mergeOpen.value = false;
+  retireOpen.value = false;
   if (card.value?.type === "item") {
     show(card.value.number);
   }
-};
-// booking back is a move to the origin (see MoveController), so the scan page stays open
-const merge = () => {
-  if (card.value?.type !== "item" || !card.value.split_from) {
-    return;
-  }
-  const origin = card.value.split_from.code;
-  move(card.value.id, origin, Number(mergeQuantity.value) || null, () => {
-    mergeOpen.value = false;
-    show(origin);
-  });
 };
 </script>

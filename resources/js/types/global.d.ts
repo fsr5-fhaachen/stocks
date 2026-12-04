@@ -24,6 +24,8 @@ declare global {
       permissions: string[];
     } | null;
     navigation: NavigationSection[];
+    // keys of the active modules (logged in only), e.g. "loans", "catalog"
+    modules: string[];
     organization: {
       name: string;
       short_name: string;
@@ -38,6 +40,8 @@ declare global {
     flash: Record<"success" | "error" | "warning" | "info", string | null> & {
       // item with a new number whose label can be printed right away
       label?: { id: number; number: string } | null;
+      // items made by duplicating, they have no label yet
+      created?: { id: number; number: string; name: string }[] | null;
     };
     errors: Record<string, string>;
     serverTime: number;

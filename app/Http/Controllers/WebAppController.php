@@ -33,7 +33,10 @@ class WebAppController extends Controller
         return response()->json([
             'name' => $settings->get('organization.name'),
             'short_name' => $settings->get('organization.short_name'),
-            'start_url' => '/dashboard',
+            // the id stays the first start address, so installed apps stay the same app
+            'id' => '/dashboard',
+            // "/" sends members to the dashboard and guests to the start page (else the login)
+            'start_url' => '/',
             'scope' => '/',
             'display' => 'fullscreen',
             'display_override' => ['fullscreen', 'standalone'],

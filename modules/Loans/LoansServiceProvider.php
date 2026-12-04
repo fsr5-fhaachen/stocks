@@ -25,13 +25,16 @@ use Modules\Loans\Http\LoanPageAccess;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
 use Modules\Loans\Models\Event;
+use Modules\Loans\Models\Faculty;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanExtensionRequest;
 use Modules\Loans\Support\LoanAwayItems;
 use Modules\Loans\Support\LoanItemInfo;
 use Modules\Loans\Support\LoanNotifier;
+use Modules\Loans\Support\LoanOrigins;
 use Modules\Loans\Support\LoanPage;
 use Modules\Loans\Support\LoansDemo;
+use Modules\Loans\Support\LoanStatusFilter;
 use Modules\Loans\Support\PackPinSection;
 use Modules\Loans\Support\Reminders;
 
@@ -48,6 +51,15 @@ class LoansServiceProvider extends ServiceProvider
      * @var string
      */
     public const KEY = 'loans';
+
+    /**
+     * Register the services of the module.
+     */
+    public function register(): void
+    {
+        // filled by other modules at boot, read on the page of a loan
+        $this->app->singleton(LoanOrigins::class);
+    }
 
     /**
      * Bootstrap the module.
@@ -95,6 +107,7 @@ class LoansServiceProvider extends ServiceProvider
         $navigation->add('loans', 'Rückgaben', 'loans.returns', 'rotate-left', 'loans.issue', self::KEY, order: 30);
         $navigation->add('loans', 'Veranstaltungen', 'loans.events.index', 'champagne-glasses', 'loans.view', self::KEY, order: 40);
         $navigation->add('loans', 'Kontakte', 'loans.contacts.index', 'address-book', 'loans.manage', self::KEY, order: 50);
+        $navigation->add('loans', 'Fachschaften', 'loans.contacts.settings', 'users-rectangle', 'loans.settings', self::KEY, order: 55);
         $navigation->add('admin', 'Verleih', 'loans.settings', 'file-signature', 'loans.settings', self::KEY, order: 48, group: 'settings');
 
         // the kiosk: one tile per task, with how much there is to do
@@ -113,10 +126,11 @@ class LoansServiceProvider extends ServiceProvider
         $items->addTab('Verleih', 'Loans::ItemTab', 'loans.view', self::KEY);
         $items->addInfo(LoanItemInfo::class, self::KEY);
         $items->addAway(LoanAwayItems::class, self::KEY);
+        $items->addFilter(LoanStatusFilter::class, self::KEY);
         $items->addPublicBoxSection('Loans::PublicPackPin', PackPinSection::class, self::KEY);
         $demoData->add(LoansDemo::class, self::KEY, order: 50);
 
-        foreach ([Loan::class, Contact::class, Event::class, Council::class, LoanExtensionRequest::class] as $class) {
+        foreach ([Loan::class, Contact::class, Event::class, Council::class, Faculty::class, LoanExtensionRequest::class] as $class) {
             $auditSubjects->register($class);
         }
     }

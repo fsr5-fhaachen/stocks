@@ -38,6 +38,7 @@
   <UiModal
     v-if="selected"
     :title="`${selected.firstname} ${selected.lastname}`"
+    dismissible
     @close="selected = null"
   >
     <UiAlert

@@ -28,6 +28,7 @@ class UnitController extends Controller
                 'id' => $unit->id,
                 'name' => $unit->name,
                 'is_consumable' => $unit->is_consumable,
+                'has_components' => $unit->has_components,
                 'items_count' => $unit->itemsCount(),
             ]),
         ]);
@@ -73,13 +74,14 @@ class UnitController extends Controller
     }
 
     /**
-     * @return array{name: string, is_consumable: bool}
+     * @return array{name: string, is_consumable: bool, has_components: bool}
      */
     private function validated(Request $request, ?ItemUnit $unit): array
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:20', Rule::unique('item_units')->ignore($unit)],
             'is_consumable' => ['boolean'],
-        ]) + ['is_consumable' => false];
+            'has_components' => ['boolean'],
+        ]) + ['is_consumable' => false, 'has_components' => false];
     }
 }

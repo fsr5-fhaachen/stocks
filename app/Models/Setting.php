@@ -40,6 +40,26 @@ class Setting extends Model implements Auditable, AuditSubject
     }
 
     /**
+     * Secrets (keys ending in "password", e.g. "mail.password" or the hash of
+     * "catalog.councils_password") are never written to the audit log, only that they changed.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function transformAudit(array $data): array
+    {
+        if (str_ends_with((string) $this->key, 'password')) {
+            foreach (['old_values', 'new_values'] as $side) {
+                if (array_key_exists('value', $data[$side] ?? [])) {
+                    $data[$side]['value'] = $data[$side]['value'] === null ? null : '(verborgen)';
+                }
+            }
+        }
+
+        return $data;
+    }
+
+    /**
      * {@inheritDoc}
      */
     public static function auditTypeLabel(): string

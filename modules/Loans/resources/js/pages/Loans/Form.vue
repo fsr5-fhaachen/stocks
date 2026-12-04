@@ -54,20 +54,20 @@
       <div class="space-y-5">
         <LoansContactPicker
           v-model="responsible"
-          label="Verantwortliche Person"
+          label="Ausleihende Person"
           :councils="councils"
-          hint="Haftet und ist Ansprechpartner. Zum Bestätigen braucht sie Name, E-Mail, Telefon und Anschrift."
+          hint="Holt ab, unterschreibt, haftet und ist Ansprechpartner. Zum Bestätigen braucht sie Name, E-Mail, Telefon und Anschrift."
           :error="form.errors.responsible_contact_id"
         />
         <UiCheckbox
           v-model="separateBorrower"
-          label="Entleiher ist jemand anderes"
-          description="Zum Beispiel eine Fachschaft oder ein Verein; sonst leiht die verantwortliche Person selbst."
+          label="Für jemand anderen ausgeliehen"
+          description="Zum Beispiel für eine Fachschaft oder einen Verein; sonst leiht die ausleihende Person für sich selbst aus."
         />
         <LoansContactPicker
           v-if="separateBorrower"
           v-model="borrower"
-          label="Entleiher"
+          label="Ausgeliehen für"
           :councils="councils"
           :error="form.errors.borrower_contact_id"
         />
@@ -106,16 +106,36 @@
       >
     </div>
   </form>
+
+  <!-- positions change at once, apart from "Speichern" -->
+  <UiAlert
+    v-if="summary && positionErrors.length"
+    type="error"
+    class="mt-6 max-w-3xl"
+    >{{ positionErrors.join(" ") }}</UiAlert
+  >
+  <LoansPositionsCard
+    v-if="summary && positions"
+    class="mt-6 max-w-3xl"
+    :loan="summary"
+    :positions="positions"
+    :take-off-reasons="takeOffReasons ?? []"
+    :editable="positionsEditable ?? false"
+  />
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { useForm } from "@inertiajs/vue3";
-import type { Contact } from "../../http";
+import { computed, ref } from "vue";
+import { useForm, usePage } from "@inertiajs/vue3";
+import type { Contact, LoanSummary } from "../../http";
 import LoansContactPicker from "../../components/ContactPicker.vue";
+import LoansPositionsCard, {
+  type Position,
+} from "../../components/PositionsCard.vue";
 
 /**
- * Form of a loan. A new loan starts as draft; its positions are added on its page.
+ * Form of a loan. A new loan starts as draft; its positions are added on its page. An existing
+ * loan shows its positions below the form, they change at once (as on its page).
  */
 const props = defineProps<{
   loan: {
@@ -138,11 +158,28 @@ const props = defineProps<{
   events: Option[];
   members: Option[];
   councils: Option[];
+  // existing loan: its summary and positions
+  summary?: LoanSummary;
+  positions?: Position[];
+  takeOffReasons?: Option[];
+  positionsEditable?: boolean;
 }>();
 
-// after the issue kind, time and persons are fixed (the contract names them)
-const fixed =
-  !props.isNew && !["draft", "confirmed"].includes(props.loan.status ?? "");
+// after the issue kind, time and persons are fixed (the contract names them); removing the last
+// rest may close the loan while the form stays open
+const fixed = computed(
+  () =>
+    !props.isNew &&
+    !["draft", "confirmed"].includes(
+      props.summary?.status ?? props.loan.status ?? "",
+    ),
+);
+
+// refused changes of positions (ChangePositions)
+const page = usePage<SharedProps>();
+const positionErrors = computed(() =>
+  ["item", "quantity"].map((key) => page.props.errors?.[key]).filter(Boolean),
+);
 
 const responsible = ref<Contact | null>(props.loan.responsible);
 const borrower = ref<Contact | null>(props.loan.borrower);

@@ -233,162 +233,12 @@
 
   <div class="mt-6 grid gap-6 lg:grid-cols-3">
     <div class="space-y-6 lg:col-span-2">
-      <UiCard title="Positionen" flush>
-        <template #actions>
-          <LoansStatusBadge :loan="loan" />
-        </template>
-        <ul v-if="positions.length" class="divide-y divide-line">
-          <li
-            v-for="position in positions"
-            :key="position.id"
-            class="space-y-1 px-4 py-3 sm:px-6"
-          >
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0">
-                <p class="font-medium">
-                  <FontAwesomeIcon
-                    v-if="position.item.is_container"
-                    :icon="['fas', 'box']"
-                    class="mr-1 text-ink-muted"
-                  />
-                  <UiLink :href="`/inventory/items/${position.item.id}`">{{
-                    position.item.name
-                  }}</UiLink>
-                </p>
-                <p class="text-sm text-ink-muted">
-                  <span class="font-mono">{{ position.item.number }}</span>
-                  <template v-if="position.item.kind === 'bulk'">
-                    · {{ position.quantity }} {{ position.item.unit }}</template
-                  >
-                  · {{ position.condition }}
-                  <template v-if="position.return_state">
-                    · {{ position.return_state }}</template
-                  >
-                  <template
-                    v-if="
-                      ['issued', 'unchecked', 'closed', 'defects'].includes(
-                        loan.status,
-                      ) && !position.issued_at
-                    "
-                  >
-                    · <strong>Rest, noch nicht ausgegeben</strong></template
-                  >
-                </p>
-                <p v-if="position.issue_defect" class="text-sm text-yellow-700">
-                  Mangel bei der Ausgabe: {{ position.issue_defect }}
-                </p>
-                <p v-if="position.return_note" class="text-sm">
-                  {{ position.return_note }}
-                </p>
-              </div>
-              <div
-                v-if="isOpen && can('loans.manage')"
-                class="flex items-center gap-2"
-              >
-                <input
-                  v-if="position.item.kind === 'bulk'"
-                  :value="position.quantity"
-                  type="number"
-                  min="1"
-                  :max="position.item.stock"
-                  inputmode="numeric"
-                  aria-label="Menge"
-                  class="w-20 rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
-                  @change="
-                    setQuantity(
-                      position.id,
-                      ($event.target as HTMLInputElement).value,
-                    )
-                  "
-                />
-                <UiButton
-                  variant="ghost"
-                  size="sm"
-                  icon="xmark"
-                  :aria-label="`${position.item.name} entfernen`"
-                  @click="remove(position.id)"
-                />
-              </div>
-            </div>
-            <!-- availability in the time of the loan -->
-            <template v-if="position.check">
-              <p v-if="position.check.problem" class="text-sm text-red-600">
-                {{ position.check.problem }}
-              </p>
-              <p
-                v-for="conflict in position.check.conflicts"
-                :key="conflict.id"
-                class="text-sm text-red-600"
-              >
-                Kollision mit
-                <UiLink :href="`/loans/${conflict.id}`">{{
-                  conflict.title
-                }}</UiLink>, {{ formatDateTime(conflict.pickup_at) }} bis
-                {{
-                  conflict.overdue
-                    ? "zur Rückgabe (überfällig)"
-                    : formatDateTime(conflict.return_at)
-                }}.
-              </p>
-              <p
-                v-if="position.check.free !== null && position.check.blocked"
-                class="text-sm text-red-600"
-              >
-                Frei sind nur {{ position.check.free }}
-                {{ position.item.unit }}.
-              </p>
-              <p v-if="position.check.next_free" class="text-sm">
-                Nächster freier Termin:
-                {{ formatDateTime(position.check.next_free) }}
-              </p>
-              <p
-                v-for="draft in position.check.drafts"
-                :key="draft.id"
-                class="text-sm text-ink-muted"
-              >
-                Vorgemerkt im Entwurf
-                <UiLink :href="`/loans/${draft.id}`">{{ draft.number }}</UiLink>
-                ({{ formatDateTime(draft.pickup_at) }} bis
-                {{ formatDateTime(draft.return_at)
-                }}<template v-if="draft.created_by"
-                  >, {{ draft.created_by }}</template
-                >)
-              </p>
-              <p
-                v-for="hint in position.check.hints"
-                :key="hint"
-                class="text-sm text-yellow-700"
-              >
-                {{ hint }}
-              </p>
-            </template>
-            <p
-              v-for="check in position.box_checks"
-              :key="check.checked_at"
-              class="text-sm text-ink-muted"
-            >
-              <FontAwesomeIcon
-                :icon="['fas', 'clipboard-check']"
-                class="mr-1"
-              />
-              Kontrolliert von {{ check.name }} am
-              <UiDateTime :value="check.checked_at" /> ({{ check.ticked }} von
-              {{ check.total }} abgehakt)
-            </p>
-          </li>
-        </ul>
-        <UiEmptyState
-          v-else
-          icon="boxes-stacked"
-          title="Noch keine Positionen"
-        />
-        <div
-          v-if="isOpen && can('loans.manage')"
-          class="border-t border-line p-4 sm:px-6"
-        >
-          <LoansItemPicker :loan-id="loan.id" />
-        </div>
-      </UiCard>
+      <LoansPositionsCard
+        :loan="loan"
+        :positions="positions"
+        :take-off-reasons="takeOffReasons"
+        :editable="positionsEditable"
+      />
 
       <UiCard
         title="Materialliste"
@@ -399,18 +249,74 @@
           <tbody class="divide-y divide-line">
             <tr v-for="(row, index) in contents" :key="index">
               <td
-                class="whitespace-nowrap py-2 pr-2 font-mono text-xs"
+                class="whitespace-nowrap py-2.5 pr-2 align-top font-mono text-xs leading-5"
                 :style="{ paddingLeft: `${1 + row.depth * 1.25}rem` }"
               >
                 {{ row.number }}
               </td>
-              <td :class="['py-2', row.depth === 0 ? 'font-medium' : '']">
+              <td
+                :class="[
+                  'py-2.5 align-top',
+                  row.depth === 0 ? 'font-medium' : '',
+                ]"
+              >
                 {{ row.name }}
+                <!-- defects red, hints yellow (UiNote); missing components show at the list below -->
+                <UiNote
+                  v-if="row.issue_defect"
+                  tone="danger"
+                  size="xs"
+                  class="mt-0.5 font-normal"
+                  >Mangel bei der Ausgabe: {{ row.issue_defect }}</UiNote
+                >
+                <UiNote
+                  v-if="row.returned"
+                  tone="danger"
+                  size="xs"
+                  class="mt-0.5 font-normal"
+                  >Mangel bei der Rückgabe: {{ row.returned }}</UiNote
+                >
+                <UiNote
+                  v-if="row.hint"
+                  tone="warning"
+                  size="xs"
+                  class="mt-0.5 font-normal"
+                  >{{ row.hint }}</UiNote
+                >
+                <!-- components ("Bestandteile"), a set per set; what is missing at the item -->
+                <div
+                  v-if="row.components?.length"
+                  class="mb-0.5 mt-2 border-l-2 border-line pl-3 font-normal"
+                >
+                  <p class="text-xs text-ink-muted">
+                    {{ row.set ? "Bestandteile je Set" : "Bestandteile" }}
+                  </p>
+                  <ul class="mt-0.5 space-y-0.5">
+                    <li
+                      v-for="(component, part) in row.components"
+                      :key="part"
+                      class="flex items-baseline gap-2"
+                    >
+                      <span
+                        class="min-w-[2.5ch] shrink-0 text-right text-xs tabular-nums text-ink-muted"
+                        >{{ component.quantity }}×</span
+                      >
+                      <span>{{ component.name }}</span>
+                      <UiBadge
+                        v-if="(component.missing ?? 0) > 0"
+                        variant="danger"
+                        >fehlt {{ component.missing }}</UiBadge
+                      >
+                    </li>
+                  </ul>
+                </div>
               </td>
-              <td class="whitespace-nowrap py-2">
+              <td class="whitespace-nowrap py-2.5 align-top">
                 {{ row.bulk ? `${row.quantity} ${row.unit}` : "" }}
               </td>
-              <td class="whitespace-nowrap py-2 pr-4 text-ink-muted">
+              <td
+                class="whitespace-nowrap py-2.5 pr-4 align-top text-ink-muted"
+              >
                 {{ row.condition }}
               </td>
             </tr>
@@ -448,7 +354,7 @@
               {{
                 loan.kind === "internal"
                   ? "Verantwortliches Mitglied"
-                  : "Verantwortliche Person"
+                  : "Ausleihende Person"
               }}
             </dt>
             <dd>
@@ -473,12 +379,18 @@
                 (loan.responsible?.id ?? loan.responsible?.name)
             "
           >
-            <dt class="text-ink-muted">Entleiher</dt>
+            <dt class="text-ink-muted">Ausgeliehen für</dt>
             <dd>
               {{ loan.borrower.name
               }}<template v-if="loan.borrower.affiliation">
                 ({{ loan.borrower.affiliation }})</template
               >
+            </dd>
+          </div>
+          <div v-for="origin in origins ?? []" :key="origin.href">
+            <dt class="text-ink-muted">{{ origin.label }}</dt>
+            <dd>
+              <UiLink :href="origin.href">{{ origin.text }}</UiLink>
             </dd>
           </div>
           <div v-if="loan.event">
@@ -557,9 +469,9 @@
                 ><UiDateTime :value="document.created_at"
               /></span>
             </div>
-            <p v-if="document.unchecked" class="text-sm text-yellow-700">
-              ungeprüft, Mängel vorbehalten
-            </p>
+            <UiNote v-if="document.unchecked" tone="warning"
+              >ungeprüft, Mängel vorbehalten</UiNote
+            >
             <p
               v-for="signature in document.signatures"
               :key="signature.role"
@@ -568,24 +480,15 @@
               {{ signature.role }}: {{ signature.name
               }}<template v-if="signature.on_paper"> (auf Papier)</template>
             </p>
-            <p
-              v-if="document.unchanged === true"
-              class="text-sm text-green-700"
+            <UiNote v-if="document.unchanged === true" tone="success"
+              >unverändert seit der Unterschrift</UiNote
             >
-              <FontAwesomeIcon
-                :icon="['fas', 'circle-check']"
-                class="mr-1"
-              />unverändert seit der Unterschrift
-            </p>
-            <p
+            <UiNote
               v-else-if="document.unchanged === false"
-              class="text-sm text-red-600"
+              tone="danger"
+              icon="circle-xmark"
+              >Der gespeicherte Stand passt nicht mehr zur Prüfsumme.</UiNote
             >
-              <FontAwesomeIcon
-                :icon="['fas', 'circle-xmark']"
-                class="mr-1"
-              />Der gespeicherte Stand passt nicht mehr zur Prüfsumme.
-            </p>
             <p
               v-if="document.hash"
               class="break-all font-mono text-[0.65rem] text-ink-muted"
@@ -621,7 +524,7 @@
     <form class="space-y-5" @submit.prevent="decide('decline')">
       <UiTextarea
         v-model="decisionForm.answer"
-        label="Antwort an den Entleiher"
+        label="Antwort an die ausleihende Person"
         required
         :error="decisionForm.errors.answer"
       />
@@ -727,7 +630,9 @@ import { computed, ref } from "vue";
 import { router, useForm, usePage } from "@inertiajs/vue3";
 import { formatDateTime, type Contact, type LoanSummary } from "../../http";
 import LoansStatusBadge from "../../components/StatusBadge.vue";
-import LoansItemPicker from "../../components/ItemPicker.vue";
+import LoansPositionsCard, {
+  type Position,
+} from "../../components/PositionsCard.vue";
 import LoansLoanChat from "../../components/LoanChat.vue";
 import LoansMessageLog, { type LogRow } from "../../components/MessageLog.vue";
 import LoansPageCard, {
@@ -735,21 +640,15 @@ import LoansPageCard, {
 } from "../../components/PageCard.vue";
 import type { ChatMessage } from "../../components/ChatThread.vue";
 
-type LoanRef = {
-  id: number;
-  number: string;
-  title: string;
-  pickup_at: string;
-  return_at: string;
-  overdue?: boolean;
-  created_by?: string | null;
-};
-
 /**
  * Page of a loan: positions with availability, material list, data, pack pin and documents, with
  * the steps the status allows.
  */
 const props = defineProps<{
+  takeOffReasons: Option[];
+  positionsEditable: boolean;
+  // where the loan came from, e.g. a request of the public page (LoanOrigins)
+  origins?: { label: string; text: string; href: string }[];
   loan: LoanSummary & {
     purpose: string | null;
     notes: string | null;
@@ -770,39 +669,7 @@ const props = defineProps<{
     archivable: boolean;
     pack_pin: string | null;
   };
-  positions: {
-    id: number;
-    item: {
-      id: number;
-      number: string;
-      name: string;
-      unit: string | null;
-      kind: string;
-      is_container: boolean;
-      stock: number;
-    };
-    quantity: number;
-    condition: string;
-    return_state: string | null;
-    issued_at: string | null;
-    issue_defect: string | null;
-    return_note: string | null;
-    check: {
-      problem: string | null;
-      conflicts: LoanRef[];
-      drafts: LoanRef[];
-      hints: string[];
-      free: number | null;
-      next_free: string | null;
-      blocked: boolean;
-    } | null;
-    box_checks: {
-      name: string;
-      checked_at: string;
-      ticked: number;
-      total: number;
-    }[];
-  }[];
+  positions: Position[];
   contents: {
     number: string;
     name: string;
@@ -811,6 +678,12 @@ const props = defineProps<{
     bulk: boolean;
     condition: string;
     depth: number;
+    // defects at the issue and the return, hints of pack pin checks
+    issue_defect?: string | null;
+    returned?: string | null;
+    hint?: string | null;
+    components?: { name: string; quantity: number; missing: number | null }[];
+    set?: boolean;
   }[];
   problems: string[];
   documents: {
@@ -880,15 +753,6 @@ const decide = (decision: "accept" | "decline") =>
     `/loans/${props.loan.id}/extension-requests/${props.borrowerPage?.extension?.id}/${decision}`,
     { ...options, onSuccess: () => (declineOpen.value = false) },
   );
-const remove = (id: number) =>
-  router.delete(`/loans/${props.loan.id}/positions/${id}`, options);
-const setQuantity = (id: number, quantity: string) =>
-  router.put(
-    `/loans/${props.loan.id}/positions/${id}`,
-    { quantity: Number(quantity) },
-    options,
-  );
-
 const archive = () =>
   router.post(`/loans/${props.loan.id}/archive`, {}, { preserveScroll: true });
 const restore = () =>

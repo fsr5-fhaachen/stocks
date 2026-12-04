@@ -1,8 +1,11 @@
 <template>
   <section class="rounded-lg bg-surface shadow ring-1 ring-line/50">
     <header
-      v-if="title || $slots.actions"
-      class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6"
+      v-if="title || $slots.actions || $slots.help"
+      :class="[
+        'relative flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6',
+        $slots.help ? 'pr-14 sm:pr-14' : '',
+      ]"
     >
       <div>
         <h2 class="text-base font-semibold">{{ title }}</h2>
@@ -10,7 +13,11 @@
           {{ description }}
         </p>
       </div>
-      <div v-if="$slots.actions" class="flex gap-2">
+      <!-- help ("?") always in the top right corner, also when the actions wrap -->
+      <div v-if="$slots.help" class="absolute right-1.5 top-1.5">
+        <slot name="help" />
+      </div>
+      <div v-if="$slots.actions" class="flex flex-wrap gap-2">
         <slot name="actions" />
       </div>
     </header>
@@ -28,7 +35,8 @@
 
 <script setup lang="ts">
 /**
- * White (dark: gray) box for content, optionally with a title and actions.
+ * White (dark: gray) box for content, optionally with a title, actions and a help button
+ * (slot "help", e.g. UiHelpButton).
  */
 defineProps({
   title: { type: String, default: null },

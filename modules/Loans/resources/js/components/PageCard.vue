@@ -1,7 +1,7 @@
 <template>
   <UiCard
     title="Verleihseite"
-    description="Seite für den Entleiher, ohne Konto."
+    description="Seite für die ausleihende Person, ohne Konto."
   >
     <UiAlert v-if="page.blocked" type="warning" class="mb-3"
       >Gesperrt: der Link öffnet nichts.</UiAlert
@@ -69,6 +69,7 @@
   <UiModal
     v-if="qrOpen"
     title="QR-Code der Verleihseite"
+    dismissible
     @close="qrOpen = false"
   >
     <!-- svg made by the server from the link -->
@@ -81,7 +82,7 @@
   <UiConfirmModal
     v-if="reissueOpen"
     title="Neuen Link ausstellen"
-    message="Der alte Link und sein QR-Code gehen danach nicht mehr, auch nicht auf den schon gedruckten Dokumenten. Eine App auf dem Home-Bildschirm des Entleihers funktioniert nicht mehr, Push an seine Geräte endet. Der neue Link steht in den nächsten Nachrichten."
+    message="Der alte Link und sein QR-Code gehen danach nicht mehr, auch nicht auf den schon gedruckten Dokumenten. Eine App auf dem Home-Bildschirm der ausleihenden Person funktioniert nicht mehr, Push an ihre Geräte endet. Der neue Link steht in den nächsten Nachrichten."
     @close="reissueOpen = false"
     @confirm="reissue"
   />

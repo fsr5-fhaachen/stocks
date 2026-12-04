@@ -16,7 +16,8 @@ use Illuminate\Validation\ValidationException;
  * - notices and locks on items (ItemInfoProvider): shown on the item page, in the item list and
  *   on the scan card; a lock stops moving, splitting and retiring, a reservation asks first,
  * - sections on the public page of a box (PublicBoxSection),
- * - items that are away on purpose (ItemAwayProvider), left out of "Ohne Platz".
+ * - items that are away on purpose (ItemAwayProvider), left out of "Ohne Platz",
+ * - filters of the item list (ItemFilterProvider), e.g. the loan status.
  *
  * Entries of a switched off module are left out.
  */
@@ -41,6 +42,11 @@ class ItemExtensions
      * @var list<array{class: class-string<ItemAwayProvider>, module: string|null}>
      */
     private array $awayProviders = [];
+
+    /**
+     * @var list<array{class: class-string<ItemFilterProvider>, module: string|null}>
+     */
+    private array $filters = [];
 
     public function __construct(private readonly ModuleRegistry $modules) {}
 
@@ -87,6 +93,29 @@ class ItemExtensions
     }
 
     /**
+     * Add a filter to the item list.
+     *
+     * @param  class-string<ItemFilterProvider>  $class
+     */
+    public function addFilter(string $class, ?string $module = null): void
+    {
+        $this->filters[] = compact('class', 'module');
+    }
+
+    /**
+     * Filters of active modules for the item list.
+     *
+     * @return list<ItemFilterProvider>
+     */
+    public function filters(): array
+    {
+        return array_values(array_map(
+            fn (array $filter) => app($filter['class']),
+            array_filter($this->filters, fn (array $filter) => $this->isOn($filter['module'])),
+        ));
+    }
+
+    /**
      * Leave out the items that an active module has away on purpose.
      *
      * @template TBuilder of Builder
@@ -106,8 +135,8 @@ class ItemExtensions
     }
 
     /**
-     * Pieces of a bulk item that an active module has away (e.g. lent) while the item keeps its
-     * place; 0 for single items.
+     * Pieces of a bulk item that an active module has away (lent, missing, back but not put away
+     * yet): they are at no place; 0 for single items.
      */
     public function awayQuantity(Item $item): int
     {
@@ -135,12 +164,12 @@ class ItemExtensions
     }
 
     /**
-     * Pieces of a bulk item that are here: the stock without what is away. Moving, using up and
-     * retiring a part stop at this.
+     * Pieces of a bulk item that are here ("vorhanden"): the sum of its places (item_stocks). The
+     * rest of its quantity is away (lent, missing, back but not put away yet).
      */
     public function quantityHere(Item $item): int
     {
-        return max(0, $item->quantity - $this->awayQuantity($item));
+        return (int) $item->stocks()->sum('quantity');
     }
 
     /**
@@ -221,6 +250,21 @@ class ItemExtensions
         }
 
         return $texts;
+    }
+
+    /**
+     * Why a module keeps records of the item, so it can not be deleted; null if none does.
+     * Modules that are off are asked too: their records stay in the database.
+     */
+    public function usedBy(Item $item): ?string
+    {
+        foreach ($this->providers as $provider) {
+            if (($reason = app($provider['class'])->usedBy($item)) !== null) {
+                return $reason;
+            }
+        }
+
+        return null;
     }
 
     /**

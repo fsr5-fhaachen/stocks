@@ -11,16 +11,21 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Inventory\CaptureController;
 use App\Http\Controllers\Inventory\CategoryController;
+use App\Http\Controllers\Inventory\ComponentController;
 use App\Http\Controllers\Inventory\ConditionController;
 use App\Http\Controllers\Inventory\ContentsPdfController;
+use App\Http\Controllers\Inventory\DuplicateController;
+use App\Http\Controllers\Inventory\ItemBatchController;
 use App\Http\Controllers\Inventory\ItemController;
 use App\Http\Controllers\Inventory\ItemHistoryController;
 use App\Http\Controllers\Inventory\ItemPhotoController;
 use App\Http\Controllers\Inventory\LocationController;
 use App\Http\Controllers\Inventory\MoveController;
 use App\Http\Controllers\Inventory\ScanController;
+use App\Http\Controllers\Inventory\StockController;
 use App\Http\Controllers\Inventory\UnitController;
 use App\Http\Controllers\Labels\DemoSheetController;
 use App\Http\Controllers\Labels\PrintController;
@@ -62,6 +67,9 @@ Route::get('/web-app/icon-{size}.png', [WebAppController::class, 'icon'])->where
 Route::get('/s/{code}', [ShortLinkController::class, 'show'])->where('code', '[^/]+')->middleware('throttle:short-links')->name('short-link');
 Route::get('/s-photos/{photo}', [ShortLinkController::class, 'photo'])->middleware('signed:relative')->name('short-link.photo');
 
+// the address of the instance: dashboard for members, start page of a module or login for guests
+Route::get('/', HomeController::class)->name('home');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
@@ -78,7 +86,6 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
-    Route::redirect('/', '/dashboard');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -101,6 +108,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/items/{item}/contents', [ItemController::class, 'contents'])->name('items.contents');
         Route::get('/photos/{photo}', [ItemPhotoController::class, 'show'])->name('photos.show');
         Route::get('/scan', [ScanController::class, 'show'])->name('scan');
+        // bulk items: in "Eingang", below minimum or target (documentation/INVENTORY.md#mengenartikel)
+        Route::get('/bulk-items', [StockController::class, 'index'])->name('bulk-items');
+        Route::get('/stock-in', [StockController::class, 'legacy'])->name('stock-in');
         Route::get('/items/{item}/contents.pdf', [ContentsPdfController::class, 'show'])->name('items.contents-pdf');
 
         Route::middleware('can:inventory.edit')->group(function () {
@@ -115,9 +125,22 @@ Route::middleware('auth')->group(function () {
             Route::post('/items', [ItemController::class, 'store'])->name('items.store');
             Route::get('/items/{item}/edit', [ItemController::class, 'edit'])->name('items.edit');
             Route::put('/items/{item}', [ItemController::class, 'update'])->name('items.update');
+            Route::post('/items/{item}/no-label', [ItemController::class, 'noLabel'])->name('items.no-label');
+            // duplicating, with its contents (documentation/INVENTORY.md#duplizieren)
+            Route::post('/items/{item}/duplicate/preview', [DuplicateController::class, 'preview'])->name('items.duplicate.preview');
+            Route::post('/items/{item}/duplicate', [DuplicateController::class, 'store'])->name('items.duplicate');
+            // actions on the items chosen in the list (documentation/INVENTORY.md#mehrfachaktionen)
+            Route::post('/batch/duplicate', [ItemBatchController::class, 'duplicate'])->name('items.batch.duplicate');
+            Route::post('/batch/category', [ItemBatchController::class, 'category'])->name('items.batch.category');
+            Route::post('/batch/no-label', [ItemBatchController::class, 'noLabel'])->name('items.batch.no-label');
             Route::post('/items/{item}/photos', [ItemPhotoController::class, 'store'])->name('items.photos.store');
             Route::post('/items/{item}/photos/{photo}/cover', [ItemPhotoController::class, 'cover'])->scopeBindings()->name('items.photos.cover');
             Route::delete('/items/{item}/photos/{photo}', [ItemPhotoController::class, 'destroy'])->scopeBindings()->name('items.photos.destroy');
+            // stock of bulk items: "Nachbuchen" (Erfassen) with its search, target of a place (documentation/INVENTORY.md)
+            Route::get('/stock-in/search', [StockController::class, 'search'])->name('stock-in.search');
+            Route::post('/stock-in', [StockController::class, 'receive'])->name('stock-in.store');
+            Route::post('/items/{item}/stocks', [StockController::class, 'update'])->name('items.stocks.update');
+            Route::post('/stocks/target', [StockController::class, 'target'])->name('stocks.target');
         });
 
         Route::get('/items/{item}', [ItemController::class, 'show'])->name('items.show');
@@ -127,13 +150,21 @@ Route::middleware('auth')->group(function () {
             Route::post('/move', [MoveController::class, 'store'])->name('move.store');
             Route::post('/items/{item}/return-home', [ItemController::class, 'returnHome'])->name('items.return-home');
             Route::post('/items/{item}/condition', [ItemController::class, 'changeCondition'])->name('items.condition');
+            Route::post('/batch/move', [ItemBatchController::class, 'move'])->name('items.batch.move');
+            Route::post('/batch/condition', [ItemBatchController::class, 'condition'])->name('items.batch.condition');
             Route::post('/items/{item}/consume', [ItemController::class, 'consume'])->name('items.consume');
-            Route::post('/items/{item}/merge', [ItemController::class, 'merge'])->name('items.merge');
+            Route::post('/stocks/fill', [StockController::class, 'fill'])->name('stocks.fill');
+            // components ("Bestandteile"): what is missing now, complete again
+            Route::post('/items/{item}/components/check', [ComponentController::class, 'check'])->name('items.components.check');
+            // "+" at a place: out of "Eingang" (at "Eingang" itself: Wareneingang, inventory.edit)
+            Route::post('/items/{item}/stocks/add', [StockController::class, 'add'])->name('items.stocks.add');
         });
 
         Route::middleware('can:inventory.retire')->group(function () {
             Route::post('/items/{item}/retire', [ItemController::class, 'retire'])->name('items.retire');
             Route::delete('/items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');
+            Route::post('/batch/retire', [ItemBatchController::class, 'retire'])->name('items.batch.retire');
+            Route::post('/batch/delete', [ItemBatchController::class, 'destroy'])->name('items.batch.delete');
         });
 
         Route::middleware('can:inventory.history.delete')->scopeBindings()->group(function () {

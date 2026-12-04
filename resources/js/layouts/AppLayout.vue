@@ -133,6 +133,8 @@
       ]"
     >
       <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <!-- "Zurück" above the title of every page; the kiosk has its own in its header -->
+        <LayoutBackButton />
         <UiFlash />
         <slot />
       </div>
@@ -173,7 +175,7 @@
     </nav>
 
     <!-- full menu (phone, tablet) -->
-    <UiModal v-if="moreOpen" title="Menü" @close="moreOpen = false">
+    <UiModal v-if="moreOpen" title="Menü" dismissible @close="moreOpen = false">
       <nav class="space-y-6" aria-label="Hauptmenü">
         <div v-for="section in navigation" :key="section.key">
           <p

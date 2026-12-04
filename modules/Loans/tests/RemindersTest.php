@@ -81,6 +81,24 @@ class RemindersTest extends LoansTestCase
         Notification::assertSentTo($loan, PickupReminder::class);
     }
 
+    public function test_a_message_by_hand_forces_the_mail_but_an_automatic_one_follows_the_settings(): void
+    {
+        $switchedOff = ['loans.pickup_reminder' => ['mail' => false, 'push' => false]];
+        $byHand = $this->confirmed([$this->item()], now()->addHours(5), now()->addDay());
+        $automatic = $this->confirmed([$this->item()], now()->addHours(5), now()->addDay());
+        foreach ([$byHand, $automatic] as $loan) {
+            $loan->forceFill(['confirmed_at' => now()->subDays(3), 'notification_preferences' => $switchedOff])->save();
+        }
+
+        $this->actingAs($this->admin())->post("/loans/{$byHand->id}/remind", ['type' => 'pickup_reminder'])->assertSessionHasNoErrors();
+        $this->artisan('loans:remind');
+
+        Notification::assertSentTo($byHand, PickupReminder::class, fn (PickupReminder $notification, array $channels) => $channels === ['mail']);
+        // the automatic reminder is triggered, but finds no channel switched on
+        Notification::assertNotSentTo($automatic, PickupReminder::class);
+        $this->assertTrue(LoanNotification::where('loan_id', $automatic->id)->where('type', 'pickup_reminder')->where('channel', 'trigger')->exists());
+    }
+
     public function test_a_setting_of_zero_switches_a_reminder_off(): void
     {
         app(Settings::class)->set(['loans.remind_pickup_hours' => 0]);

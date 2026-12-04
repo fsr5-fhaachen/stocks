@@ -39,8 +39,15 @@ declare global {
     retired: boolean;
     photo_url: string | null;
     label_printed_at: string | null;
+    // App\Enums\LabelStatus
+    label_status: "missing" | "printed" | "none";
     // active items directly in the box
     contents_count: number;
+    // bulk item: places with pieces (instead of a place)
+    places_count: number | null;
+    // bulk item below its minimum stock or with a place below its target ("Mangel")
+    short?: boolean;
+    min_quantity?: number | null;
     badges: { text: string; variant: string }[];
     _version?: number;
   }

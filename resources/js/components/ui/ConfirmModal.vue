@@ -1,5 +1,5 @@
 <template>
-  <UiModal :title="title" @close="emit('close')">
+  <UiModal :title="title" dismissible @close="emit('close')">
     <div class="space-y-6">
       <UiAlert type="warning" :message="message" />
       <div class="flex flex-col gap-3 sm:flex-row-reverse">

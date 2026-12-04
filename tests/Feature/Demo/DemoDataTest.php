@@ -4,6 +4,7 @@ namespace Tests\Feature\Demo;
 
 use App\Enums\ItemKind;
 use App\Models\Item;
+use App\Models\ItemStock;
 use App\Models\Location;
 use App\Models\ReservedNumber;
 use App\Models\User;
@@ -50,14 +51,21 @@ class DemoDataTest extends TestCase
         $this->assertSame(65, Location::count());
         $this->assertTrue(Location::where('full_code', 'EU-A-201')->exists(), 'room in a building in the code');
         $this->assertTrue(Location::where('full_code', 'EU-W01')->exists(), 'room in a building not in the code');
-        $this->assertSame(InventoryDemo::BOXES, Item::where('is_container', true)->count());
+        // the catalog adds a box holding only pieces of one bulk item
+        $this->assertSame(InventoryDemo::BOXES + InventoryDemo::DUPLICATED_BOXES + 1, Item::where('is_container', true)->count());
         $this->assertTrue(Item::whereNotNull('container_id')->where('is_container', true)->exists(), 'box in box');
         $this->assertTrue(Item::where('kind', ItemKind::Bulk)->whereIn('unit', ['Rollen', 'Packungen'])->exists(), 'consumable');
-        $this->assertTrue(Item::whereNotNull('split_from_id')->exists(), 'split off part');
+        $this->assertTrue(ItemStock::where('quantity', '>', 0)->groupBy('item_id')->havingRaw('count(*) > 1')->exists(), 'bulk item at several places');
+        $this->assertTrue(ItemStock::where('place_key', ItemStock::INCOMING)->where('quantity', '>', 0)->exists(), 'pieces in Eingang');
+        $this->assertTrue(Item::whereNotNull('min_quantity')->whereColumn('quantity', '<', 'min_quantity')->exists(), 'below the minimum stock');
+        $this->assertTrue(ItemStock::whereNotNull('target_quantity')->whereColumn('quantity', '<', 'target_quantity')->exists(), 'place below its target');
+        $this->assertFalse(Item::where('kind', ItemKind::Bulk)->where(fn ($query) => $query->whereNotNull('location_id')->orWhereNotNull('container_id'))->exists(), 'bulk items have no place of their own');
         $this->assertTrue(Item::whereNotNull('retired_at')->exists(), 'retired');
         $this->assertTrue(Item::whereHas('condition', fn ($query) => $query->where('is_defect', true))->exists(), 'defective');
-        $this->assertTrue(Item::active()->whereNull('location_id')->whereNull('container_id')->exists(), 'without place');
-        $this->assertTrue(Item::whereNull('label_printed_at')->exists(), 'without label');
+        $this->assertTrue(Item::active()->where('kind', '!=', ItemKind::Bulk)->whereNull('location_id')->whereNull('container_id')->exists(), 'without place');
+        $this->assertTrue(Item::whereNull('label_printed_at')->where('no_label', false)->exists(), 'without label');
+        $this->assertTrue(Item::where('no_label', true)->exists(), 'item needs no label');
+        $this->assertTrue(Location::where('no_label', true)->exists(), 'location needs no label');
         $this->assertTrue(Item::whereNotNull('label_hint')->exists(), 'with hint');
         $this->assertTrue(Item::has('photos')->exists(), 'with photos');
         $this->assertTrue(Item::whereNotNull('ean')->exists(), 'with barcode of the packaging');

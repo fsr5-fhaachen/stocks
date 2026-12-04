@@ -63,7 +63,7 @@ Die Kopfzeile hat auf jeder Unterseite „Zurück“ (als Web-App gibt es keinen
 | Material ausgeben | Verleih | Liste „Heute abholen“, dann die Ausgabe in Schritten | `loans.issue` |
 | Material zurücknehmen | Verleih | Liste „Ausgegeben“, dann die Rückgabe in Schritten | `loans.issue` |
 | Einräumen und prüfen | Verleih | Seite „Rückgaben“ (Einräumen, Prüfung offen) | `loans.issue` |
-| Scannen und umlagern | Lager | `/kiosk/inventory/scan`: Scan-Karte, Umlagern, „Hierher umlagern“, Zustand, Verbraucht, Zurückbuchen, Etikett | `inventory.view`, zum Ändern `inventory.move` |
+| Scannen und umlagern | Lager | `/kiosk/inventory/scan`: Scan-Karte, Umlagern, „Hierher umlagern“, Zustand, Verbraucht (mit Stelle), Ausmustern (`inventory.retire`), Etikett | `inventory.view`, zum Ändern `inventory.move` |
 | Etikett (von der Scan-Karte) | – | `/kiosk/labels/print`: Vorschau und Druck; „Zurück“ bleibt am Kiosk, „Als Vorlage speichern“ fehlt | `labels.print` |
 
 Eine Kachel meldet ein Modul mit `Navigation::addKioskTile(..., description:, section:, badge:)` an; `badge` ist eine Closure wie beim Menü und muss schnell sein.
@@ -82,7 +82,7 @@ Buchungen öffnen am Kiosk ein **Fenster** statt der Buchungsseite (`GET /kiosk/
 
 Über beiden Listen steht ein Scanfeld. Die Buchungsnummer, eine Box oder ein Gegenstand der Buchung öffnet den passenden Schritt (`/kiosk/loans/find`): ausgegeben → Rückgabe, noch auszugeben (bestätigt oder Rest einer Teilausgabe) → Ausgabe, ungeprüft → Prüfung.
 
-Ausgabe, Rückgabe und Prüfung sind die Seiten des PCs mit Unterschrift auf dem Bildschirm. Leihvertrag und Materialliste lassen sich vorher ansehen. Einen fremden Gegenstand in die Buchung nehmen und den Verantwortlichen ändern geht mit `loans.manage` wie am PC. Wer ausgibt, ist die Person am Kiosk. Ein angefangener Vorgang lässt sich am PC fortsetzen und umgekehrt, der Stand liegt auf dem Server.
+Ausgabe, Rückgabe und Prüfung sind die Seiten des PCs mit Unterschrift auf dem Bildschirm. Leihvertrag und Materialliste lassen sich vorher ansehen. Einen fremden Gegenstand in die Buchung nehmen und die ausleihende Person ändern geht mit `loans.manage` wie am PC. Wer ausgibt, ist die Person am Kiosk. Ein angefangener Vorgang lässt sich am PC fortsetzen und umgekehrt, der Stand liegt auf dem Server.
 
 ## Oberfläche im Code
 

@@ -15,9 +15,9 @@
               .join(" · ")
           }}
         </p>
-        <p v-if="model.missing?.length" class="text-sm text-yellow-700">
-          Es fehlen noch: {{ model.missing.join(", ") }}
-        </p>
+        <UiNote v-if="model.missing?.length" tone="warning"
+          >Es fehlen noch: {{ model.missing.join(", ") }}</UiNote
+        >
       </div>
       <div class="flex gap-2">
         <UiButton

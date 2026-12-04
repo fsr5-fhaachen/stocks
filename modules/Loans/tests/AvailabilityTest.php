@@ -2,7 +2,9 @@
 
 namespace Modules\Loans\Tests;
 
+use App\Actions\Inventory\StockBook;
 use App\Support\Settings;
+use Modules\Loans\Actions\IssueLoan;
 use Modules\Loans\Support\Availability;
 
 /**
@@ -58,7 +60,55 @@ class AvailabilityTest extends LoansTestCase
 
         $check = $this->check($otherBox, 1, 3, 5);
         $this->assertFalse($check['blocked']);
+        $this->assertTrue($check['incomplete']);
         $this->assertStringStartsWith('Unvollständig', $check['hints'][0]);
+        $this->assertFalse($this->check($otherBox, 1, 6, 7)['incomplete']);
+
+        // also for a booked item in a box inside the box
+        $outer = $this->item(['is_container' => true]);
+        $inner = $this->item(['location_id' => null, 'container_id' => $outer->id, 'is_container' => true]);
+        $deep = $this->item(['location_id' => null, 'container_id' => $inner->id]);
+        $this->confirmed([$deep], now()->addDays(2), now()->addDays(4));
+        $this->assertTrue($this->check($outer, 1, 3, 5)['incomplete']);
+        $this->assertFalse($this->check($deep, 1, 3, 5)['incomplete']);
+    }
+
+    public function test_pieces_of_a_bulk_item_in_a_booked_box_count_as_taken_without_counting_twice(): void
+    {
+        $outer = $this->item(['is_container' => true]);
+        $box = $this->item(['location_id' => null, 'container_id' => $outer->id, 'is_container' => true]);
+        $cups = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück', 'location_id' => null, 'container_id' => $box->id]);
+        app(StockBook::class)->receive($this->admin(), $cups, 20, $this->shelf);
+        $this->assertSame(50, $cups->refresh()->quantity);
+
+        // the outer box is booked: the 30 cups in the inner box go with it
+        $loan = $this->confirmed([$outer], now()->addDays(2), now()->addDays(4));
+        $check = $this->check($cups, 25, 3, 5);
+        $this->assertSame(20, $check['free']);
+        $this->assertTrue($check['blocked']);
+        $this->assertSame($loan->number, $check['conflicts'][0]['number']);
+        $this->assertSame($loan->return_at->toIso8601String(), $check['next_free']);
+        $this->assertFalse($this->check($cups, 20, 3, 5)['blocked']);
+        $this->assertSame(50, $this->check($cups, 1, 6, 7)['free']);
+
+        // after "Vorbereiten" the box has rows of its contents: they count, the stock not again
+        app(IssueLoan::class)->prepare($loan);
+        $this->assertTrue($loan->loanItems()->where('item_id', $cups->id)->exists());
+        $this->assertSame(20, $this->check($cups, 1, 3, 5)['free']);
+    }
+
+    public function test_bulk_stock_in_a_booked_box_counts_beside_a_position_of_the_same_item(): void
+    {
+        $box = $this->item(['is_container' => true]);
+        $cups = $this->item(['kind' => 'bulk', 'quantity' => 30, 'unit' => 'Stück', 'location_id' => null, 'container_id' => $box->id]);
+        app(StockBook::class)->receive($this->admin(), $cups, 20, $this->shelf);
+
+        // the box (30 cups) and 10 cups more: 40 are taken before and after "Vorbereiten"
+        $loan = $this->confirmed([$box, [$cups->refresh(), 10]], now()->addDays(2), now()->addDays(4));
+        $this->assertSame(10, $this->check($cups, 1, 3, 5)['free']);
+
+        app(IssueLoan::class)->prepare($loan);
+        $this->assertSame(10, $this->check($cups, 1, 3, 5)['free']);
     }
 
     public function test_bulk_items_count_their_quantity(): void

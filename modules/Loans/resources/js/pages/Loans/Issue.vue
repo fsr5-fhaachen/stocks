@@ -78,12 +78,13 @@
           :style="{ paddingLeft: `${1 + row.depth}rem` }"
         >
           <div class="flex items-start gap-3">
+            <!-- the tick follows the server: a refused one does not stay ticked -->
             <input
               type="checkbox"
               class="mt-0.5 h-6 w-6 shrink-0 rounded border-line text-accent focus:ring-accent"
               :checked="!!row.checked_at"
               :aria-label="`${row.name} abhaken`"
-              @change="toggle(row)"
+              @click.prevent="toggle(row)"
             />
             <div class="min-w-0 flex-1 space-y-1">
               <p :class="['break-words', row.depth === 0 ? 'font-medium' : '']">
@@ -97,9 +98,6 @@
                 <span class="whitespace-nowrap font-mono">{{
                   row.number
                 }}</span>
-                <template v-if="row.kind === 'bulk' && row.depth > 0">
-                  · {{ row.quantity }} {{ row.unit }}</template
-                >
                 <template v-if="row.checked_at">
                   ·
                   {{ row.checked_by_scan ? "gescannt" : "von Hand" }}</template
@@ -108,24 +106,29 @@
                   >bleibt hier</UiBadge
                 >
               </p>
-              <p
+              <UiNote
                 v-for="note in [...row.box_checks, ...row.hints]"
                 :key="note"
-                class="text-xs text-yellow-700"
+                tone="warning"
+                size="xs"
+                >{{ note }}</UiNote
               >
-                {{ note }}
-              </p>
-              <p v-if="row.early" class="text-sm text-red-700">
-                <FontAwesomeIcon :icon="['fas', 'clock']" class="mr-1" />{{
-                  row.early
-                }}
-              </p>
-              <p v-if="row.issue_defect" class="text-sm text-red-700">
-                <FontAwesomeIcon
-                  :icon="['fas', 'triangle-exclamation']"
-                  class="mr-1"
-                />Mangel: {{ row.issue_defect }}
-              </p>
+              <UiNote v-if="row.early" tone="danger" icon="clock">{{
+                row.early
+              }}</UiNote>
+              <UiNote v-if="row.issue_defect" tone="danger"
+                >Mangel bei der Ausgabe: {{ row.issue_defect }}</UiNote
+              >
+              <LoansComponentChecks
+                v-if="row.components"
+                :components="row.components"
+                phase="issue"
+                @save="saveComponents(row, $event)"
+              />
+              <UiNote v-if="staying(row)" tone="warning" size="xs"
+                >{{ staying(row) }} {{ row.unit }} bleiben hier und kommen aus
+                der Box an ihren Platz.</UiNote
+              >
               <p
                 v-if="row.is_container && !row.hints.length"
                 class="text-xs text-ink-muted"
@@ -134,23 +137,49 @@
                 Haken wegnehmen, es bleibt am Platz der Box.
               </p>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
-                <!-- bulk items: the scan asks for the quantity -->
-                <label
-                  v-if="row.kind === 'bulk' && row.depth === 0"
-                  class="flex items-center gap-2 text-sm"
+                <!-- bulk items: how many leave; a position may take more than booked (checked on the
+                     server), the contents of a box at most what is in it -->
+                <!-- in a box only once ticked: there it is stored at once, and ticking the box
+                     ticks it with all pieces -->
+                <div
+                  v-if="row.kind === 'bulk' && (row.depth === 0 || leaves(row))"
+                  class="flex flex-wrap items-center gap-x-2 gap-y-1"
                 >
-                  <input
+                  <UiStepper
                     v-model="quantities[row.id]"
-                    type="number"
-                    min="1"
-                    :max="row.stock"
-                    inputmode="numeric"
-                    aria-label="Anzahl"
-                    @change="row.checked_at && toggleCount(row)"
-                    class="w-20 rounded-md border-0 bg-surface py-1.5 text-ink ring-1 ring-inset ring-line"
+                    label="Anzahl ausgeben"
+                    inline
+                    required
+                    :min="1"
+                    :max="row.depth === 0 ? row.stock : row.quantity"
+                    :unit="row.unit"
+                    :size="kiosk ? 'lg' : 'md'"
+                    @commit="row.checked_at && toggleCount(row)"
                   />
-                  {{ row.unit }}
-                </label>
+                  <span class="text-sm text-ink-muted">
+                    von {{ row.quantity }}
+                    {{ row.depth === 0 ? "gebucht" : "in der Box" }}
+                  </span>
+                </div>
+                <!-- bulk items at several places: where the pieces are taken from -->
+                <div
+                  v-if="
+                    row.kind === 'bulk' &&
+                    row.depth === 0 &&
+                    row.sources.length > 1
+                  "
+                  class="flex min-w-0 items-center gap-2 text-sm"
+                >
+                  <span aria-hidden="true">von</span>
+                  <UiSelect
+                    v-model="sources[row.id]"
+                    aria-label="Von"
+                    :options="sourceOptions(row)"
+                    :placeholder="null"
+                    class="min-w-0"
+                    @update:model-value="row.checked_at && toggleCount(row)"
+                  />
+                </div>
                 <UiButton
                   variant="secondary"
                   size="sm"
@@ -164,14 +193,25 @@
           </div>
         </li>
       </ul>
-      <p
+      <UiNote
         v-if="leftBehind.length"
-        class="border-t border-line px-4 py-3 text-sm text-yellow-800 dark:text-yellow-200 sm:px-6"
+        tone="warning"
+        class="border-t border-line px-4 py-3 sm:px-6"
       >
         Bleibt hier und kommt aus der Box:
-        {{ leftBehind.map((row) => `${row.number} ${row.name}`).join(", ") }}.
-        Es steht danach am Platz der Box und nicht auf der Materialliste.
-      </p>
+        {{ leftBehind.join(", ") }}. Es steht danach am Platz der Box und nicht
+        auf der Materialliste.
+      </UiNote>
+      <UiNote
+        v-if="incomplete.length"
+        tone="danger"
+        class="border-t border-line px-4 py-3 sm:px-6"
+      >
+        Unvollständig ausgegeben:
+        {{ incomplete.map((row) => row.number).join(", ") }}. Was an
+        Bestandteilen fehlt oder nicht abgehakt ist, steht als fehlend auf der
+        Materialliste.
+      </UiNote>
       <p
         v-if="missing.length"
         class="border-t border-line px-4 py-3 text-sm text-ink-muted sm:px-6"
@@ -180,6 +220,20 @@
         bleibt als Rest; im nächsten Schritt wählst du, ob es später mitgeht
         oder gestrichen wird.
       </p>
+    </UiCard>
+
+    <!-- something more by search (scanning a foreign item offers it too); not on the kiosk, it
+         has no search of items -->
+    <UiCard
+      v-if="!kiosk && can('loans.manage')"
+      title="Hinzufügen"
+      :description="
+        loan.supplement
+          ? 'Kommt als Rest dazu und geht mit dieser Nachausgabe raus, wenn du es abhakst.'
+          : 'Kommt in die Buchung und steht dann oben zum Abhaken.'
+      "
+    >
+      <LoansItemPicker :loan-id="loan.id" />
     </UiCard>
   </div>
 
@@ -207,7 +261,7 @@
             >
           </span>
         </span>
-        <span class="flex items-center gap-2">
+        <span class="flex flex-wrap items-center gap-2">
           <UiBadge variant="accent">Später ausgeben</UiBadge>
           <UiButton
             variant="ghost"
@@ -223,19 +277,24 @@
   </UiCard>
 
   <!-- step: who picks it up -->
-  <UiCard v-else-if="current === 'person'" title="Wer holt ab?">
+  <UiCard
+    v-else-if="current === 'person'"
+    title="Ausleihende Person: Wer holt ab?"
+    :description="personDescription"
+  >
     <p v-if="!changingResponsible" class="text-sm">
       <strong>{{ loan.responsible?.name }}</strong><br />
       {{ loan.responsible?.email }} · {{ loan.responsible?.phone }}<br />
       {{ loan.responsible?.address }}
     </p>
-    <p v-if="loan.responsible?.missing?.length" class="text-sm text-red-600">
-      Es fehlen: {{ loan.responsible.missing.join(", ") }}
-    </p>
+    <UiNote v-if="loan.responsible?.missing?.length" tone="danger"
+      >Für den Leihvertrag fehlen noch:
+      {{ loan.responsible.missing.join(", ") }}</UiNote
+    >
     <LoansContactPicker
       v-if="changingResponsible"
       v-model="newResponsible"
-      label="Wer holt ab?"
+      label="Wer holt ab und unterschreibt?"
       :councils="councils"
     />
     <UiButton
@@ -263,7 +322,7 @@
     :description="
       loan.supplement
         ? 'Materialliste des Nachtrags ansehen; der Leihvertrag der ersten Ausgabe gilt weiter.'
-        : 'Leihvertrag und Materialliste ansehen; die verantwortliche Person bestätigt sie mit der Unterschrift.'
+        : 'Leihvertrag und Materialliste ansehen; die ausleihende Person bestätigt sie mit der Unterschrift.'
     "
   >
     <div class="flex flex-wrap gap-2">
@@ -307,14 +366,16 @@
         <div v-if="!form.on_paper" class="grid gap-6 lg:grid-cols-2">
           <LoansSignaturePad
             v-model="form.signatures.responsible"
-            label="Verantwortliche Person"
+            label="Ausleihende Person"
             :name="loan.responsible?.name ?? ''"
+            hint="Die Person, die abholt und haftet."
             :error="form.errors['signatures.responsible']"
           />
           <LoansSignaturePad
             v-model="form.signatures.issuer"
             label="Für den Verleiher"
             :name="issuer"
+            hint="Du, weil du ausgibst."
             :error="form.errors['signatures.issuer']"
           />
         </div>
@@ -328,6 +389,9 @@
               form.scan = ($event.target as HTMLInputElement).files?.[0] ?? null
             "
           />
+          <span v-if="form.errors.scan" class="mt-1 block text-red-600">{{
+            form.errors.scan
+          }}</span>
         </label>
       </template>
       <p v-else class="text-sm text-ink-muted">
@@ -361,7 +425,10 @@
       Zurück
     </UiButton>
     <span v-else />
-    <div v-if="step < steps.length - 1" class="flex items-center gap-3">
+    <div
+      v-if="step < steps.length - 1"
+      class="flex flex-wrap items-center justify-end gap-3"
+    >
       <span v-if="step === 0 && missing.length" class="text-sm text-ink-muted">
         {{ missing.length }} bleiben als Rest
       </span>
@@ -447,7 +514,11 @@ import { router, useForm, usePage } from "@inertiajs/vue3";
 import { formatDateTime, type Contact, type LoanSummary } from "../../http";
 import LoansScanInput from "../../components/ScanInput.vue";
 import LoansSignaturePad from "../../components/SignaturePad.vue";
+import LoansItemPicker from "../../components/ItemPicker.vue";
 import LoansContactPicker from "../../components/ContactPicker.vue";
+import LoansComponentChecks, {
+  type RowComponents,
+} from "../../components/ComponentChecks.vue";
 
 const { kiosk, url } = useSurface();
 
@@ -461,7 +532,12 @@ type Row = {
   unit: string | null;
   is_container: boolean;
   quantity: number;
+  // bulk row of the contents of a box: pieces chosen to leave, null all in the box
+  issue_quantity: number | null;
   stock: number;
+  // bulk position: places with pieces, and the chosen one
+  sources: StockEntry[];
+  source_key: string | null;
   checked_at: string | null;
   checked_by_scan: boolean;
   box_checks: string[];
@@ -470,6 +546,8 @@ type Row = {
   issue_defect: string | null;
   // picked up early: why the row can not leave yet
   early: string | null;
+  // components ("Bestandteile"), null without
+  components: RowComponents | null;
 };
 
 /**
@@ -507,7 +585,16 @@ const props = defineProps<{
 const page = usePage<SharedProps>();
 const { can } = usePermissions();
 const errorMessages = computed(() =>
-  ["loan", "code", "quantity", "item", "responsible_contact_id", "state"]
+  [
+    "loan",
+    "code",
+    "quantity",
+    "from",
+    "item",
+    "responsible_contact_id",
+    "state",
+    "components",
+  ]
     .map((key) => page.props.errors?.[key])
     .filter(Boolean),
 );
@@ -520,12 +607,57 @@ const checkedCount = computed(
 const missing = computed(() =>
   positions.value.filter((row) => !row.checked_at),
 );
-// a row of the contents without tick whose box is ticked: the box leaves, the row stays here
-const staysHere = (row: Row) =>
+const parentOf = (row: Row) =>
+  props.rows.find((other) => other.id === row.parent_id);
+// a row leaves when it is ticked and every box above it leaves (IssueLoan::leaveBehind())
+const leaves = (row: Row): boolean => {
+  const parent = parentOf(row);
+  return !!row.checked_at && (!parent || leaves(parent));
+};
+// a row of the contents without tick whose box leaves: the row stays here
+const staysHere = (row: Row) => {
+  const parent = parentOf(row);
+  return row.depth > 0 && !row.checked_at && !!parent && leaves(parent);
+};
+// a ticked bulk row of the contents: pieces beyond the chosen quantity stay here
+const staying = (row: Row) =>
   row.depth > 0 &&
-  !row.checked_at &&
-  !!props.rows.find((other) => other.id === row.parent_id)?.checked_at;
-const leftBehind = computed(() => props.rows.filter(staysHere));
+  row.kind === "bulk" &&
+  leaves(row) &&
+  row.issue_quantity !== null &&
+  row.issue_quantity < row.quantity
+    ? row.quantity - row.issue_quantity
+    : 0;
+const leftBehind = computed(() =>
+  props.rows
+    .filter((row) => staysHere(row) || staying(row))
+    .map((row) =>
+      staysHere(row)
+        ? `${row.number} ${row.name}`
+        : `${staying(row)} ${row.unit ?? ""} ${row.name}`,
+    ),
+);
+// rows that leave with components missing or not ticked (sets are not ticked at the issue)
+const incomplete = computed(() =>
+  props.rows.filter(
+    (row) =>
+      row.checked_at &&
+      row.components &&
+      !row.components.set &&
+      row.components.list.some(
+        (component) => component.missing === null || component.missing > 0,
+      ),
+  ),
+);
+
+// who the person signing here is and why the contract needs all of their contact data (#57)
+const personDescription = computed(() => {
+  const borrower =
+    props.loan.borrower && props.loan.borrower !== props.loan.responsible?.name
+      ? ` Ausgeliehen wird für ${props.loan.borrower}.`
+      : "";
+  return `Die ausleihende Person holt das Material ab, unterschreibt den Leihvertrag und haftet dafür.${borrower} Deshalb braucht der Vertrag Name, E-Mail, Telefon und Anschrift. Holt jemand anderes ab, trag diese Person über „Jemand anderes holt ab“ ein; sie unterschreibt dann als ausleihende Person.`;
+});
 
 // the steps of the issue: the rest only when something stays here, the person only the first
 // time (a supplement is signed by the same person); after the material once something is ticked
@@ -566,25 +698,66 @@ watch(reachable, (value) => {
   }
 });
 
-const quantities = reactive<Record<number, number>>(
-  Object.fromEntries(props.rows.map((row) => [row.id, row.quantity])),
+// the quantity to send: a bulk row of the contents of a box shows the chosen one
+const quantityOf = (row: Row) => row.issue_quantity ?? row.quantity;
+const quantities = reactive<Record<number, number | null>>(
+  Object.fromEntries(props.rows.map((row) => [row.id, quantityOf(row)])),
 );
-// after every answer the fields show what was stored
+// bulk positions: chosen place, else the first with pieces
+const sourceOf = (row: Row) => row.source_key ?? row.sources?.[0]?.key ?? null;
+const sourceOptions = (row: Row): Option[] =>
+  row.sources.map((source) => ({
+    value: source.key,
+    label: `${source.place?.code ?? "Eingang"} (${source.quantity})`,
+  }));
+const sources = reactive<Record<number, string | number | null>>(
+  Object.fromEntries(props.rows.map((row) => [row.id, sourceOf(row)])),
+);
+// after every answer the fields show what was stored: for ticked rows, and for rows whose stored
+// values changed; an unticked row keeps what was chosen here, it is only sent at its tick
 watch(
   () => props.rows,
-  (rows) => rows.forEach((row) => (quantities[row.id] = row.quantity)),
+  (rows, previous) => {
+    const before = new Map((previous ?? []).map((row) => [row.id, row]));
+    rows.forEach((row) => {
+      const old = before.get(row.id);
+      if (
+        row.checked_at ||
+        !old ||
+        quantityOf(old) !== quantityOf(row) ||
+        sourceOf(old) !== sourceOf(row)
+      ) {
+        quantities[row.id] = quantityOf(row);
+        sources[row.id] = sourceOf(row);
+      }
+    });
+  },
 );
+const fromOf = (row: Row | undefined) =>
+  row?.kind === "bulk" && row.depth === 0 && row.sources.length
+    ? sources[row.id]
+    : null;
 const options = { preserveScroll: true, preserveState: true };
 
 const scan = (code: string) => {
-  const row = props.rows.find(
+  // the row the server ticks (IssueLoan::rowOf()): the first one of the item not ticked yet
+  const matching = props.rows.filter(
     (entry) =>
-      entry.depth === 0 &&
       entry.number.replace(/-/g, "") === code.toUpperCase().replace(/-/g, ""),
   );
+  const order = (entry: Row) =>
+    [entry.checked_at ? 1 : 0, entry.depth > 0 ? 1 : 0, entry.id] as const;
+  const row = [...matching].sort((a, b) => {
+    const [x, y] = [order(a), order(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  })[0];
   router.post(
     url(`/loans/${props.loan.id}/issue/check`),
-    { code, quantity: row?.kind === "bulk" ? quantities[row.id] : null },
+    {
+      code,
+      quantity: row?.kind === "bulk" ? quantities[row.id] : null,
+      from: fromOf(row),
+    },
     options,
   );
 };
@@ -599,8 +772,8 @@ const toggle = (row: Row) =>
         url(`/loans/${props.loan.id}/issue/check`),
         {
           row_id: row.id,
-          quantity:
-            row.kind === "bulk" && row.depth === 0 ? quantities[row.id] : null,
+          quantity: row.kind === "bulk" ? quantities[row.id] : null,
+          from: fromOf(row),
         },
         options,
       );
@@ -608,7 +781,14 @@ const toggle = (row: Row) =>
 const toggleCount = (row: Row) =>
   router.post(
     url(`/loans/${props.loan.id}/issue/check`),
-    { row_id: row.id, quantity: quantities[row.id] },
+    { row_id: row.id, quantity: quantities[row.id], from: fromOf(row) },
+    options,
+  );
+// components of a row: what is missing per component, null takes the tick back
+const saveComponents = (row: Row, missing: Record<number, number | null>) =>
+  router.post(
+    url(`/loans/${props.loan.id}/issue/rows/${row.id}/components`),
+    { missing },
     options,
   );
 // rest: dropped from the loan for good

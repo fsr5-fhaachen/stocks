@@ -6,13 +6,13 @@
 
   <UiCard title="Sitzung" class="mb-6">
     <form class="flex flex-wrap items-end gap-6" @submit.prevent="saveSettings">
-      <UiInput
+      <UiStepper
         v-model="settingsForm.session_timeout"
-        type="number"
-        min="30"
-        max="3600"
-        label="Sperre nach Sekunden ohne Bedienung"
-        class="w-64"
+        label="Sperre ohne Bedienung nach"
+        unit="Sekunden"
+        :min="30"
+        :max="3600"
+        :step="30"
         required
         :error="settingsForm.errors.session_timeout"
       />
@@ -20,7 +20,7 @@
         v-model="settingsForm.lock_after_task"
         label="Nach jedem Vorgang sperren"
         description="Sonst geht der Kiosk nach dem Abschluss zurück zur Startseite und bleibt entsperrt, bis die Zeit abläuft."
-        class="flex-1"
+        class="min-w-[16rem] flex-1"
       />
       <UiButton type="submit" icon="check" :disabled="settingsForm.processing">
         Speichern
@@ -34,7 +34,7 @@
         v-model="form.name"
         label="Name"
         placeholder="Tablet Lager"
-        class="min-w-[16rem] flex-1"
+        class="min-w-[12rem] flex-1"
         required
         :error="form.errors.name"
       />
@@ -43,7 +43,7 @@
         label="Plattform"
         :options="platforms"
         :placeholder="null"
-        class="w-48"
+        class="w-full sm:w-48"
       />
       <UiButton type="submit" icon="plus" :disabled="form.processing"
         >Anlegen</UiButton
@@ -78,6 +78,7 @@
             <UiInput
               v-model="editForm.name"
               label="Name"
+              class="min-w-[12rem] flex-1"
               required
               :error="editForm.errors.name"
             />

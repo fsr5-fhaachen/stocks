@@ -60,7 +60,7 @@ abstract class StocksNotification extends Notification implements ShouldQueue
 
         $preferences = $this->preferencesOf($notifiable);
         $channels = [];
-        if ($events->wants($preferences, $this->event(), 'mail') && filled($notifiable->routeNotificationFor('mail', $this))) {
+        if (($this->forcesMail($notifiable) || $events->wants($preferences, $this->event(), 'mail')) && filled($notifiable->routeNotificationFor('mail', $this))) {
             $channels[] = 'mail';
         }
         if ($events->wants($preferences, $this->event(), 'push') && self::hasPush($notifiable)) {
@@ -108,6 +108,15 @@ abstract class StocksNotification extends Notification implements ShouldQueue
             ->icon('/web-app/icon-192.png')
             ->tag($this->event())
             ->data(['url' => $message->url]);
+    }
+
+    /**
+     * Check if the mail goes out to the receiver whatever its settings say, e.g. a message a member
+     * sends by hand. Push still follows the settings.
+     */
+    protected function forcesMail(object $notifiable): bool
+    {
+        return false;
     }
 
     /**

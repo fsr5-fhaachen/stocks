@@ -24,7 +24,9 @@ class SurfacePathsTest extends TestCase
         'resources/js/components/inventory/CameraScanner.vue' => 0,
         'resources/js/components/inventory/ConditionModal.vue' => 0,
         'resources/js/components/inventory/ConsumeModal.vue' => 0,
+        'resources/js/components/inventory/RetireModal.vue' => 0,
         'resources/js/components/inventory/PlaceInput.vue' => 0,
+        'resources/js/components/inventory/MoveTargetSwitch.vue' => 0,
         'resources/js/components/inventory/PlaceLink.vue' => 2, // plain text on the kiosk
         'resources/js/components/inventory/ContentsTree.vue' => 1, // plain text on the kiosk
         'resources/js/labels/render.ts' => 0,
@@ -38,6 +40,7 @@ class SurfacePathsTest extends TestCase
         'modules/Loans/resources/js/components/ContactPicker.vue' => 0,
         'modules/Loans/resources/js/components/ContactForm.vue' => 0,
         'modules/Loans/resources/js/components/ScanInput.vue' => 0,
+        'modules/Loans/resources/js/components/ComponentChecks.vue' => 0,
         'modules/Loans/resources/js/components/SignaturePad.vue' => 0,
         'modules/Loans/resources/js/components/StatusBadge.vue' => 0,
     ];

@@ -8,7 +8,7 @@
       :messages="messages"
       :sending="sending"
       :error="error"
-      empty-text="Noch keine Nachrichten. Der Entleiher schreibt auf der Verleihseite."
+      empty-text="Noch keine Nachrichten. Die ausleihende Person schreibt auf der Verleihseite."
       @send="send"
     />
   </UiCard>

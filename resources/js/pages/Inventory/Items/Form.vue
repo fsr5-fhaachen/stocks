@@ -1,14 +1,7 @@
 <template>
   <UiPageHeader
     :title="item ? `${item.number} bearbeiten` : 'Neuer Gegenstand'"
-  >
-    <UiButton
-      :href="item ? `/inventory/items/${item.id}` : '/inventory/items'"
-      variant="secondary"
-    >
-      Zurück
-    </UiButton>
-  </UiPageHeader>
+  />
 
   <form class="space-y-6" @submit.prevent="submit">
     <UiAlert v-if="reservedNumber" type="info">
@@ -26,9 +19,13 @@
         :categories="categories"
         :kinds="kinds"
         :units="units"
+        :component-units="componentUnits"
         :conditions="item ? null : conditions"
+        :quantity-locked="item?.kind === 'bulk'"
         :quantity-hint="
-          item ? 'Eine geänderte Menge wird als Zählung protokolliert.' : null
+          item?.kind === 'bulk'
+            ? 'Die Menge folgt den Stellen: Nachbuchen (Erfassen), Verbraucht, Ausmustern.'
+            : null
         "
       >
         <template #more>
@@ -38,6 +35,11 @@
             placeholder="z. B. Achtung, zerbrechlich"
             hint="Kurzer Text, den Vorlagen mit {hint} drucken. Leer: Das Element bleibt weg."
             :error="form.errors.label_hint"
+          />
+          <UiCheckbox
+            v-model="form.no_label"
+            label="Kein Etikett nötig"
+            description="Gilt als bewusst ohne Etikett und fehlt unter „Etikett fehlt“, z. B. bei Kabeln oder Kleinkram."
           />
           <UiInput
             v-model="form.ean"
@@ -124,13 +126,18 @@ const props = defineProps<{
     category_id: number | null;
     kind: string;
     quantity: number;
+    min_quantity: number | null;
     unit: string | null;
     is_container: boolean;
     public_contents: boolean;
+    catalog_public: boolean;
+    catalog_councils: boolean;
     notes: string | null;
     label_hint: string | null;
+    no_label: boolean;
     ean: string | null;
     home: Place | null;
+    components: { name: string; quantity: number }[];
   } | null;
   // number of a scanned stock label the new item gets
   reservedNumber?: string | null;
@@ -140,6 +147,8 @@ const props = defineProps<{
   kinds: Option[];
   conditions: Option[];
   units: Option[];
+  // units whose bulk items are sets with components
+  componentUnits: string[];
   maxPhotos: number;
 }>();
 
@@ -149,12 +158,16 @@ const form = useForm({
   category_id: props.item?.category_id ?? null,
   kind: props.item?.kind ?? "single",
   quantity: props.item?.quantity ?? 1,
+  min_quantity: (props.item?.min_quantity ?? null) as number | string | null,
   // the units come from the settings; a new item starts with the first one ("Stück")
   unit: props.item?.unit ?? props.units[0]?.value ?? null,
   is_container: props.item?.is_container ?? false,
   public_contents: props.item?.public_contents ?? true,
+  catalog_public: props.item?.catalog_public ?? false,
+  catalog_councils: props.item?.catalog_councils ?? false,
   notes: props.item?.notes ?? "",
   label_hint: props.item?.label_hint ?? "",
+  no_label: props.item?.no_label ?? false,
   ean: props.item?.ean ?? "",
   reserved_number: props.reservedNumber ?? null,
   // "gut" if it exists, otherwise the first condition
@@ -166,7 +179,16 @@ const form = useForm({
   place_code: props.place?.code ?? "",
   home_code: props.item?.home?.code ?? "",
   photos: [] as File[],
+  has_components: (props.item?.components.length ?? 0) > 0,
+  components: (props.item?.components ?? []).map((row) => ({
+    ...row,
+  })) as { name: string; quantity: number | string }[],
 });
+// only the list that is shown counts; "has_components" is not a field of the server
+form.transform(({ has_components: _shown, ...data }) => ({
+  ...data,
+  components: sentComponents(form, props.componentUnits),
+}));
 
 // photos of a new item (scaled down by UiPhotoPicker); existing items get photos on their page
 const photoError = computed(

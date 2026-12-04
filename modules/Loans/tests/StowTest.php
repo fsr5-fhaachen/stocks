@@ -4,6 +4,7 @@ namespace Modules\Loans\Tests;
 
 use App\Actions\Inventory\RetireItem;
 use App\Enums\RetireReason;
+use App\Models\ItemStock;
 use App\Models\Location;
 use App\Support\Extensions\ItemExtensions;
 use Modules\Loans\Actions\StowItem;
@@ -63,31 +64,32 @@ class StowTest extends LoansTestCase
             ->assertSessionHas('success', "{$item->number} liegt jetzt in R9, nicht am Stammplatz.");
     }
 
-    public function test_a_bulk_item_is_confirmed_at_its_place(): void
+    public function test_a_bulk_item_is_put_back_at_its_suggested_place(): void
     {
         $benches = $this->item(['kind' => 'bulk', 'quantity' => 40, 'unit' => 'Stück']);
         $row = $this->returned([[$benches, 20]])->positions()->first();
         $this->actingAs($this->admin())->get('/loans/returns')->assertInertia(fn ($page) => $page->where('pending.0.place.code', 'R1'));
 
         $this->actingAs($this->admin())->post('/loans/returns/stow', ['row_id' => $row->id, 'code' => 'R1'])
-            ->assertSessionHas('success', "20 Stück von {$benches->number} liegen wieder in R1.");
+            ->assertSessionHas('success', "20 Stück von {$benches->number} liegen jetzt in R1.");
 
         $this->assertNotNull($row->refresh()->stowed_at);
         $this->assertSame(40, $benches->refresh()->quantity);
-        $this->assertSame($this->shelf->id, $benches->location_id);
+        $this->assertSame(40, ItemStock::for($benches, $this->shelf)->quantity);
         $this->assertSame(0, StowItem::pending()->count());
     }
 
-    public function test_a_bulk_item_is_not_confirmed_at_another_place(): void
+    public function test_the_scan_of_another_place_puts_the_pieces_there(): void
     {
         $benches = $this->item(['kind' => 'bulk', 'quantity' => 40, 'unit' => 'Stück']);
         $row = $this->returned([[$benches, 20]])->positions()->first();
-        Location::forceCreate(['type' => 'room', 'code' => 'R9', 'full_code' => 'R9']);
+        $other = Location::forceCreate(['type' => 'room', 'code' => 'R9', 'full_code' => 'R9']);
 
-        $this->actingAs($this->admin())->post('/loans/returns/stow', ['row_id' => $row->id, 'code' => 'R9'])->assertSessionHasErrors('code');
+        $this->actingAs($this->admin())->post('/loans/returns/stow', ['row_id' => $row->id, 'code' => 'R9'])->assertSessionHasNoErrors();
 
-        $this->assertNull($row->refresh()->stowed_at);
-        $this->assertSame($this->shelf->id, $benches->refresh()->location_id);
+        $this->assertNotNull($row->refresh()->stowed_at);
+        $this->assertSame(20, ItemStock::for($benches, $this->shelf)->quantity);
+        $this->assertSame(20, ItemStock::for($benches, $other)->quantity);
     }
 
     public function test_missing_pieces_that_turn_up_later_go_back_to_the_stock(): void
@@ -106,6 +108,38 @@ class StowTest extends LoansTestCase
 
         $this->actingAs($admin)->post("/loans/{$row->loan_id}/missing/{$row->id}/found")->assertSessionHasNoErrors();
         $this->assertSame(10, app(ItemExtensions::class)->quantityHere($cables->refresh()));
+    }
+
+    public function test_a_bulk_row_with_nothing_back_waits_for_nothing(): void
+    {
+        $tape = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen']);
+        $paper = $this->item(['kind' => 'bulk', 'quantity' => 10, 'unit' => 'Rollen']);
+        $loan = $this->issued([[$tape, 6], [$paper, 6]]);
+        $tapeRow = $loan->positions()->where('item_id', $tape->id)->sole();
+        $paperRow = $loan->positions()->where('item_id', $paper->id)->sole();
+        $admin = $this->admin();
+        // all tape used up; of the paper 2 used up and 4 missing
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['row_id' => $tapeRow->id, 'quantity' => 0, 'consumed' => 6])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/check", ['row_id' => $paperRow->id, 'quantity' => 0, 'consumed' => 2])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post("/loans/{$loan->id}/return/complete", ['returner' => 'Erika', 'signatures' => ['returner' => self::SIGNATURE, 'receiver' => self::SIGNATURE]])->assertSessionHasNoErrors();
+
+        $this->assertNotNull($tapeRow->refresh()->stowed_at);
+        $this->assertNotNull($paperRow->refresh()->stowed_at);
+        $this->assertSame(0, StowItem::pending()->count());
+        // the stock is the pieces at places plus those away
+        $extensions = app(ItemExtensions::class);
+        foreach ([[$tape, 4, 0], [$paper, 8, 4]] as [$item, $quantity, $away]) {
+            $item->refresh();
+            $this->assertSame($quantity, $item->quantity);
+            $this->assertSame($away, $extensions->awayQuantity($item));
+            $this->assertSame($item->quantity, $extensions->quantityHere($item) + $extensions->awayQuantity($item));
+        }
+
+        // the missing paper turns up: into "Eingang", nothing more to put away
+        $this->actingAs($admin)->post("/loans/{$loan->id}/missing/{$paperRow->id}/found")->assertSessionHasNoErrors();
+        $this->assertSame(0, StowItem::pending()->count());
+        $this->assertSame(8, $extensions->quantityHere($paper->refresh()));
+        $this->assertSame(0, $extensions->awayQuantity($paper));
     }
 
     public function test_an_item_put_somewhere_else_by_hand_counts_as_put_back(): void

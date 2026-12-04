@@ -5,6 +5,7 @@ use Modules\Loans\Http\BorrowerPageController;
 use Modules\Loans\Http\CalendarController;
 use Modules\Loans\Http\ChatController;
 use Modules\Loans\Http\ContactController;
+use Modules\Loans\Http\ContactSettingsController;
 use Modules\Loans\Http\EventController;
 use Modules\Loans\Http\IssueController;
 use Modules\Loans\Http\LoanController;
@@ -19,7 +20,7 @@ use Modules\Loans\Http\SettingsController;
 */
 
 // ids are numbers, so "/loans/settings" never matches "/loans/{loan}"
-Route::patterns(array_fill_keys(['loan', 'position', 'row', 'document', 'contact', 'event', 'council', 'extensionRequest'], '[0-9]+'));
+Route::patterns(array_fill_keys(['loan', 'position', 'row', 'document', 'contact', 'event', 'council', 'faculty', 'extensionRequest'], '[0-9]+'));
 
 Route::prefix('loans')->name('loans.')->group(function () {
     Route::middleware('can:loans.view')->group(function () {
@@ -47,6 +48,7 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::post('/{loan}/positions', [PositionController::class, 'store'])->name('positions.store');
         Route::put('/{loan}/positions/{position}', [PositionController::class, 'update'])->scopeBindings()->name('positions.update');
         Route::delete('/{loan}/positions/{position}', [PositionController::class, 'destroy'])->scopeBindings()->name('positions.destroy');
+        Route::post('/{loan}/positions/{position}/take-off', [PositionController::class, 'takeOff'])->scopeBindings()->name('positions.take-off');
         Route::get('/search-items', [PositionController::class, 'search'])->name('search-items');
 
         // chat and borrower page (documentation/LOANS.md)
@@ -90,6 +92,7 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::post('/{loan}/issue/rows/{row}/defect', [IssueController::class, 'defect'])->name('issue.defect');
         Route::post('/{loan}/issue/rows/{row}/reset-defect', [IssueController::class, 'resetDefect'])->name('issue.reset-defect');
         Route::post('/{loan}/issue/rows/{row}/drop', [IssueController::class, 'drop'])->name('issue.drop');
+        Route::post('/{loan}/issue/rows/{row}/components', [IssueController::class, 'components'])->name('issue.components');
         Route::get('/{loan}/preview/{type}.pdf', [IssueController::class, 'preview'])->whereIn('type', ['contract', 'list'])->name('preview');
 
         // the same steps for the return and for the later inspection of what came back unchecked
@@ -97,6 +100,7 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::post('/{loan}/{mode}/check', [ReturnController::class, 'check'])->whereIn('mode', ['return', 'inspect'])->name('return.check');
         Route::post('/{loan}/{mode}/rows/{row}/defect', [ReturnController::class, 'defect'])->whereIn('mode', ['return', 'inspect'])->name('return.defect');
         Route::post('/{loan}/{mode}/rows/{row}/reset', [ReturnController::class, 'reset'])->whereIn('mode', ['return', 'inspect'])->name('return.reset');
+        Route::post('/{loan}/{mode}/rows/{row}/components', [ReturnController::class, 'components'])->whereIn('mode', ['return', 'inspect'])->name('return.components');
         Route::post('/{loan}/return/complete', [ReturnController::class, 'complete'])->name('return.complete');
         Route::post('/{loan}/return/unchecked', [ReturnController::class, 'unchecked'])->name('return.unchecked');
         Route::post('/{loan}/inspect/complete', [ReturnController::class, 'completeInspection'])->name('inspect.complete');
@@ -111,9 +115,14 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::get('/settings/preview.pdf', [SettingsController::class, 'preview'])->name('settings.preview');
-        Route::post('/councils', [SettingsController::class, 'storeCouncil'])->name('councils.store');
-        Route::put('/councils/{council}', [SettingsController::class, 'updateCouncil'])->name('councils.update');
-        Route::delete('/councils/{council}', [SettingsController::class, 'destroyCouncil'])->name('councils.destroy');
+        // councils and faculties, kept with the contacts
+        Route::get('/contacts/settings', [ContactSettingsController::class, 'edit'])->name('contacts.settings');
+        Route::post('/councils', [ContactSettingsController::class, 'storeCouncil'])->name('councils.store');
+        Route::put('/councils/{council}', [ContactSettingsController::class, 'updateCouncil'])->name('councils.update');
+        Route::delete('/councils/{council}', [ContactSettingsController::class, 'destroyCouncil'])->name('councils.destroy');
+        Route::post('/faculties', [ContactSettingsController::class, 'storeFaculty'])->name('faculties.store');
+        Route::put('/faculties/{faculty}', [ContactSettingsController::class, 'updateFaculty'])->name('faculties.update');
+        Route::delete('/faculties/{faculty}', [ContactSettingsController::class, 'destroyFaculty'])->name('faculties.destroy');
     });
 
     Route::middleware('can:loans.view')->group(function () {

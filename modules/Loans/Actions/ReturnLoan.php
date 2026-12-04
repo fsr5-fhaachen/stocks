@@ -4,6 +4,7 @@ namespace Modules\Loans\Actions;
 
 use App\Actions\Inventory\MoveItem;
 use App\Actions\Inventory\RetireItem;
+use App\Actions\Inventory\StockBook;
 use App\Enums\MovementType;
 use App\Enums\RetireReason;
 use App\Models\Item;
@@ -21,6 +22,7 @@ use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Enums\SignatureRole;
 use Modules\Loans\Models\Loan;
+use Modules\Loans\Models\LoanComponentCheck;
 use Modules\Loans\Models\LoanExtensionRequest;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Models\LoanMessage;
@@ -36,7 +38,9 @@ use Modules\Loans\Support\Snapshot;
  * issue, the state is kept on the server until it is booked:
  *
  * 1. check() ticks a row off (scan or by hand), a box with its contents (not for boxes that came
- *    back unchecked before); defect() marks a row as missing, damaged, dirty or incomplete,
+ *    back unchecked before); defect() marks a row as missing, damaged, dirty or incomplete;
+ *    components() ticks the components of a row (CheckComponents: what is not ticked is missing,
+ *    something missing makes the row "unvollständig" when it is booked),
  * 2. complete() books the handled rows with a receipt and the signatures; what is not back yet keeps
  *    the loan issued (partial return, every part gets its own receipt),
  * 3. acceptUnchecked() books everything at once without checking: the time stops, the loan waits
@@ -52,9 +56,11 @@ class ReturnLoan
         private readonly CodeLookup $codes,
         private readonly MoveItem $moveItem,
         private readonly RetireItem $retireItem,
+        private readonly StockBook $stock,
         private readonly RecordDefect $recordDefect,
         private readonly LoanDocuments $documents,
         private readonly LoanNotifier $notifier,
+        private readonly CheckComponents $components,
     ) {}
 
     /**
@@ -65,7 +71,7 @@ class ReturnLoan
      */
     public function rows(Loan $loan, bool $inspect): Collection
     {
-        $query = $loan->loanItems()->with(['item.condition', 'parent']);
+        $query = $loan->loanItems()->with(['item.condition', 'item.components', 'parent', 'componentChecks']);
 
         return $inspect
             ? $query->whereNotNull('returned_at')->whereNull('inspected_at')->get()
@@ -75,13 +81,15 @@ class ReturnLoan
     /**
      * Tick a row off by a scanned code or by hand. A bulk item gets the counted quantity; less than
      * lent is "missing", except for consumables (used up, booked out at the end). Ticking a ticked
-     * row again takes a changed count. $quantities are the counts of bulk rows in a ticked box.
+     * row again takes a changed count. $quantities are the counts of bulk rows in a ticked box,
+     * $consumedQuantities how many of its consumables were used up.
      *
      * @param  array<int, int>  $quantities  counted quantity by row id
+     * @param  array<int, int>  $consumedQuantities  used up pieces of consumables by row id
      *
      * @throws ValidationException
      */
-    public function check(User $actor, Loan $loan, bool $inspect, ?string $code, ?int $rowId, ?int $quantity = null, array $quantities = []): LoanItem
+    public function check(User $actor, Loan $loan, bool $inspect, ?string $code, ?int $rowId, ?int $quantity = null, array $quantities = [], ?int $consumed = null, array $consumedQuantities = []): LoanItem
     {
         $this->ensureMode($loan, $inspect);
         $rows = $this->rows($loan, $inspect);
@@ -92,22 +100,23 @@ class ReturnLoan
 
         $fill = ['return_checked_at' => now(), 'return_checked_by' => $actor->id, 'return_checked_by_scan' => $rowId === null];
         // a wrong count in the box leaves nothing ticked
-        DB::transaction(function () use ($row, $fill, $quantity, $inspect, $quantities) {
-            $row->forceFill([...$fill, ...$this->counted($row, $quantity)])->save();
-            $this->tickAlong($row, $fill, $inspect, $quantities);
+        DB::transaction(function () use ($row, $fill, $quantity, $inspect, $quantities, $consumed, $consumedQuantities) {
+            $row->forceFill([...$fill, ...$this->counted($row, $quantity, $consumed)])->save();
+            $this->tickAlong($row, $fill, $inspect, $quantities, $consumedQuantities);
         });
 
         return $row;
     }
 
     /**
-     * Fields of a counted bulk row: the quantity and "missing" when less came back.
+     * Fields of a counted bulk row: the quantity back, for consumables how many were used up
+     * ($consumed, by default all that did not come back), and "missing" for the rest.
      *
      * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    private function counted(LoanItem $row, ?int $quantity): array
+    private function counted(LoanItem $row, ?int $quantity, ?int $consumed = null): array
     {
         if (! $row->isBulk()) {
             return [];
@@ -117,13 +126,22 @@ class ReturnLoan
             throw ValidationException::withMessages(['quantity' => "Die Menge von {$row->item->number} muss zwischen 0 und {$row->quantity} liegen."]);
         }
         $short = $row->quantity - $quantity;
-        if ($short > 0 && ! ItemUnit::isConsumable($row->item->unit)) {
-            return ['returned_quantity' => $quantity, 'return_state' => ReturnState::Missing, 'return_note' => "{$short} {$row->item->unit} fehlen."];
+        $fields = ['returned_quantity' => $quantity, 'consumed_quantity' => null];
+        if (ItemUnit::isConsumable($row->item->unit)) {
+            $consumed ??= $short;
+            if ($consumed < 0 || $consumed > $short) {
+                throw ValidationException::withMessages(['consumed' => "Verbraucht sein können von {$row->item->number} höchstens {$short} {$row->item->unit}."]);
+            }
+            $fields['consumed_quantity'] = $consumed;
+            $short -= $consumed;
+        }
+        if ($short > 0) {
+            return [...$fields, 'return_state' => ReturnState::Missing, 'return_note' => "{$short} {$row->item->unit} fehlen."];
         }
 
         return $row->return_state === ReturnState::Missing
-            ? ['returned_quantity' => $quantity, 'return_state' => null, 'return_note' => null]
-            : ['returned_quantity' => $quantity];
+            ? [...$fields, 'return_state' => null, 'return_note' => null]
+            : $fields;
     }
 
     /**
@@ -135,18 +153,21 @@ class ReturnLoan
      *
      * @throws ValidationException
      */
-    public function defect(User $actor, Loan $loan, bool $inspect, LoanItem $row, ReturnState $state, string $note, ?ItemCondition $condition, array $photos, ?int $quantity = null): void
+    public function defect(User $actor, Loan $loan, bool $inspect, LoanItem $row, ReturnState $state, string $note, ?ItemCondition $condition, array $photos, ?int $quantity = null, ?int $consumed = null): void
     {
         $this->ensureMode($loan, $inspect);
         $this->ensureInScope($loan, $inspect, $row);
-        // damaged or dirty: the count of a bulk row counts, pieces short stay in the note
-        $returned = $state === ReturnState::Missing ? 0 : ($row->isBulk() ? ($this->counted($row, $quantity ?? $row->returned_quantity)['returned_quantity']) : null);
-        if ($row->isBulk() && $returned < $row->quantity && $state !== ReturnState::Missing && ! ItemUnit::isConsumable($row->item->unit)) {
-            $note .= ' '.($row->quantity - $returned)." {$row->item->unit} fehlen.";
+        // damaged or dirty: the count of a bulk row counts, pieces short stay in the note; a row
+        // missing as a whole: nothing came back and nothing counts as used up
+        $counted = $row->isBulk() && $state !== ReturnState::Missing ? $this->counted($row, $quantity ?? $row->returned_quantity, $consumed ?? $row->consumed_quantity) : null;
+        $returned = $state === ReturnState::Missing ? ($row->isBulk() ? 0 : null) : ($counted['returned_quantity'] ?? null);
+        $consumedPieces = $state === ReturnState::Missing ? ($row->isBulk() && ItemUnit::isConsumable($row->item->unit) ? 0 : null) : ($counted['consumed_quantity'] ?? null);
+        if ($row->isBulk() && $state !== ReturnState::Missing && ($missing = $row->quantity - $returned - (int) $consumedPieces) > 0) {
+            $note .= ' '.$missing." {$row->item->unit} fehlen.";
         }
         $item = $row->item;
 
-        DB::transaction(function () use ($actor, $loan, $row, $state, $note, $condition, $photos, $item, $returned) {
+        DB::transaction(function () use ($actor, $loan, $row, $state, $note, $condition, $photos, $item, $returned, $consumedPieces) {
             $this->recordDefect->handle($actor, $loan, $item, $state, $note, $condition, $photos, 'zurück aus');
 
             $row->forceFill([
@@ -155,8 +176,24 @@ class ReturnLoan
                 'return_checked_at' => $row->return_checked_at ?? now(),
                 'return_checked_by' => $actor->id,
                 'returned_quantity' => $returned,
+                'consumed_quantity' => $consumedPieces,
             ])->save();
         });
+    }
+
+    /**
+     * Tick the components ("Bestandteile") of a row: at a single item or box what of a component is
+     * missing, at a set what is missing in the sets that came back; null takes it back.
+     *
+     * @param  array<int|string, int|string|null>  $missing
+     *
+     * @throws ValidationException
+     */
+    public function components(User $actor, Loan $loan, bool $inspect, LoanItem $row, array $missing): void
+    {
+        $this->ensureMode($loan, $inspect);
+        $this->ensureInScope($loan, $inspect, $row);
+        $this->components->tick($actor, $row, LoanComponentCheck::RETURN, $missing);
     }
 
     /**
@@ -168,7 +205,7 @@ class ReturnLoan
     {
         $this->ensureMode($loan, $inspect);
         $this->ensureInScope($loan, $inspect, $row);
-        $reset = ['return_checked_at' => null, 'return_checked_by' => null, 'return_checked_by_scan' => false, 'returned_quantity' => null, 'return_state' => null, 'return_note' => null];
+        $reset = ['return_checked_at' => null, 'return_checked_by' => null, 'return_checked_by_scan' => false, 'returned_quantity' => null, 'consumed_quantity' => null, 'return_state' => null, 'return_note' => null];
         $row->forceFill($reset)->save();
 
         // the contents of a box go back with it; a box with a row taken back is not complete
@@ -183,18 +220,20 @@ class ReturnLoan
     /**
      * A ticked box takes its contents along (not in the inspection and not for a box that came back
      * unchecked before: those rows are ticked one by one), and a box whose rows are all handled is
-     * ticked itself. Bulk rows in the box take their count from $quantities, else the full quantity.
+     * ticked itself. Bulk rows in the box take their count from $quantities, else the full quantity;
+     * consumables how many were used up from $consumedQuantities, else all that did not come back.
      *
      * @param  array<string, mixed>  $fields
      * @param  array<int, int>  $quantities  counted quantity by row id
+     * @param  array<int, int>  $consumedQuantities  used up pieces of consumables by row id
      */
-    private function tickAlong(LoanItem $row, array $fields, bool $inspect, array $quantities): void
+    private function tickAlong(LoanItem $row, array $fields, bool $inspect, array $quantities, array $consumedQuantities = []): void
     {
         $scope = fn () => $row->loan->loanItems()->where(fn ($query) => $inspect ? $query->whereNotNull('returned_at')->whereNull('inspected_at') : $query->whereNull('returned_at'));
 
         if (! $inspect && ! $row->isUncheckedBox()) {
             foreach ($scope()->whereIn('id', $row->descendantIds())->whereNull('return_checked_at')->whereNull('return_state')->with('item')->get() as $child) {
-                $child->forceFill([...$fields, ...$this->counted($child, $quantities[$child->id] ?? null)])->save();
+                $child->forceFill([...$fields, ...$this->counted($child, $quantities[$child->id] ?? null, $consumedQuantities[$child->id] ?? null)])->save();
             }
         }
 
@@ -258,6 +297,7 @@ class ReturnLoan
             }
 
             foreach ($rows as $row) {
+                $this->components->settleReturn($actor, $loan, $row);
                 $row->forceFill(['inspected_at' => now(), 'inspected_by' => $actor->id])->save();
                 $this->bookItem($actor, $loan, $row, false);
             }
@@ -284,8 +324,9 @@ class ReturnLoan
             // a bulk item no longer count as away and can be taken off its stock
             foreach ($loan->loanItems()->stillMissing()->with('missingItem', 'item')->get() as $row) {
                 $row->forceFill(['missing_resolution' => 'lost', 'missing_resolved_at' => now()])->save();
+                // missing pieces of a bulk item lie at no place: they leave the stock directly
                 $row->missing_quantity > 0
-                    ? $this->retireItem->handle($actor, $row->item->refresh(), RetireReason::Lost, "Verloren nach {$loan->number}. {$note}", min($row->missing_quantity, $row->item->quantity))
+                    ? $this->stock->remove($actor, $row->item->refresh(), false, min($row->missing_quantity, $row->item->quantity), RetireReason::Lost, "Verloren nach {$loan->number}. {$note}")
                     : $this->retireItem->handle($actor, $row->missingItem, RetireReason::Lost, "Verloren nach {$loan->number}. {$note}");
             }
             $loan->forceFill(['defects_closed_at' => now(), 'defects_note' => $note])->save();
@@ -303,11 +344,7 @@ class ReturnLoan
     private function book(User $actor, Loan $loan, Collection $rows, array $signatures, bool $onPaper, string $returner, ?string $device): void
     {
         if (! $loan->isInternal() && ! $onPaper) {
-            foreach ([SignatureRole::Returner, SignatureRole::Receiver] as $role) {
-                if (! SignatureInput::isPng($signatures[$role->value] ?? null)) {
-                    throw ValidationException::withMessages(["signatures.{$role->value}" => 'Die Unterschrift fehlt.']);
-                }
-            }
+            SignatureInput::ensureSigned([SignatureRole::Returner, SignatureRole::Receiver], $signatures);
         }
 
         DB::transaction(function () use ($actor, $loan, $rows, $signatures, $onPaper, $returner, $device) {
@@ -320,6 +357,10 @@ class ReturnLoan
                 throw ValidationException::withMessages(['loan' => 'Das ist schon als zurück gebucht.']);
             }
 
+            // components not ticked are missing; what was there at the issue makes a defect
+            foreach ($rows->filter(fn (LoanItem $row) => $row->isReturnHandled()) as $row) {
+                $this->components->settleReturn($actor, $loan, $row);
+            }
             $snapshot = $this->documents->returnSnapshot($loan, $rows, $returner, $actor);
             $document = $loan->documents()->create(['type' => DocumentType::ReturnReceipt, 'snapshot' => $snapshot, 'hash' => Snapshot::hash($snapshot), 'created_by' => $actor->id]);
             if (! $loan->isInternal()) {
@@ -339,8 +380,9 @@ class ReturnLoan
                     'inspected_by' => $checked ? $actor->id : null,
                 ])->save();
 
-                // a bulk row with pieces missing still brings the rest back
-                if ($row->parent_id === null && ($row->return_state !== ReturnState::Missing || ($row->isBulk() && $row->returned_quantity > 0))) {
+                // single items and boxes; the pieces of a bulk item get their row when they lie at a
+                // place again (StockBook::putBack at the stowing or in their box)
+                if ($row->parent_id === null && ! $row->isBulk() && $row->return_state !== ReturnState::Missing) {
                     ItemMovement::record($row->item, MovementType::Return, null, null, $actor, $row->returned_quantity ?? $row->quantity, "Zurückgenommen von {$loan->number}.");
                 }
                 if ($checked) {
@@ -388,23 +430,35 @@ class ReturnLoan
 
     /**
      * What a checked row means for its item: used up consumables are taken off the stock, missing
-     * pieces of a bulk item stay on the row (missing_quantity, the item keeps its place), and a
-     * missing single item loses its place (a missing row of a box leaves the box). Both are
-     * "vermisst" until they turn up (ResolveMissing::found) or are written off with the defects.
+     * pieces of a bulk item stay on the row (missing_quantity), and a missing single item loses its
+     * place (a missing row of a box leaves the box). Both are "vermisst" until they turn up
+     * (ResolveMissing::found) or are written off with the defects.
+     *
+     * Pieces of a bulk item in a box go back into the box at once; pieces of a position of their
+     * own wait to be put away (StowItem).
      */
     private function bookItem(User $actor, Loan $loan, LoanItem $row, bool $atReturn): void
     {
         $item = $row->item->refresh();
 
         if ($row->isBulk()) {
-            $short = $row->quantity - ($row->returned_quantity ?? $row->quantity);
-            if ($short <= 0) {
-                return;
+            $returned = $row->return_state === ReturnState::Missing ? (int) $row->returned_quantity : ($row->returned_quantity ?? $row->quantity);
+            $short = $row->quantity - $returned;
+            // consumables: what was counted as used up leaves the stock, the rest is missing; rows
+            // returned before the count of its own count all of it as used up
+            $consumed = ItemUnit::isConsumable($item->unit) ? min($row->consumed_quantity ?? $short, $short) : 0;
+            if ($consumed > 0) {
+                $this->stock->remove($actor, $item, false, min($consumed, $item->quantity), RetireReason::Consumed, "Verbraucht mit {$loan->number}.");
             }
-            // the row is back already, so these pieces no longer count as away
-            ItemUnit::isConsumable($item->unit)
-                ? $this->retireItem->handle($actor, $item, RetireReason::Consumed, "Verbraucht mit {$loan->number}.", min($short, $item->quantity))
-                : $row->forceFill(['missing_quantity' => $short])->save();
+            if ($short - $consumed > 0) {
+                $row->forceFill(['missing_quantity' => $short - $consumed])->save();
+            }
+            if ($row->parent_id !== null && $row->stowed_at === null) {
+                $this->backIntoBox($actor, $loan, $row, $returned);
+            } elseif ($row->parent_id === null && $returned === 0 && $row->stowed_at === null) {
+                // nothing came back (all used up or missing): nothing waits to be put away
+                $row->forceFill(['stowed_at' => now()])->save();
+            }
 
             return;
         }
@@ -471,5 +525,23 @@ class ReturnLoan
         if (! $this->rows($loan, $inspect)->contains('id', $row->id)) {
             throw ValidationException::withMessages(['loan' => 'Die Position ist hier nicht offen.']);
         }
+    }
+
+    /**
+     * Pieces of a bulk item in a box that came back: into the box again. With a box that is
+     * missing itself they are missing with it.
+     */
+    private function backIntoBox(User $actor, Loan $loan, LoanItem $row, int $returned): void
+    {
+        $parent = $row->parent;
+        if ($parent->return_state === ReturnState::Missing) {
+            $row->forceFill(['missing_quantity' => (int) $row->missing_quantity + $returned, 'stowed_at' => now()])->save();
+
+            return;
+        }
+        if ($returned > 0) {
+            $this->stock->putBack($actor, $row->item, $parent->item, $returned, "Mit {$parent->item->number} zurück von {$loan->number}.");
+        }
+        $row->forceFill(['stowed_at' => now()])->save();
     }
 }

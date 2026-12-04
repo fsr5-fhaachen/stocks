@@ -8,18 +8,16 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Modules\Loans\Models\Council;
 use Modules\Loans\Support\ContractTemplate;
 use Modules\Loans\Support\LoanDocuments;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * Settings of the loan module (Verwaltung › Einstellungen › Verleih): contract text and lender,
- * buffer between loans, number prefix, councils, borrower page and messages.
+ * buffer between loans, number prefix, borrower page and messages. Councils and faculties are
+ * kept with the contacts (ContactSettingsController).
  */
 class SettingsController extends Controller
 {
@@ -44,7 +42,6 @@ class SettingsController extends Controller
             'isDefaultText' => $settings->get('loans.contract_template') === null,
             'variables' => collect(ContractTemplate::VARIABLES)->map(fn (string $label, string $name) => ['name' => $name, 'label' => $label])->values(),
             'example' => $documents->exampleContract($template->text()),
-            'councils' => Council::withCount('contacts')->orderBy('number')->get(),
             'mailTexts' => collect(self::MAIL_TEXTS)->map(fn (string $label, string $type) => ['type' => $type, 'label' => $label])->values(),
         ]);
     }
@@ -114,50 +111,5 @@ class SettingsController extends Controller
         ])->output();
 
         return response($pdf, headers: ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="Leihvertrag Vorschau.pdf"']);
-    }
-
-    /**
-     * Add a council.
-     */
-    public function storeCouncil(Request $request): RedirectResponse
-    {
-        Council::create($this->validatedCouncil($request, null));
-
-        return back()->with('success', 'Die Fachschaft wurde angelegt.');
-    }
-
-    /**
-     * Change a council, e.g. switch it off.
-     */
-    public function updateCouncil(Request $request, Council $council): RedirectResponse
-    {
-        $council->update($this->validatedCouncil($request, $council));
-
-        return back()->with('success', "{$council->name} wurde gespeichert.");
-    }
-
-    /**
-     * Delete a council without contacts; with contacts it can only be switched off.
-     */
-    public function destroyCouncil(Council $council): RedirectResponse
-    {
-        if ($council->contacts()->exists()) {
-            throw ValidationException::withMessages(['council' => "{$council->name} hat Kontakte. Schalte sie stattdessen aus."]);
-        }
-        $council->delete();
-
-        return back()->with('success', "{$council->name} wurde gelöscht.");
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function validatedCouncil(Request $request, ?Council $council): array
-    {
-        return $request->validate([
-            'number' => ['required', 'integer', 'min:1', 'max:999', Rule::unique('councils', 'number')->ignore($council?->id)],
-            'name' => ['required', 'string', 'max:100'],
-            'is_active' => ['boolean'],
-        ]);
     }
 }

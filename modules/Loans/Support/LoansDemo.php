@@ -2,6 +2,7 @@
 
 namespace Modules\Loans\Support;
 
+use App\Actions\Inventory\StockBook;
 use App\Models\Item;
 use App\Models\ItemCondition;
 use App\Models\User;
@@ -52,6 +53,20 @@ class LoansDemo implements DemoPart
 
     private const PURPOSES = ['Erstiparty', 'Grillabend', 'Spieleabend', 'Hörsaalkino', 'Infostand', 'Weihnachtsfeier', 'Sommerfest', 'Fachschaftsfahrt', 'Workshop', 'Absolventenfeier', 'Lerngruppe', 'Konzert im Foyer', 'Tag der offenen Tür'];
 
+    /**
+     * Faculties below the councils (number of the council => names); the councils without one
+     * stay as they are, the last faculty is switched off.
+     */
+    private const FACULTIES = [
+        1 => ['Architektur'],
+        2 => ['Bauingenieurwesen'],
+        3 => ['Chemie und Biotechnologie'],
+        4 => ['Gestaltung'],
+        5 => ['Elektrotechnik und Informationstechnik', 'Medizintechnik'],
+        6 => ['Luft- und Raumfahrttechnik'],
+        8 => ['Wirtschaftswissenschaften', 'Alte Studienordnung'],
+    ];
+
     private const EVENTS = ['Erstiwoche', 'Sommerfest', 'Weihnachtsfeier', 'Spieleabend', 'Grillfest', 'Hörsaalkino', 'Fachschaftsfahrt', 'Absolventenfeier', 'Tag der offenen Tür', 'Lange Nacht der Wissenschaft', 'Kneipentour', 'Filmabend'];
 
     /**
@@ -95,6 +110,7 @@ class LoansDemo implements DemoPart
         private readonly CheckBox $checkBox,
         private readonly ArchiveLoan $archiveLoan,
         private readonly DeleteContact $deleteContact,
+        private readonly StockBook $stock,
     ) {}
 
     /**
@@ -107,6 +123,7 @@ class LoansDemo implements DemoPart
         $this->signature = $this->signatureImage();
 
         try {
+            $this->createFaculties();
             $this->createContacts();
             $this->createEvents();
             $this->createPastLoans();
@@ -119,15 +136,31 @@ class LoansDemo implements DemoPart
     }
 
     /**
-     * 80 contacts: most complete, some without phone or address; private or of a council.
+     * Faculties of FACULTIES; the last one is switched off (it keeps its contacts).
+     */
+    private function createFaculties(): void
+    {
+        foreach (self::FACULTIES as $number => $names) {
+            $council = Council::where('number', $number)->first();
+            foreach ($names as $name) {
+                $council?->faculties()->create(['name' => $name, 'is_active' => $name !== 'Alte Studienordnung']);
+            }
+        }
+    }
+
+    /**
+     * 80 contacts: most complete, some without phone or address; private, of a council, or of a
+     * faculty (which brings its council).
      */
     private function createContacts(): void
     {
-        $councils = Council::orderBy('number')->get()->all();
+        $councils = Council::with('faculties')->orderBy('number')->get()->all();
         for ($index = 0; $index < 80; $index++) {
             $first = $this->demo->pick(self::FIRST_NAMES);
             $last = $this->demo->pick(self::LAST_NAMES);
             $incomplete = $index % 7 === 3;
+            $council = $this->demo->chance(0.3) ? null : $this->demo->pick($councils);
+            $faculty = $council && $council->faculties->isNotEmpty() && $this->demo->chance(0.6) ? $this->demo->pick($council->faculties->all()) : null;
             $this->contacts[] = Contact::create([
                 'name' => "{$first} {$last}",
                 'email' => mb_strtolower("{$first}.{$last}{$index}@example.com"),
@@ -135,7 +168,8 @@ class LoansDemo implements DemoPart
                 'street' => $incomplete && $index % 2 ? null : $this->demo->pick(self::STREETS).' '.$this->demo->int(1, 120),
                 'zip' => '520'.$this->demo->int(62, 80),
                 'city' => 'Aachen',
-                'council_id' => $this->demo->chance(0.3) ? null : $this->demo->pick($councils)->id,
+                'council_id' => $council?->id,
+                'faculty_id' => $faculty?->id,
             ]);
         }
     }
@@ -279,6 +313,11 @@ class LoansDemo implements DemoPart
     private function createSheetLoans(): void
     {
         $box = $this->demo->take('box');
+        // pieces of a consumable in the box: at the issue only some of them leave, the others stay
+        $inBox = $this->demo->tagged('consumable')[0] ?? null;
+        if ($inBox) {
+            $this->stock->receive($this->demo->actor, $inBox, 20, $box, 'Für die Erstiparty');
+        }
         $single = $this->takeLendable();
         $bulk = $this->demo->take('lendable_bulk');
         $pickup = $this->demo->today->setTime(18, 0);
@@ -287,19 +326,25 @@ class LoansDemo implements DemoPart
         // a pin from the seed, so the test sheet names the right one after every run
         $today->forceFill(['pack_pin' => sprintf('%06d', $this->demo->int(100000, 999999))])->save();
         $this->checkBox->store($box, $today->refresh()->pack_pin, 'demo', 'Kim Packer', $box->contents()->pluck('number')->all(), $box->contents()->count());
-        $this->demo->label($box->number, $box->name, 'Box, bestätigte Buchung: für die Ausgabe', "In {$today->number} (heute abholen); Pack-PIN {$today->pack_pin}, kontrolliert von Kim Packer.");
+        // no label of its own for the pieces in the box: the sheet holds exactly TestSheet::LABELS
+        $pieces = $inBox ? " Darin 20 {$inBox->unit} {$inBox->name}: „Anzahl ausgeben“ verringern, der Rest bleibt hier." : '';
+        $this->demo->label($box->number, $box->name, 'Box, bestätigte Buchung: für die Ausgabe', "In {$today->number} (heute abholen); Pack-PIN {$today->pack_pin}, kontrolliert von Kim Packer.{$pieces}");
         $this->demo->label($single->number, $single->name, 'Position der Buchung zum Abhaken', "Hakt in der Ausgabe von {$today->number} ab.");
-        $this->demo->label($bulk->number, $bulk->name, 'Mengenartikel der Buchung', "In {$today->number}: nach dem Scan die Anzahl bestätigen; der Gegenstand bleibt an seinem Ort, die Buchung zählt die Anzahl.");
+        $this->demo->label($bulk->number, $bulk->name, 'Mengenartikel der Buchung', "In {$today->number}: nach dem Scan die Anzahl bestätigen; die Stücke verlassen bei der Ausgabe ihre Stelle.");
 
         $issuedBox = $this->demo->take('box');
         $issuedItem = $this->takeLendable();
         $issuedPickup = $this->demo->today->subDays(2)->setTime(14, 0);
-        // a share of another bulk item: it stays at its place, the loan counts the pieces
+        // a share of another bulk item: the pieces leave its place, the rest stays
         $issuedBulk = collect($this->demo->tagged('lendable_bulk'))->first(fn (Item $item) => $item->isNot($bulk));
         $issuedPieces = $issuedBulk ? max(1, intdiv($issuedBulk->refresh()->quantity, 4)) : 0;
         $issued = $this->draft($issuedPickup, $this->demo->today->addDays(3)->setTime(12, 0), [$issuedBox, $issuedItem, ...($issuedBulk ? [[$issuedBulk, $issuedPieces]] : [])]);
         // no label of its own: the sheet holds exactly TestSheet::LABELS
         $this->issue($issued, $issuedPickup);
+        // added after the issue: rest that leaves with "Rest ausgeben" (Nachtrag)
+        if ($later = $this->takeLendable()) {
+            $this->tryTo(fn () => $this->positions->add($issued->refresh(), $later->load('condition')));
+        }
         $this->demo->label($issuedBox->number, $issuedBox->name, 'Box, ausgegeben: für die Rückgabe', "In {$issued->number}; im Scan-Tab „Rückgabe dieser Buchung“, gesperrt fürs Umlagern.");
         $this->demo->label($issuedItem->number, $issuedItem->name, 'Ausgegeben, zum Zurücknehmen', "Hakt in der Rückgabe von {$issued->number} ab.");
         $this->pageLoan = $issued;
@@ -316,7 +361,7 @@ class LoansDemo implements DemoPart
         $internal = $this->draft($internalPickup, $this->demo->today->addDays(2)->setTime(18, 0), [$internalItem], internal: true);
         $this->issue($internal, $internalPickup);
         // the place of this label on the sheet went to the borrower page (Phase 5)
-        $this->demo->label($issued->number, "Verleihseite {$issued->number}", 'Verleihseite ohne Anmeldung', 'Öffnet die Seite des Entleihers: Reiter Chat (eine ungelesene Antwort), Übersicht, Material zum Abhaken; offene Verlängerungsanfrage.', LoanPage::url($issued));
+        $this->demo->label($issued->number, "Verleihseite {$issued->number}", 'Verleihseite ohne Anmeldung', 'Öffnet die Seite der ausleihenden Person: Reiter Chat (eine ungelesene Antwort), Übersicht, Material zum Abhaken mit einem Rest „kommt noch“; offene Verlängerungsanfrage.', LoanPage::url($issued));
 
         // one more issued loan with a partial return
         $partialItems = [$this->takeLendable(), $this->takeLendable()];
@@ -367,7 +412,7 @@ class LoansDemo implements DemoPart
                     'sender' => $sender,
                     'user_id' => $sender === LoanMessage::USER ? $this->member->id : null,
                     'author_name' => match ($sender) {
-                        LoanMessage::CONTACT => 'Entleiher ('.$loan->responsible?->name.')',
+                        LoanMessage::CONTACT => "{$loan->responsible?->name} (ausleihende Person)",
                         LoanMessage::USER => $this->member->name,
                         default => 'Stocks',
                     },
@@ -506,12 +551,13 @@ class LoansDemo implements DemoPart
     }
 
     /**
-     * Put everything of a loan back at its home; a bulk item that kept its place is confirmed there.
+     * Put everything of a loan back at its home; the pieces of a bulk position go back where they
+     * came from (LoanItemInfo::stowPlaceOf).
      */
     private function stow(Loan $loan): void
     {
         foreach (StowItem::pending()->where('loan_id', $loan->id)->with('item')->get() as $row) {
-            $target = $row->isBulk() && $row->item->place() !== null ? $row->item->place() : $row->item->home();
+            $target = $row->isBulk() ? LoanItemInfo::stowPlaceOf($row) : $row->item->home();
             if ($target !== null) {
                 $this->stowItem->handle($this->demo->actor, $row, Item::placeSummary($target)['code']);
             }

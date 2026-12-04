@@ -10,9 +10,13 @@ import type { ItemFieldsForm } from "../components/inventory/ItemFields.vue";
 export type CaptureForm = ItemFieldsForm & {
   // equal single pieces ("Anzahl gleicher Stücke")
   count: number | string;
+  // several pieces: "Name 1", "Name 2", … with the free numbers of the name
+  number_names?: boolean;
   is_container: boolean;
   public_contents: boolean;
   label_hint: string;
+  // "Kein Etikett nötig": nothing is printed, the item does not count as "Etikett fehlt"
+  no_label: boolean;
   place_code: string;
   home_code: string;
   // home = place ("Auch als Stammplatz")
@@ -31,6 +35,7 @@ export type CapturedItem = {
   place: Place | null;
   href: string;
   printed: boolean;
+  no_label: boolean;
 };
 
 type Stored = {
@@ -86,8 +91,9 @@ const readStored = (): Partial<Stored> | null => {
 
 export default function (
   defaults: () => CaptureForm,
-  options: { printing: () => boolean },
+  options: { printing: () => boolean; componentUnits?: () => string[] },
 ) {
+  const componentUnits = () => options.componentUnits?.() ?? [];
   const { url } = useSurface();
   const stored = readStored();
 
@@ -199,17 +205,26 @@ export default function (
       kind: form.kind,
       quantity: single ? null : form.quantity,
       unit: single ? null : form.unit,
+      min_quantity: single ? null : (form.min_quantity ?? null),
       condition_id: form.condition_id,
       notes: form.notes,
       label_hint: form.label_hint,
+      no_label: form.no_label,
       is_container: form.is_container,
       public_contents: form.public_contents,
+      catalog_public: form.catalog_public ?? false,
+      catalog_councils: form.catalog_councils ?? false,
       place_code: form.place_code,
       home_code: form.home_same ? form.place_code : form.home_code,
       count: single ? Number(form.count) || 1 : 1,
+      number_names: form.number_names !== false,
       ean: form.ean.trim(),
       capture_key: key.value,
     };
+    sentComponents(form, componentUnits()).forEach((row, index) => {
+      body.append(`components[${index}][name]`, row.name);
+      body.append(`components[${index}][quantity]`, String(row.quantity));
+    });
     for (const [name, value] of Object.entries(values)) {
       if (value === null || value === "") {
         continue;
@@ -238,6 +253,13 @@ export default function (
       body,
       headers: { Accept: "application/json", "X-XSRF-TOKEN": xsrfToken() },
     });
+    // an expired session redirects to the login page, which comes back as html
+    const isJson = (response.headers.get("content-type") ?? "").includes(
+      "json",
+    );
+    if (response.redirected || (response.ok && !isJson)) {
+      throw new Error("Sitzung abgelaufen, bitte Seite neu laden.");
+    }
     const data = await response.json().catch(() => ({}));
     if (response.status === 422) {
       errors.value = Object.fromEntries(
@@ -289,7 +311,11 @@ export default function (
       if (!data) {
         return false;
       }
-      const items = data.items.map((item) => ({ ...item, printed: false }));
+      const items = data.items.map((item) => ({
+        ...item,
+        no_label: !!item.no_label,
+        printed: false,
+      }));
       round.value = [
         ...items,
         ...round.value.filter(
@@ -347,6 +373,7 @@ export default function (
       description: keep.description,
       notes: keep.notes,
       label_hint: keep.label_hint,
+      no_label: keep.no_label,
       count: keep.count,
       ean: keep.ean,
     });

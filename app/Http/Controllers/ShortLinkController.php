@@ -7,11 +7,11 @@ use App\Models\ItemPhoto;
 use App\Models\Location;
 use App\Models\ReservedNumber;
 use App\Support\Extensions\ItemExtensions;
+use App\Support\Inventory\BoxContents;
 use App\Support\Inventory\CodeLookup;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -73,9 +73,7 @@ class ShortLinkController extends Controller
      */
     public function photo(Request $request, ItemPhoto $photo): StreamedResponse
     {
-        $path = $request->boolean('thumb') ? $photo->thumbnailPath() : $photo->path;
-
-        return Storage::disk(ItemPhoto::DISK)->response($path, headers: [
+        return $photo->response($request->boolean('thumb'), [
             'Cache-Control' => 'private, max-age=3600',
             'X-Robots-Tag' => 'noindex',
         ]);
@@ -97,7 +95,7 @@ class ShortLinkController extends Controller
         }
 
         if ($found instanceof Item) {
-            $found->load('photos');
+            $found->load(['photos', 'components']);
             $showContents = $found->is_container && $found->public_contents;
 
             return [
@@ -106,6 +104,9 @@ class ShortLinkController extends Controller
                     'number' => $found->number,
                     'name' => $found->name,
                     'photo_url' => $this->photoUrl($found->photos->first()),
+                    'is_set' => $found->isBulk(),
+                    // components without what is missing (that is internal)
+                    'components' => $this->componentsOf($found),
                 ],
                 'contents' => $showContents ? $this->contents($found) : [],
                 // sections of modules, e.g. the pack pin of a loan
@@ -136,12 +137,33 @@ class ShortLinkController extends Controller
             return [];
         }
 
-        return $box->contents()->active()->with('photos')->get()->map(fn (Item $item) => [
-            ...$item->only(['number', 'name', 'quantity', 'unit', 'is_container']),
-            'kind' => $item->kind->value,
-            'photo_url' => $this->photoUrl($item->photos->first(), thumb: true),
-            'contents' => $item->is_container ? $this->contents($item, $depth + 1) : [],
-        ])->all();
+        // bulk pieces in the box show the quantity in this box, with its target quantity; ids and
+        // keys of places stay internal. Nested boxes always show their contents, also without
+        // their own "Inhalt öffentlich zeigen": otherwise nobody sees what is in them.
+        return BoxContents::of($box, ['photos', 'components'])->map(function (array $entry) use ($depth) {
+            $fields = collect(BoxContents::fields($entry))->except(['id', 'key'])->all();
+            if ($fields['stock'] !== null) {
+                unset($fields['stock']['key']);
+            }
+            $item = $entry['item'];
+
+            return [
+                ...$fields,
+                'components' => $this->componentsOf($item),
+                'photo_url' => $this->photoUrl($item->photos->first(), thumb: true),
+                'contents' => $entry['stock'] === null && $item->is_container ? $this->contents($item, $depth + 1) : [],
+            ];
+        })->all();
+    }
+
+    /**
+     * Components of an item for the public page: quantity and name only.
+     *
+     * @return list<array{name: string, quantity: int}>
+     */
+    private function componentsOf(Item $item): array
+    {
+        return $item->components->map(fn ($component) => ['name' => $component->name, 'quantity' => $component->quantity])->values()->all();
     }
 
     /**

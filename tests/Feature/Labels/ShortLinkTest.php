@@ -53,7 +53,7 @@ class ShortLinkTest extends TestCase
     {
         $box = Item::factory()->container()->create(['public_contents' => true]);
         $inner = Item::factory()->container()->at($box)->create(['name' => 'Kabelkiste']);
-        Item::factory()->bulk(5, 'Rollen')->at($inner)->create(['name' => 'Gaffa']);
+        Item::factory()->bulk(5, 'Rollen')->stockedAt($inner)->create(['name' => 'Gaffa']);
         Item::factory()->at($box)->create(['retired_at' => now()]);
 
         $this->get("/s/{$box->number}")->assertInertia(fn ($page) => $page
@@ -65,6 +65,30 @@ class ShortLinkTest extends TestCase
 
         $box->update(['public_contents' => false]);
         $this->get("/s/{$box->number}")->assertInertia(fn ($page) => $page->where('kind', 'item')->where('contents', []));
+    }
+
+    public function test_the_public_box_hides_internal_ids_but_shows_nested_boxes(): void
+    {
+        $box = Item::factory()->container()->create(['public_contents' => true]);
+        $private = Item::factory()->container()->at($box)->create(['name' => 'Kasse', 'public_contents' => false]);
+        Item::factory()->at($private)->create(['name' => 'Geldbörse']);
+        $ties = Item::factory()->bulk(8)->stockedAt($box)->create(['name' => 'Kabelbinder']);
+        $ties->stocks()->firstOrFail()->update(['target_quantity' => 10]);
+
+        $props = $this->get("/s/{$box->number}")->assertOk()->viewData('page')['props'];
+
+        $this->assertCount(2, $props['contents']);
+        [$nested, $bulk] = $props['contents'];
+        // a nested box shows its contents, also without its own "Inhalt öffentlich zeigen"
+        $this->assertSame('Kasse', $nested['name']);
+        $this->assertSame('Geldbörse', $nested['contents'][0]['name']);
+        $this->assertArrayNotHasKey('id', $nested['contents'][0]);
+        $this->assertSame('Kabelbinder', $bulk['name']);
+        $this->assertSame(['target_quantity' => 10, 'short' => true], $bulk['stock']);
+        foreach ($props['contents'] as $entry) {
+            $this->assertArrayNotHasKey('id', $entry);
+            $this->assertArrayNotHasKey('key', $entry);
+        }
     }
 
     public function test_locations_and_retired_items_show_little(): void

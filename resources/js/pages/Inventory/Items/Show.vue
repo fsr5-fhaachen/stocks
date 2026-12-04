@@ -3,7 +3,7 @@
     <UiButton
       v-if="can('inventory.move') && !item.retired_at && !isLocked"
       icon="right-left"
-      @click="moveOpen = true"
+      @click="openMove()"
     >
       Umlagern
     </UiButton>
@@ -11,7 +11,7 @@
       v-if="consumable && can('inventory.move') && !item.retired_at"
       variant="secondary"
       icon="minus"
-      @click="consumeOpen = true"
+      @click="openConsume()"
     >
       Verbraucht
     </UiButton>
@@ -40,10 +40,18 @@
       Bearbeiten
     </UiButton>
     <UiButton
+      v-if="can('inventory.edit') && item.kind !== 'bulk' && !item.retired_at"
+      variant="secondary"
+      icon="copy"
+      @click="duplicateOpen = true"
+    >
+      Duplizieren
+    </UiButton>
+    <UiButton
       v-if="can('inventory.retire') && !item.retired_at && !isLocked"
       variant="ghost"
       icon="box-archive"
-      @click="retireOpen = true"
+      @click="openRetire()"
     >
       Ausmustern
     </UiButton>
@@ -58,6 +66,22 @@
   </UiPageHeader>
 
   <div class="space-y-4">
+    <!-- items made by duplicating, they have no label yet -->
+    <UiCard v-if="created?.length" title="Neu angelegt" flush>
+      <ul class="divide-y divide-line">
+        <li
+          v-for="entry in created"
+          :key="entry.id"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm sm:px-6"
+        >
+          <UiLink :href="`/inventory/items/${entry.id}`">{{
+            entry.name
+          }}</UiLink>
+          <span class="text-ink-muted">{{ entry.number }}</span>
+          <UiBadge variant="warning">Etikett fehlt</UiBadge>
+        </li>
+      </ul>
+    </UiCard>
     <UiAlert v-if="errorMessages.length" type="error">
       {{ errorMessages.join(" ") }}
     </UiAlert>
@@ -96,29 +120,48 @@
         Zurück an den Stammplatz
       </button>
     </UiAlert>
-    <!-- right after creating or splitting: a new number needs a label -->
+    <!-- right after creating or splitting: a new number needs a label, unless nobody wants one -->
     <UiAlert
-      v-if="!item.label_printed_at && !item.retired_at && can('labels.print')"
+      v-if="
+        !item.label_printed_at &&
+        !item.no_label &&
+        !item.retired_at &&
+        (can('labels.print') || can('inventory.edit'))
+      "
       type="info"
     >
       Für {{ item.number }} wurde noch kein Etikett gedruckt.
       <InertiaLink
+        v-if="can('labels.print')"
         :href="`/labels/print?items=${item.id}`"
         class="ml-1 font-bold underline"
       >
         Etikett drucken
       </InertiaLink>
-    </UiAlert>
-    <UiAlert v-if="item.can_merge" type="info">
-      Abgeteilt von <InventoryPlaceLink :place="item.split_from" />.
       <button
-        v-if="can('inventory.move')"
+        v-if="can('inventory.edit')"
         type="button"
         class="ml-1 font-bold underline"
-        @click="mergeOpen = true"
+        @click="setNoLabel(true)"
       >
-        Zurückbuchen
+        Kein Etikett nötig
       </button>
+    </UiAlert>
+    <UiAlert v-if="item.no_label && !item.retired_at" type="info">
+      {{ item.number }} ist bewusst ohne Etikett.
+      <button
+        v-if="can('inventory.edit')"
+        type="button"
+        class="ml-1 font-bold underline"
+        @click="setNoLabel(false)"
+      >
+        Braucht doch eins
+      </button>
+    </UiAlert>
+    <!-- a split off part of old: its stock went into another item -->
+    <UiAlert v-if="item.merged_into" type="info">
+      Der Bestand liegt jetzt bei
+      <InventoryPlaceLink :place="item.merged_into" />.
     </UiAlert>
   </div>
 
@@ -144,23 +187,6 @@
               <template v-if="item.is_container"> · Box</template>
             </dd>
           </div>
-          <!-- bulk items: what is there; lent or missing pieces are part of the stock -->
-          <div v-if="item.kind === 'bulk' && item.quantity_here !== null">
-            <dt class="text-sm text-ink-muted">Vorhanden</dt>
-            <dd>
-              <span class="font-semibold"
-                >{{ item.quantity_here }} {{ item.unit }}</span
-              >
-              <span
-                v-if="item.quantity_here < item.quantity"
-                class="text-sm text-ink-muted"
-              >
-                von {{ item.quantity }},
-                {{ item.quantity - item.quantity_here }} unterwegs (siehe Reiter
-                „Verleih“)</span
-              >
-            </dd>
-          </div>
           <div>
             <dt class="text-sm text-ink-muted">Kategorie</dt>
             <dd>{{ item.category ?? "—" }}</dd>
@@ -175,9 +201,47 @@
               </UiBadge>
             </dd>
           </div>
-          <div v-if="item.split_from">
-            <dt class="text-sm text-ink-muted">Abgeteilt von</dt>
-            <dd><InventoryPlaceLink :place="item.split_from" /></dd>
+          <div v-if="page.props.modules.includes('catalog')">
+            <dt class="text-sm text-ink-muted">Im Verleih</dt>
+            <!-- one row per portal like the tile of the dashboard: name, status, switch -->
+            <dd v-if="can('inventory.edit') && !item.retired_at">
+              <ul class="divide-y divide-line">
+                <li
+                  v-for="toggle in releaseToggles"
+                  :key="toggle.field"
+                  class="flex flex-wrap items-center justify-between gap-2 py-1.5"
+                >
+                  <span class="flex items-center gap-2">
+                    {{ toggle.label }}
+                    <UiBadge
+                      :variant="item[toggle.field] ? 'success' : 'neutral'"
+                      >{{ item[toggle.field] ? "Online" : "Offline" }}</UiBadge
+                    >
+                  </span>
+                  <UiButton
+                    variant="secondary"
+                    size="sm"
+                    icon="power-off"
+                    :disabled="releasing"
+                    @click="toggleRelease(toggle.field)"
+                    >{{
+                      item[toggle.field] ? "Ausschalten" : "Einschalten"
+                    }}</UiButton
+                  >
+                </li>
+              </ul>
+            </dd>
+            <dd v-else class="flex flex-wrap gap-1">
+              <UiBadge v-if="item.catalog_public" variant="accent"
+                >Öffentlich</UiBadge
+              >
+              <UiBadge v-if="item.catalog_councils" variant="accent"
+                >Fachschaftsräte</UiBadge
+              >
+              <span v-if="!item.catalog_public && !item.catalog_councils"
+                >nein</span
+              >
+            </dd>
           </div>
           <div v-if="item.is_container">
             <dt class="text-sm text-ink-muted">Inhalt öffentlich</dt>
@@ -196,6 +260,7 @@
                 :with-time="false"
               />
               <template v-else>noch nie</template>
+              <template v-if="item.no_label"> · kein Etikett nötig</template>
             </dd>
           </div>
           <div v-if="item.description" class="sm:col-span-2">
@@ -209,7 +274,26 @@
         </dl>
       </UiCard>
 
+      <!-- components of a box come before its contents -->
+      <InventoryComponentsCard
+        v-if="item.components.length"
+        :item-id="item.id"
+        :components="item.components"
+        :set="item.kind === 'bulk'"
+        :quantity="item.quantity"
+        :complete="item.components_complete"
+        :checked-at="item.components_checked_at"
+        :can-check="can('inventory.move') && !item.retired_at && !isLocked"
+      />
+
       <UiCard v-if="item.is_container" title="Inhalt" flush>
+        <template #help>
+          <UiHelpButton
+            title="Inhalt der Box"
+            intro="Knöpfe, die du nicht nutzen darfst, siehst du nicht."
+            :entries="contentsHelp"
+          />
+        </template>
         <template #actions>
           <UiButton
             v-if="can('labels.print') && item.contents.length"
@@ -219,6 +303,34 @@
             :href="`/labels/print?box=${item.id}`"
           >
             Etiketten für den Inhalt
+          </UiButton>
+          <UiButton
+            v-if="can('inventory.move') && !item.retired_at"
+            variant="secondary"
+            size="sm"
+            icon="box-open"
+            @click="packOpen = 'box'"
+          >
+            Mengenartikel einpacken
+          </UiButton>
+          <UiButton
+            v-if="can('inventory.edit') && !item.retired_at"
+            variant="secondary"
+            size="sm"
+            icon="bullseye"
+            @click="targetOpen = true"
+          >
+            Sollmenge festlegen
+          </UiButton>
+          <UiButton
+            v-if="can('inventory.move') && hasShort && !item.retired_at"
+            variant="secondary"
+            size="sm"
+            icon="fill-drip"
+            :disabled="filling"
+            @click="fill"
+          >
+            Auffüllen
           </UiButton>
           <UiButton
             variant="secondary"
@@ -233,6 +345,11 @@
           <InventoryContentsTree
             v-if="item.contents.length"
             :items="item.contents"
+            :actions="!item.retired_at"
+            @consume="contentConsume = $event"
+            @retire="contentRetire = $event"
+            @add="editContent($event, 'add')"
+            @target="editContent($event, 'target')"
           />
           <UiEmptyState v-else icon="box" title="Die Box ist leer" />
         </div>
@@ -290,7 +407,7 @@
                 <span class="sr-only">Eintrag löschen</span>
               </button>
               <span v-if="entry.quantity !== null" class="text-sm">
-                {{ entry.quantity }} {{ item.unit }}
+                {{ entry.quantity }} {{ entry.unit ?? item.unit }}
               </span>
               <span class="text-sm text-ink-muted">
                 <UiDateTime :value="entry.at" />
@@ -335,7 +452,27 @@
 
     <!-- place first on phones, it is what people look for -->
     <div class="order-first space-y-6 lg:order-none">
-      <UiCard title="Ort">
+      <InventoryStockCard
+        v-if="item.kind === 'bulk'"
+        :stocks="item.stocks"
+        :quantity="item.quantity"
+        :quantity-here="item.quantity_here ?? 0"
+        :away-quantity="item.away_quantity"
+        :unit="item.unit"
+        :home="item.home"
+        :min-quantity="item.min_quantity"
+        :consumed-total="item.consumed_total"
+        :retired-total="item.retired_total"
+        :consumable="consumable"
+        :can-act="!item.retired_at && !isLocked"
+        @move="openMove"
+        @consume="openConsume"
+        @retire="openRetire"
+        @pack="packOpen = 'item'"
+        @add="editStock = { stock: $event, mode: 'add' }"
+        @target="editStock = { stock: $event, mode: 'target' }"
+      />
+      <UiCard v-else title="Ort">
         <dl class="space-y-4">
           <div>
             <dt class="text-sm text-ink-muted">Liegt in</dt>
@@ -448,6 +585,25 @@
           class="mt-4"
           @submit.prevent
         >
+          <!-- Android opens the gallery directly: the camera gets its own button (usePlatform) -->
+          <label
+            v-if="isAndroid"
+            :class="[
+              'mb-3 inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white',
+              photoForm.processing ? 'pointer-events-none opacity-50' : '',
+            ]"
+          >
+            <FontAwesomeIcon :icon="['fas', 'camera']" />
+            Foto mit der Kamera
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              class="sr-only"
+              :disabled="photoForm.processing"
+              @change="uploadPhotos"
+            />
+          </label>
           <label class="block">
             <span class="sr-only">Fotos hochladen</span>
             <input
@@ -467,22 +623,46 @@
     </div>
   </div>
 
+  <!-- duplicate, with the contents of a box -->
+  <InventoryDuplicateModal
+    v-if="duplicateOpen"
+    :item="item"
+    :conditions="conditions"
+    @close="duplicateOpen = false"
+    @done="duplicateOpen = false"
+  />
+
   <!-- move -->
   <UiModal v-if="moveOpen" title="Umlagern" @close="moveOpen = false">
     <form class="space-y-5" @submit.prevent="move()">
+      <InventoryMoveTargetSwitch v-model="moveForm.mode" />
+      <UiSelect
+        v-if="item.kind === 'bulk' && moveForm.mode !== 'home'"
+        v-model="moveForm.from"
+        label="Von"
+        :options="sourceOptions"
+        :placeholder="null"
+        :error="moveForm.errors.from"
+        @update:model-value="moveForm.quantity = stockAt(moveForm.from)"
+      />
       <InventoryPlaceInput
         v-model="moveForm.target_code"
         label="Ziel"
         required
-        :error="moveForm.errors.target_code ?? moveForm.errors.target"
+        :error="
+          moveForm.errors.target_code ??
+          moveForm.errors.target ??
+          moveForm.errors.mode
+        "
       />
-      <UiInput
-        v-if="item.kind === 'bulk'"
+      <UiStepper
+        v-if="item.kind === 'bulk' && moveForm.mode !== 'home'"
         v-model="moveForm.quantity"
         label="Menge"
-        type="number"
-        inputmode="numeric"
-        :hint="`Von ${item.quantity} ${item.unit ?? ''}${item.quantity_here !== null && item.quantity_here < item.quantity ? `, vorhanden ${item.quantity_here}; eine Teilmenge geht nur bis dahin, alles nimmt die unterwegs mit an den neuen Ort` : ''}. Eine Teilmenge wird ein eigener Gegenstand mit eigener Nummer.`"
+        :min="1"
+        :max="stockAt(moveForm.from) || null"
+        :unit="item.unit"
+        :hint="`Dort liegen ${stockAt(moveForm.from)} ${item.unit ?? ''}.`"
         :error="moveForm.errors.quantity"
       />
       <UiInput
@@ -496,7 +676,7 @@
         @confirm="move(true)"
       />
       <UiButton type="submit" class="w-full" :disabled="moveForm.processing">
-        Umlagern
+        {{ moveForm.mode === "home" ? "Stammplatz setzen" : "Umlagern" }}
       </UiButton>
     </form>
   </UiModal>
@@ -510,28 +690,75 @@
     @done="conditionOpen = false"
   />
 
-  <!-- merge: book a split off part back to its origin -->
-  <UiModal v-if="mergeOpen" title="Zurückbuchen" @close="mergeOpen = false">
-    <form class="space-y-5" @submit.prevent="merge">
-      <UiInput
-        v-model="mergeForm.quantity"
-        label="Menge"
-        type="number"
-        inputmode="numeric"
-        required
-        :hint="`Von ${item.quantity} ${item.unit ?? ''}. Die Menge kommt zurück zu ${item.split_from?.code}; bei allem wird dieser Teil ausgemustert.`"
-        :error="mergeForm.errors.quantity ?? mergeForm.errors.item"
-      />
-      <UiButton type="submit" class="w-full" :disabled="mergeForm.processing">
-        Zurückbuchen
-      </UiButton>
-    </form>
-  </UiModal>
+  <!-- "Einpacken": pieces of this bulk item into a box or to a location; on a box: pieces of a
+       scanned bulk item into this box -->
+  <InventoryPackModal
+    v-if="packOpen"
+    :item="packOpen === 'item' ? item : null"
+    :target="packOpen === 'box' ? item.number : null"
+    :title="packOpen === 'box' ? 'Mengenartikel einpacken' : 'Einpacken'"
+    @close="packOpen = null"
+    @done="packOpen = null"
+  />
+  <!-- "Verbraucht" and "Ausmustern" right in the contents of this box -->
+  <InventoryConsumeModal
+    v-if="contentConsume"
+    :item="contentConsume"
+    :from="contentConsume.stock?.key ?? null"
+    @close="contentConsume = null"
+    @done="contentConsume = null"
+  />
+  <InventoryRetireModal
+    v-if="contentRetire"
+    :item="contentRetire"
+    :reasons="retireReasons"
+    :from="contentRetire.stock?.key ?? null"
+    :there="contentRetire.stock ? contentRetire.quantity : null"
+    @close="contentRetire = null"
+    @done="contentRetire = null"
+  />
+  <InventoryStockTargetModal
+    v-if="targetOpen"
+    :place-code="item.number"
+    @close="targetOpen = false"
+    @done="targetOpen = false"
+  />
+  <!-- bulk pieces in this box: "+" out of "Eingang", their target -->
+  <component
+    :is="
+      contentStock.mode === 'add'
+        ? InventoryStockAddModal
+        : InventoryStockEditModal
+    "
+    v-if="contentStock"
+    :item-id="contentStock.itemId"
+    :unit="contentStock.unit"
+    :stock="contentStock.stock"
+    @close="contentStock = null"
+    @done="contentStock = null"
+  />
+  <!-- a place of this bulk item: "+" out of "Eingang" (Nachbuchen at "Eingang"), target -->
+  <component
+    :is="
+      editStock.mode === 'add'
+        ? InventoryStockAddModal
+        : InventoryStockEditModal
+    "
+    v-if="editStock"
+    :item-id="item.id"
+    :unit="item.unit"
+    :stock="editStock.stock"
+    :incoming-quantity="editStock.mode === 'add' ? incomingQuantity : undefined"
+    @close="editStock = null"
+    @done="editStock = null"
+  />
 
   <!-- consume: quick action for consumables -->
   <InventoryConsumeModal
     v-if="consumeOpen"
     :item="item"
+    :from="consumeFrom"
+    :sources="item.stocks"
     @close="consumeOpen = false"
     @done="consumeOpen = false"
   />
@@ -539,15 +766,32 @@
   <!-- retire -->
   <UiModal v-if="retireOpen" title="Ausmustern" @close="retireOpen = false">
     <form class="space-y-5" @submit.prevent="retire()">
-      <UiInput
-        v-if="item.kind === 'bulk'"
-        v-model="retireForm.quantity"
-        label="Menge"
-        type="number"
-        inputmode="numeric"
-        :hint="`Vorhanden: ${item.quantity_here ?? item.quantity} von ${item.quantity} ${item.unit ?? ''}. Eine Teilmenge wird abgezogen, der Rest bleibt.`"
-        :error="retireForm.errors.quantity"
-      />
+      <!-- bulk items: pieces from one place; or the whole item with the rest of all places -->
+      <template v-if="item.kind === 'bulk'">
+        <UiCheckbox
+          v-model="retireForm.whole"
+          label="Den ganzen Mengenartikel ausmustern"
+          description="Die Nummer wird stillgelegt, was noch an Plätzen liegt, wird mit ausgebucht."
+        />
+        <template v-if="!retireForm.whole">
+          <UiSelect
+            v-model="retireForm.from"
+            label="Von"
+            :options="sourceOptions"
+            :placeholder="null"
+            :error="retireForm.errors.from"
+          />
+          <UiStepper
+            v-model="retireForm.quantity"
+            label="Menge"
+            :min="1"
+            :max="stockAt(retireForm.from) || null"
+            :unit="item.unit"
+            :hint="`Dort liegen ${stockAt(retireForm.from)} ${item.unit ?? ''}.`"
+            :error="retireForm.errors.quantity"
+          />
+        </template>
+      </template>
       <p class="text-sm text-ink-muted">
         {{
           isPartialRetire
@@ -637,6 +881,10 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { Link as InertiaLink, router, useForm, usePage } from "@inertiajs/vue3";
+import InventoryStockAddModal from "../../../components/inventory/StockAddModal.vue";
+import InventoryStockEditModal from "../../../components/inventory/StockEditModal.vue";
+import type { MoveMode } from "../../../components/inventory/MoveTargetSwitch.vue";
+import type { HelpEntry } from "../../../components/ui/HelpButton.vue";
 
 type PhotoCredit = {
   source: string;
@@ -665,6 +913,8 @@ type Props = {
     unit: string | null;
     is_container: boolean;
     public_contents: boolean;
+    catalog_public: boolean;
+    catalog_councils: boolean;
     condition_id: number;
     condition: string;
     condition_is_defect: boolean;
@@ -674,13 +924,23 @@ type Props = {
     home: Place | null;
     location: Place | null;
     away_from_home: boolean;
-    split_from: Place | null;
-    // split off part that can be booked back to split_from
-    can_merge: boolean;
+    // bulk item: pieces per place, pieces away (lent, missing, not put away), minimum stock
+    stocks: StockEntry[];
+    away_quantity: number;
+    min_quantity: number | null;
+    components: ItemComponentEntry[];
+    components_complete: boolean;
+    components_checked_at: string | null;
+    // used up and retired so far
+    consumed_total: number;
+    retired_total: number;
+    // split off part of old whose stock went into another item
+    merged_into: Place | null;
     retired_at: string | null;
     retired_reason: string | null;
     retired_note: string | null;
     label_hint: string | null;
+    no_label: boolean;
     label_printed_at: string | null;
     photos: Photo[];
     contents: ContentsItem[];
@@ -692,6 +952,8 @@ type Props = {
     from: Place | null;
     to: Place | null;
     quantity: number | null;
+    // unit of the item of the entry (a box shows entries of the bulk items in it)
+    unit?: string | null;
     text: string | null;
     user: string | null;
     photos: Photo[];
@@ -711,6 +973,29 @@ type Props = {
 const props = defineProps<Props>();
 
 const page = usePage<SharedProps>();
+
+// release in the catalog of the public page (module "catalog"): one click switches a portal
+const releaseToggles = [
+  { field: "catalog_public", label: "Öffentlicher Verleih" },
+  { field: "catalog_councils", label: "Verleih für Fachschaftsräte" },
+] as const;
+const releasing = ref(false);
+function toggleRelease(field: "catalog_public" | "catalog_councils") {
+  router.put(
+    "/catalog/release",
+    {
+      ids: [props.item.id],
+      catalog_public: props.item.catalog_public,
+      catalog_councils: props.item.catalog_councils,
+      [field]: !props.item[field],
+    },
+    {
+      preserveScroll: true,
+      onStart: () => (releasing.value = true),
+      onFinish: () => (releasing.value = false),
+    },
+  );
+}
 const { can } = usePermissions();
 
 // credit of photos from product databases ("©" on the photo)
@@ -739,18 +1024,53 @@ const photoErrorOf = (errors: Record<string, string>) =>
   Object.entries(errors).find(([key]) => key.startsWith("photos"))?.[1] ?? null;
 
 // move
+// duplicating; the new items come back as flash "created", without label yet
+const duplicateOpen = ref(false);
+const created = computed(() => page.props.flash.created ?? null);
+
 const moveOpen = ref(false);
+// bulk item: its places as sources ("Von")
+const sourceOptions = computed<Option[]>(() =>
+  props.item.stocks
+    .filter((stock) => stock.quantity > 0)
+    .map((stock) => ({
+      value: stock.key,
+      label: `${stock.place ? stock.place.code : "Eingang"} (${stock.quantity} ${props.item.unit ?? ""})`,
+    })),
+);
+const stockAt = (key: string | null) =>
+  props.item.stocks.find((stock) => stock.key === key)?.quantity ?? 0;
+const firstSource = () =>
+  props.item.stocks.find((stock) => stock.quantity > 0)?.key ?? null;
+
 const moveForm = useForm({
   item_id: props.item.id,
   target_code: "",
   quantity: props.item.quantity as number | null,
+  // bulk item: the place the pieces come from
+  from: null as string | null,
   note: "",
+  // "Ort / Stammplatz / beides", starts with "Ort"
+  mode: "place" as MoveMode,
 });
+const openMove = (key: string | null = null) => {
+  if (props.item.kind === "bulk") {
+    moveForm.from = key ?? firstSource();
+    moveForm.quantity = stockAt(moveForm.from);
+  }
+  moveOpen.value = true;
+};
 // confirmed: asked before and answered "Ja, trotzdem" (the item is booked)
 const move = (confirmed = false) =>
   // the id is taken when sending, the page can show another item by now
   moveForm
-    .transform((data) => ({ ...data, item_id: props.item.id, confirmed }))
+    .transform((data) => ({
+      ...data,
+      item_id: props.item.id,
+      quantity: data.mode === "home" ? null : data.quantity,
+      from: props.item.kind === "bulk" ? data.from : null,
+      confirmed,
+    }))
     .post("/inventory/move", {
       preserveScroll: true,
       onSuccess: () => {
@@ -758,6 +1078,16 @@ const move = (confirmed = false) =>
         moveForm.reset();
       },
     });
+
+const { isAndroid } = usePlatform();
+
+// "Kein Etikett nötig" (App\Enums\LabelStatus)
+const setNoLabel = (noLabel: boolean) =>
+  router.post(
+    `/inventory/items/${props.item.id}/no-label`,
+    { no_label: noLabel },
+    { preserveScroll: true },
+  );
 
 const returnHome = () =>
   router.post(
@@ -806,38 +1136,175 @@ const uploadPhotos = async (event: Event) => {
 
 // retire and delete
 const retireOpen = ref(false);
-// book a split off part back to its origin
-const mergeOpen = ref(false);
-const mergeForm = useForm({ quantity: props.item.quantity as number | null });
-const merge = () =>
-  mergeForm.post(`/inventory/items/${props.item.id}/merge`, {
-    // the server shows the origin next: start with fresh forms for that item
-    preserveState: false,
-  });
 
-// consume a part of a consumable ("verbraucht")
+// consume a part of a consumable ("verbraucht"), from one place
 const consumeOpen = ref(false);
+const consumeFrom = ref<string | null>(null);
 
-// bulk items start with the whole quantity; less than all is a partial retire
+// "Einpacken" of this bulk item ("item") or into this box ("box"); counting a place
+const packOpen = ref<"item" | "box" | null>(null);
+const editStock = ref<{ stock: StockEntry; mode: "add" | "target" } | null>(
+  null,
+);
+const incomingQuantity = computed(
+  () => props.item.stocks.find((stock) => stock.key === "IN")?.quantity ?? 0,
+);
+const contentConsume = ref<ContentsItem | null>(null);
+const targetOpen = ref(false);
+const contentStock = ref<{
+  itemId: number;
+  unit: string | null;
+  mode: "add" | "target";
+  stock: StockEntry;
+} | null>(null);
+// the entry of a bulk item in this box (or a box in it) as a place of its stock
+const editContent = (entry: ContentsItem, mode: "add" | "target") => {
+  if (!entry.stock) {
+    return;
+  }
+  contentStock.value = {
+    itemId: entry.id,
+    unit: entry.unit,
+    mode,
+    stock: {
+      id: 0,
+      key: entry.stock.key,
+      quantity: entry.quantity,
+      target_quantity: entry.stock.target_quantity,
+      short: entry.stock.short,
+      // the entry of a box in this box names that box only by its key
+      place: {
+        code:
+          entry.stock.key === `B${props.item.id}`
+            ? props.item.number
+            : "der inneren Box",
+      } as Place,
+    },
+  };
+};
+const contentRetire = ref<ContentsItem | null>(null);
+// "Auffüllen": bulk pieces below their target in this box get the difference from "Eingang"
+const hasShort = computed(() =>
+  props.item.contents.some((entry) => entry.stock?.short),
+);
+const filling = ref(false);
+// "?" of the card "Inhalt": the buttons above and the symbols at the rows
+const contentsHelp: HelpEntry[] = [
+  {
+    group: "Knöpfe oben",
+    icon: "tag",
+    label: "Etiketten für den Inhalt",
+    text: "Etiketten für alles in der Box drucken.",
+  },
+  {
+    group: "Knöpfe oben",
+    icon: "box-open",
+    label: "Mengenartikel einpacken",
+    text: "Stücke aus dem Eingang oder von einer anderen Stelle in die Box legen.",
+  },
+  {
+    group: "Knöpfe oben",
+    icon: "bullseye",
+    label: "Sollmenge festlegen",
+    text: "Wie viele Stücke eines Artikels in die Box gehören, auch wenn noch keine drin sind.",
+  },
+  {
+    group: "Knöpfe oben",
+    icon: "fill-drip",
+    label: "Auffüllen",
+    text: "Holt fehlende Stücke bis zur Sollmenge aus dem Eingang. Nur wenn etwas fehlt.",
+  },
+  {
+    group: "Knöpfe oben",
+    icon: "file-pdf",
+    label: "Inhaltsliste (PDF)",
+    text: "Liste zum Abhaken beim Packen, mit Bestandteilen.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "chevron-right",
+    label: "Aufklappen",
+    text: "Inhalt einer Box in der Box zeigen.",
+  },
+  {
+    group: "An den Zeilen",
+    mark: "6 / 8",
+    label: "Menge / Sollmenge",
+    text: "Stücke in der Box und wie viele es sein sollen; rot: zu wenig.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "plus",
+    label: "Aus dem Eingang dazutun",
+    text: "Stücke aus dem Eingang in diese Box legen.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "bullseye",
+    label: "Sollmenge",
+    text: "Sollmenge dieses Artikels in der Box ändern.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "minus",
+    label: "Verbraucht",
+    text: "Aufgebrauchtes Verbrauchsmaterial vom Bestand abziehen.",
+  },
+  {
+    group: "An den Zeilen",
+    icon: "box-archive",
+    label: "Ausmustern",
+    text: "Kaputt, verloren oder zu viel erfasst: mit Grund aus dem Bestand nehmen.",
+  },
+];
+
+const fill = () =>
+  router.post(
+    "/inventory/stocks/fill",
+    { code: props.item.number },
+    {
+      preserveScroll: true,
+      onStart: () => (filling.value = true),
+      onFinish: () => (filling.value = false),
+    },
+  );
+const openConsume = (key: string | null = null) => {
+  consumeFrom.value = key ?? firstSource();
+  consumeOpen.value = true;
+};
+
+// bulk items: pieces from one place, or the whole item ("whole")
 const retireForm = useForm({
   reason: "defective",
   note: "",
-  quantity: (props.item.quantity_here ?? props.item.quantity) as number | null,
+  quantity: 1 as number | null,
+  from: null as string | null,
+  whole: false,
 });
+const openRetire = (key: string | null = null) => {
+  if (props.item.kind === "bulk") {
+    retireForm.from = key ?? firstSource();
+    retireForm.quantity = stockAt(retireForm.from);
+    retireForm.whole = false;
+  }
+  retireOpen.value = true;
+};
 const isPartialRetire = computed(
-  () =>
-    props.item.kind === "bulk" &&
-    Number(retireForm.quantity) < props.item.quantity,
+  () => props.item.kind === "bulk" && !retireForm.whole,
 );
 const retire = (confirmed = false) =>
   retireForm
-    .transform((data) => ({ ...data, confirmed }))
+    .transform(({ whole, ...data }) => ({
+      ...data,
+      quantity: props.item.kind === "bulk" && !whole ? data.quantity : null,
+      from: props.item.kind === "bulk" && !whole ? data.from : null,
+      confirmed,
+    }))
     .post(`/inventory/items/${props.item.id}/retire`, {
       preserveScroll: true,
       onSuccess: () => {
         retireOpen.value = false;
         retireForm.note = "";
-        retireForm.quantity = props.item.quantity_here ?? props.item.quantity;
       },
     });
 

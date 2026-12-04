@@ -2,8 +2,11 @@
 
 namespace Modules\Loans\Http;
 
+use App\Enums\RetireReason;
 use App\Http\Controllers\Controller;
 use App\Models\Item;
+use App\Models\ItemStock;
+use App\Models\ItemUnit;
 use App\Models\User;
 use App\Support\QrCode;
 use App\Support\Settings;
@@ -42,6 +45,7 @@ use Modules\Loans\Models\LoanNotification;
 use Modules\Loans\Support\Availability;
 use Modules\Loans\Support\LoanDocuments;
 use Modules\Loans\Support\LoanNotifier;
+use Modules\Loans\Support\LoanOrigins;
 use Modules\Loans\Support\LoanPage;
 use Modules\Loans\Support\LoanPageData;
 use Modules\Loans\Support\LoansTable;
@@ -113,13 +117,16 @@ class LoanController extends Controller
      */
     public function show(Request $request, Loan $loan, Availability $availability, LoanDocuments $documents, ConfirmLoan $confirmLoan, LoanPage $page, LoanPageData $pageData): Response
     {
-        $loan->load(['borrower.council', 'responsible.council', 'responsibleUser', 'issuer', 'event', 'creator', 'archiver', 'documents.signatures']);
+        $loan->load(['borrower.council', 'responsible.council', 'responsible.faculty.council', 'borrower.faculty.council', 'responsibleUser', 'issuer', 'event', 'creator', 'archiver', 'documents.signatures']);
         $canManage = $request->user()->can('loans.manage');
-        $checks = $loan->status->isOpen() ? $availability->forLoan($loan) : [];
+        $checks = $this->checks($loan, $availability);
         // signed papers carry contact data and signatures: only for those who issue or manage
         $documentsVisible = self::canSeeDocuments($request->user());
 
         return Inertia::render('Loans::Loans/Show', [
+            // "Verbraucht" or "Ausmustern" of pieces of a bulk position before the issue
+            'takeOffReasons' => $this->takeOffReasons(),
+            'positionsEditable' => $this->positionsEditable($request, $loan),
             'loan' => [
                 ...$loan->summary(),
                 ...$loan->only(['purpose', 'notes', 'cancelled_reason', 'defects_note']),
@@ -142,6 +149,8 @@ class LoanController extends Controller
                 // the pin is only for members who manage loans
                 'pack_pin' => $canManage && in_array($loan->status, LoanStatus::reserving(), true) ? $loan->pack_pin : null,
             ],
+            // e.g. the request of the public page the loan came from
+            'origins' => app(LoanOrigins::class)->of($loan),
             'positions' => $this->positions($loan, $checks),
             // still missing after the return, with box contents
             'missing' => $loan->loanItems()->stillMissing()->with('missingItem', 'item')->get()->map(fn (LoanItem $row) => [
@@ -261,11 +270,11 @@ class LoanController extends Controller
     }
 
     /**
-     * Display the form of a loan.
+     * Display the form of a loan, with its positions (they change at once, apart from the form).
      */
-    public function edit(Loan $loan): Response
+    public function edit(Request $request, Loan $loan, Availability $availability): Response
     {
-        $loan->load(['borrower.council', 'responsible.council']);
+        $loan->load(['borrower.council', 'responsible.council', 'responsible.faculty.council', 'borrower.faculty.council']);
 
         return $this->form($loan, [
             ...$loan->only(['id', 'number', 'event_id', 'responsible_user_id', 'purpose', 'notes']),
@@ -276,6 +285,11 @@ class LoanController extends Controller
             'responsible' => $loan->responsible?->summary(true),
             'borrower' => $loan->borrower?->summary(true),
             'item_id' => null,
+        ], [
+            'summary' => $loan->summary(),
+            'positions' => $this->positions($loan, $this->checks($loan, $availability)),
+            'takeOffReasons' => $this->takeOffReasons(),
+            'positionsEditable' => $this->positionsEditable($request, $loan),
         ]);
     }
 
@@ -428,7 +442,14 @@ class LoanController extends Controller
             ->with(['responsible', 'responsibleUser', 'borrower'])->orderBy('pickup_at')->limit(50)->get();
 
         return Inertia::render('Loans::Loans/AddItem', [
-            'item' => [...$item->only(['id', 'number', 'name', 'quantity', 'unit']), 'kind' => $item->kind->value],
+            'item' => [
+                ...$item->only(['id', 'number', 'name', 'quantity', 'unit']),
+                'kind' => $item->kind->value,
+                // bulk item: its places with pieces; the chosen one is where the issue takes them
+                'stocks' => $item->isBulk() ? $item->stocks()->where('quantity', '>', 0)->get()->map(fn (ItemStock $stock) => $stock->summary())->values() : [],
+            ],
+            // place given by "Einpacken" (?from=…)
+            'from' => request()->query('from'),
             'problem' => $availability->problemOf($item->load('condition')),
             'loans' => $loans->map(fn (Loan $loan) => [
                 ...$loan->summary(),
@@ -468,10 +489,12 @@ class LoanController extends Controller
      * Form of a loan.
      *
      * @param  array<string, mixed>  $values
+     * @param  array<string, mixed>  $extra  props beside the form, e.g. the positions of a loan
      */
-    private function form(?Loan $loan, array $values): Response
+    private function form(?Loan $loan, array $values, array $extra = []): Response
     {
         return Inertia::render('Loans::Loans/Form', [
+            ...$extra,
             'loan' => $values,
             'isNew' => $loan === null,
             'kinds' => LoanKind::options(),
@@ -502,6 +525,43 @@ class LoanController extends Controller
     }
 
     /**
+     * Availability of the positions that can still change, by loan item id.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function checks(Loan $loan, Availability $availability): array
+    {
+        return $this->positionsChange($loan) ? $availability->forLoan($loan) : [];
+    }
+
+    /**
+     * Check if the positions of a loan can still change: all of them until the issue, then the rest
+     * until the return time (ChangePositions).
+     */
+    private function positionsChange(Loan $loan): bool
+    {
+        return $loan->status->isOpen() || ($loan->status === LoanStatus::Issued && ! $loan->return_at->isPast());
+    }
+
+    /**
+     * Check if the person may change the positions of the loan now.
+     */
+    private function positionsEditable(Request $request, Loan $loan): bool
+    {
+        return $request->user()->can('loans.manage') && $this->positionsChange($loan);
+    }
+
+    /**
+     * Reasons to take pieces of a bulk position off before the issue ("verbraucht", "ausmustern").
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private function takeOffReasons(): array
+    {
+        return array_values(array_filter(RetireReason::options(), fn (array $option) => $option['value'] !== RetireReason::Merged->value));
+    }
+
+    /**
      * Positions with item data, availability, contents of boxes and the state of issue and return.
      *
      * @param  array<int, array<string, mixed>>  $checks
@@ -511,7 +571,7 @@ class LoanController extends Controller
     {
         return $loan->positions()->with(['item.condition', 'boxChecks'])->get()->map(fn (LoanItem $position) => [
             'id' => $position->id,
-            'item' => [...$position->item->only(['id', 'number']), 'name' => $position->item->name, 'unit' => $position->item->unit, 'kind' => $position->item->kind->value, 'is_container' => $position->item->is_container, 'stock' => $position->item->quantity],
+            'item' => [...$position->item->only(['id', 'number']), 'name' => $position->item->name, 'unit' => $position->item->unit, 'kind' => $position->item->kind->value, 'is_container' => $position->item->is_container, 'stock' => $position->item->quantity, 'consumable' => $position->item->isBulk() && ItemUnit::isConsumable($position->item->unit)],
             'quantity' => $position->quantity,
             'condition' => $position->condition_at_issue ?? $position->item->condition->name,
             'check' => $checks[$position->id] ?? null,
@@ -521,6 +581,9 @@ class LoanController extends Controller
             'returned_at' => $position->returned_at?->toIso8601String(),
             'return_state' => $position->returned_at ? ($position->return_state ?? ReturnState::Ok)->label() : $position->return_state?->label(),
             'return_note' => $position->return_note,
+            'return_defect' => $position->return_state !== null && $position->return_state !== ReturnState::Ok,
+            // consumables used up during the loan, counted at the return
+            'consumed_quantity' => $position->consumed_quantity,
             'stowed_at' => $position->stowed_at?->toIso8601String(),
             'box_checks' => $position->boxChecks->map(fn ($check) => ['name' => $check->name, 'checked_at' => $check->checked_at->toIso8601String(), 'ticked' => count($check->ticks), 'total' => $check->total]),
         ])->all();

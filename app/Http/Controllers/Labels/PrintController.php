@@ -36,6 +36,7 @@ class PrintController extends Controller
     /**
      * Display the print preview. Query: items, locations, reserved (lists of ids separated by
      * commas), box (id: its whole contents), below (id of a location: shelves and compartments).
+     * Box and below leave out what is marked "Kein Etikett nötig"; chosen ids are always printed.
      */
     public function create(Request $request, LabelData $labels, ShortLink $links, Branding $branding, Settings $settings): Response
     {
@@ -71,7 +72,8 @@ class PrintController extends Controller
     }
 
     /**
-     * Remember when labels were printed (also a downloaded image counts). No audit entry.
+     * Remember when labels were printed (also a downloaded image counts). No audit entry. A printed
+     * label takes away "Kein Etikett nötig" (App\Enums\LabelStatus).
      */
     public function printed(Request $request): RedirectResponse
     {
@@ -83,8 +85,8 @@ class PrintController extends Controller
         ]);
 
         // query updates, so neither the audit nor updated_at change
-        Item::whereIn('id', $validated['items'] ?? [])->toBase()->update(['label_printed_at' => now()]);
-        Location::whereIn('id', $validated['locations'] ?? [])->toBase()->update(['label_printed_at' => now()]);
+        Item::whereIn('id', $validated['items'] ?? [])->toBase()->update(['label_printed_at' => now(), 'no_label' => false]);
+        Location::whereIn('id', $validated['locations'] ?? [])->toBase()->update(['label_printed_at' => now(), 'no_label' => false]);
 
         return back();
     }
@@ -113,13 +115,14 @@ class PrintController extends Controller
             $items = $items->concat($this->contentsOf($box));
         }
 
-        $locations = Location::whereIn('id', $ids('locations'))->orderBy('full_code')->get();
+        $locations = Location::naturally(Location::whereIn('id', $ids('locations'))->get());
         if ($parent = Location::find($request->integer('below'))) {
-            $locations = $locations->concat(
+            $locations = $locations->concat(Location::naturally(
                 Location::whereIn('id', $parent->subtreeIds())
                     ->whereIn('type', [LocationType::Shelf, LocationType::Compartment])
-                    ->orderBy('full_code')->get(),
-            );
+                    ->where('no_label', false)
+                    ->get(),
+            ));
         }
 
         return $items->unique('id')->map(fn (Item $item) => $labels->forItem($item))
@@ -141,6 +144,6 @@ class PrintController extends Controller
         }
 
         return $box->contents()->active()->get()
-            ->flatMap(fn (Item $item) => [$item, ...($item->is_container ? $this->contentsOf($item, $depth + 1) : [])]);
+            ->flatMap(fn (Item $item) => [...($item->no_label ? [] : [$item]), ...($item->is_container ? $this->contentsOf($item, $depth + 1) : [])]);
     }
 }

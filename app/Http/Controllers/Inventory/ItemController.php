@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Inventory;
 use App\Actions\Inventory\ChangeItemCondition;
 use App\Actions\Inventory\CreateItem;
 use App\Actions\Inventory\DeleteItem;
-use App\Actions\Inventory\MergeItem;
 use App\Actions\Inventory\MoveItem;
 use App\Actions\Inventory\RetireItem;
 use App\Actions\Inventory\UpdateItem;
 use App\Enums\ItemKind;
+use App\Enums\LabelStatus;
 use App\Enums\LocationType;
+use App\Enums\MovementType;
 use App\Enums\RetireReason;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
@@ -19,11 +20,15 @@ use App\Models\ItemCondition;
 use App\Models\ItemConditionChange;
 use App\Models\ItemMovement;
 use App\Models\ItemPhoto;
+use App\Models\ItemStock;
 use App\Models\ItemUnit;
 use App\Models\Location;
 use App\Models\ReservedNumber;
 use App\Support\Extensions\ItemExtensions;
+use App\Support\Extensions\ItemFilterProvider;
+use App\Support\Inventory\BoxContents;
 use App\Support\Inventory\CodeLookup;
+use App\Support\Inventory\ItemComponents;
 use App\Support\Inventory\ItemInput;
 use App\Support\Labels\ShortLink;
 use App\Support\Surface;
@@ -31,7 +36,6 @@ use App\Support\Table\ItemsTable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cookie;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -102,14 +106,15 @@ class ItemController extends Controller
      */
     public function show(Request $request, Item $item): Response
     {
-        $item->load(['category.parent', 'condition', 'location', 'container', 'homeLocation', 'homeContainer', 'splitFrom', 'photos']);
+        $item->load(['category.parent', 'condition', 'location', 'container', 'homeLocation', 'homeContainer', 'photos', 'stocks.location', 'stocks.container']);
 
         return Inertia::render('Inventory/Items/Show', [
             'item' => [
-                ...$item->only(['id', 'number', 'name', 'description', 'quantity', 'unit', 'is_container', 'public_contents', 'notes', 'retired_note', 'label_hint', 'ean']),
+                ...$item->only(['id', 'number', 'name', 'description', 'quantity', 'unit', 'is_container', 'public_contents', 'catalog_public', 'catalog_councils', 'notes', 'retired_note', 'label_hint', 'ean']),
                 // pieces of a bulk item that are there ("vorhanden"), without those lent or missing
                 'quantity_here' => $item->kind === ItemKind::Bulk ? $this->extensions->quantityHere($item) : null,
                 'label_printed_at' => $item->label_printed_at?->toIso8601String(),
+                'no_label' => $item->no_label,
                 'kind' => $item->kind->value,
                 'kind_label' => $item->kind->label(),
                 'condition_id' => $item->condition_id,
@@ -120,12 +125,22 @@ class ItemController extends Controller
                 'home' => Item::placeSummary($item->home()),
                 'location' => Item::placeSummary($item->container ? $item->effectiveLocation() : null),
                 'away_from_home' => $item->isAwayFromHome(),
-                'split_from' => Item::placeSummary($item->mergeTarget()),
-                'can_merge' => ($target = $item->mergeTarget()) !== null && ! $target->isRetired() && ! $item->isRetired(),
+                // bulk item: its places ("Bestand"), "Eingang" first; the rest of its quantity is away
+                'stocks' => $item->isBulk() ? $this->stocksOf($item) : [],
+                'away_quantity' => $item->isBulk() ? $this->extensions->awayQuantity($item) : 0,
+                // bulk item: how much left the inventory so far, used up and retired
+                'consumed_total' => $item->isBulk() ? (int) $item->movements()->where('type', MovementType::Consume)->sum('quantity') : 0,
+                'retired_total' => $item->isBulk() ? (int) $item->movements()->where('type', MovementType::Retire)->sum('quantity') : 0,
+                'min_quantity' => $item->min_quantity,
+                // components ("Bestandteile"): the list, complete or not
+                'components' => ItemComponents::summary($item),
+                'components_complete' => ItemComponents::complete($item),
+                'components_checked_at' => $item->components_checked_at?->toIso8601String(),
                 'retired_at' => $item->retired_at?->toIso8601String(),
                 'retired_reason' => $item->retired_reason?->label(),
                 'photos' => $item->photos->map(fn (ItemPhoto $photo) => ['id' => $photo->id, 'url' => $photo->url(), 'credit' => $photo->credit()]),
                 'contents' => $item->is_container ? $this->contentsTree($item) : [],
+                'merged_into' => Item::placeSummary($item->merged_into_id ? Item::find($item->merged_into_id) : null),
             ],
             // notices and tabs of modules, e.g. "ausgegeben an … bis …" and the tab "Verleih"
             'notices' => $this->extensions->notices(collect([$item]), $request->user())[$item->id] ?? [],
@@ -133,7 +148,7 @@ class ItemController extends Controller
             'history' => fn () => $this->history($item),
             'conditions' => ItemCondition::options(),
             // "verbraucht" has its own action for consumables
-            'retireReasons' => array_values(array_filter(RetireReason::options(), fn (array $option) => ! in_array($option['value'], [RetireReason::Consumed->value, RetireReason::Merged->value], true))),
+            'retireReasons' => RetireReason::choices(),
             'consumable' => $item->kind === ItemKind::Bulk && ItemUnit::isConsumable($item->unit),
             'maxPhotos' => ItemPhoto::MAX_PER_ITEM,
         ]);
@@ -183,6 +198,19 @@ class ItemController extends Controller
     }
 
     /**
+     * Mark an item as "Kein Etikett nötig" or take the mark away (App\Enums\LabelStatus).
+     */
+    public function noLabel(Request $request, Item $item): RedirectResponse
+    {
+        $validated = $request->validate(['no_label' => ['required', 'boolean']]);
+        $item->update(['no_label' => $validated['no_label']]);
+
+        return back()->with('success', $item->no_label
+            ? "{$item->number} braucht kein Etikett."
+            : "{$item->number} braucht wieder ein Etikett.");
+    }
+
+    /**
      * Put an item back at its home.
      */
     public function returnHome(Request $request, Item $item, MoveItem $moveItem): RedirectResponse
@@ -203,15 +231,18 @@ class ItemController extends Controller
     public function retire(Request $request, Item $item, RetireItem $retireItem): RedirectResponse
     {
         $validated = $request->validate([
-            'reason' => ['required', Rule::enum(RetireReason::class)],
+            // "zurückgebucht" is internal; "verbraucht" only for consumables, like consume()
+            'reason' => ['required', Rule::in($this->retireReasonsFor($item))],
             'note' => ['nullable', 'string', 'max:2000'],
             'quantity' => ['nullable', 'integer', 'min:1'],
+            // bulk item: the place the pieces come from (item_stocks.place_key)
+            'from' => ['nullable', 'string', 'max:20'],
             'confirmed' => ['boolean'],
         ]);
         $reason = RetireReason::from($validated['reason']);
         $this->extensions->ensureConfirmed($item, $request->boolean('confirmed'), 'ausbuchen');
 
-        $retireItem->handle($request->user(), $item, $reason, $validated['note'] ?? null, $validated['quantity'] ?? null);
+        $retireItem->handle($request->user(), $item, $reason, $validated['note'] ?? null, $validated['quantity'] ?? null, $validated['from'] ?? null);
 
         return back()->with('success', $item->isRetired()
             ? "{$item->number} wurde ausgemustert."
@@ -227,27 +258,17 @@ class ItemController extends Controller
         $validated = $request->validate([
             'quantity' => ['required', 'integer', 'min:1'],
             'note' => ['nullable', 'string', 'max:2000'],
+            // the place the pieces come from (item_stocks.place_key), null for the default
+            'from' => ['nullable', 'string', 'max:20'],
         ]);
         if ($item->kind !== ItemKind::Bulk || ! ItemUnit::isConsumable($item->unit)) {
             throw ValidationException::withMessages(['quantity' => "{$item->number} ist kein Verbrauchsmaterial."]);
         }
         $this->extensions->ensureConfirmed($item, $request->boolean('confirmed'), 'als verbraucht ausbuchen');
 
-        $retireItem->handle($request->user(), $item, RetireReason::Consumed, $validated['note'] ?? null, $validated['quantity']);
+        $retireItem->handle($request->user(), $item, RetireReason::Consumed, $validated['note'] ?? null, $validated['quantity'], $validated['from'] ?? null);
 
         return back()->with('success', "{$validated['quantity']} {$item->unit} von {$item->number} als verbraucht ausgebucht.");
-    }
-
-    /**
-     * Book a split off part back to the item it came from.
-     */
-    public function merge(Request $request, Item $item, MergeItem $mergeItem): RedirectResponse
-    {
-        $validated = $request->validate(['quantity' => ['nullable', 'integer', 'min:1']]);
-
-        $origin = $mergeItem->handle($request->user(), $item, $validated['quantity'] ?? null);
-
-        return to_route('inventory.items.show', $origin)->with('success', "Zurück zu {$origin->number} gebucht, dort sind jetzt {$origin->quantity} {$origin->unit}.");
     }
 
     /**
@@ -269,23 +290,23 @@ class ItemController extends Controller
         $found = $this->codes->find($code);
 
         if ($found instanceof Item) {
-            $found->load(['condition', 'location', 'container', 'photos', 'splitFrom']);
+            $found->load(['condition', 'location', 'container', 'photos', 'homeLocation', 'homeContainer', 'stocks.location', 'stocks.container']);
 
             return response()->json([
                 'type' => 'item',
-                ...$found->only(['id', 'number', 'name', 'quantity', 'unit', 'is_container', 'split_from_id']),
+                ...$found->only(['id', 'number', 'name', 'quantity', 'unit', 'is_container']),
                 'quantity_here' => $found->kind === ItemKind::Bulk ? $this->extensions->quantityHere($found) : null,
                 'kind' => $found->kind->value,
                 'retired' => $found->isRetired(),
                 'place' => Item::placeSummary($found->place()),
+                'home' => Item::placeSummary($found->home()),
                 'condition_id' => $found->condition_id,
                 'condition' => $found->condition->name,
                 'condition_is_defect' => $found->condition->is_defect,
                 'photo_url' => ($photo = $found->photos->first()) ? Surface::route('inventory.photos.show', [$photo, 'thumb' => 1]) : null,
-                'contents_count' => $found->is_container ? $found->contents()->active()->count() : 0,
+                'contents_count' => $found->is_container ? BoxContents::count($found) : 0,
                 'consumable' => $found->kind === ItemKind::Bulk && ItemUnit::isConsumable($found->unit),
-                'can_merge' => ($target = $found->mergeTarget()) !== null && ! $target->isRetired() && ! $found->isRetired(),
-                'split_from' => Item::placeSummary($found->mergeTarget()),
+                'stocks' => $found->isBulk() ? $this->stocksOf($found) : [],
                 'href' => Surface::link('inventory.items.show', $found),
                 'notices' => $this->extensions->notices(collect([$found]), $request->user())[$found->id] ?? [],
             ]);
@@ -355,10 +376,32 @@ class ItemController extends Controller
      */
     public function stats(): JsonResponse
     {
+        $incoming = ItemStock::query()->where('place_key', ItemStock::INCOMING)->where('quantity', '>', 0)
+            ->whereHas('item', fn ($query) => $query->whereNull('retired_at'));
+
         return response()->json([
             'items' => Item::active()->count(),
             'misplaced' => $this->extensions->misplaced()->count(),
+            // "Im Eingang: 12 Stück in 3 Artikeln"
+            'incoming' => ['pieces' => (int) (clone $incoming)->sum('quantity'), 'items' => $incoming->count()],
+            // bulk items below their minimum stock or with a place below its target
+            'short' => Item::short()->count(),
         ]);
+    }
+
+    /**
+     * Values of the reasons an item can be retired with.
+     *
+     * @return list<string>
+     */
+    private function retireReasonsFor(Item $item): array
+    {
+        $reasons = array_column(RetireReason::choices(), 'value');
+        if ($item->kind === ItemKind::Bulk && ItemUnit::isConsumable($item->unit)) {
+            $reasons[] = RetireReason::Consumed->value;
+        }
+
+        return $reasons;
     }
 
     /**
@@ -367,10 +410,7 @@ class ItemController extends Controller
     private function list(Request $request, bool $onlyMisplaced): Response|JsonResponse
     {
         $table = new ItemsTable($request, $onlyMisplaced);
-        // keep the choice of grouping on this device, the next visit of the list starts with it
-        if ($request->has('grouped')) {
-            Cookie::queue($table->groupingCookie(), $table->wantsGrouping() ? '1' : '0', 60 * 24 * 365 * 5);
-        }
+        $items = app(ItemExtensions::class);
         if ($table->wantsChanges()) {
             return $table->changesResponse();
         }
@@ -378,11 +418,21 @@ class ItemController extends Controller
         return Inertia::render('Inventory/Items/Index', [
             'items' => $table->scroll(),
             'misplaced' => $onlyMisplaced,
+            // number of hits with search and filters, also on every reload of the list
+            'total' => fn () => $table->total(),
             'categories' => Category::options(),
             'conditions' => ItemCondition::options(),
+            'retireReasons' => RetireReason::choices(),
+            'labelStatuses' => LabelStatus::options(),
+            // filter "Ort": every location by its code
+            'locations' => Location::naturally(Location::all())->map(fn (Location $location) => ['value' => $location->id, 'label' => trim("{$location->full_code} {$location->name}")])->values()->all(),
+            // filters of modules, e.g. "Verleih"
+            'moduleFilters' => array_map(fn (ItemFilterProvider $filter) => ['key' => $filter->key(), 'label' => $filter->label(), 'options' => $filter->options()], $items->filters()),
             'filters' => [
-                ...$request->only(['category', 'condition', 'retired', 'unlabeled']),
-                'grouped' => $table->wantsGrouping() ? '1' : '0',
+                ...$request->only($table->filterKeys()),
+                'label' => $request->boolean('unlabeled') ? LabelStatus::Missing->value : $request->query('label'),
+                // the older "short=1" is the filter "stock" now
+                'stock' => $request->boolean('short') ? 'short' : $request->query('stock'),
             ],
         ]);
     }
@@ -396,15 +446,18 @@ class ItemController extends Controller
 
         return Inertia::render('Inventory/Items/Form', [
             'item' => $item ? [
-                ...$item->only(['id', 'number', 'name', 'description', 'category_id', 'quantity', 'unit', 'is_container', 'public_contents', 'notes', 'label_hint', 'ean']),
+                ...$item->only(['id', 'number', 'name', 'description', 'category_id', 'quantity', 'min_quantity', 'unit', 'is_container', 'public_contents', 'catalog_public', 'catalog_councils', 'notes', 'label_hint', 'ean', 'no_label']),
                 'kind' => $item->kind->value,
                 'home' => Item::placeSummary($item->home()),
+                'components' => $item->components()->get(['name', 'quantity'])->map(fn ($component) => $component->only(['name', 'quantity']))->values(),
             ] : null,
             'place' => $placeCode ? Item::placeSummary($this->codes->findPlace($placeCode)) : null,
             'reservedNumber' => $reserved?->number,
             'categories' => Category::options(),
             'kinds' => ItemKind::options(),
             'units' => ItemUnit::options(),
+            // units whose bulk items are sets with components
+            'componentUnits' => ItemUnit::withComponents(),
             'maxPhotos' => ItemPhoto::MAX_PER_ITEM,
             'conditions' => ItemCondition::options(),
         ]);
@@ -422,12 +475,24 @@ class ItemController extends Controller
             return [];
         }
 
-        return $box->contents()->with('photos')->get()->map(fn (Item $item) => [
-            ...$item->only(['id', 'number', 'name', 'quantity', 'unit', 'is_container']),
-            'kind' => $item->kind->value,
-            'photo_url' => $item->photos->first()?->thumbUrl(),
-            'contents' => $item->is_container ? $this->contentsTree($item, $depth + 1) : [],
+        return BoxContents::of($box, ['photos'])->map(fn (array $entry) => [
+            ...BoxContents::fields($entry),
+            'photo_url' => $entry['item']->photos->first()?->thumbUrl(),
+            'contents' => $entry['stock'] === null && $entry['item']->is_container ? $this->contentsTree($entry['item'], $depth + 1) : [],
         ])->all();
+    }
+
+    /**
+     * Places of a bulk item for the frontend, "Eingang" first, then by code.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function stocksOf(Item $item): array
+    {
+        return $item->stocks
+            ->sortBy(fn (ItemStock $stock) => $stock->place_key === ItemStock::INCOMING ? '' : (Item::placeSummary($stock->place())['code'] ?? ''), SORT_NATURAL)
+            ->map(fn (ItemStock $stock) => $stock->summary())
+            ->values()->all();
     }
 
     /**
@@ -437,19 +502,34 @@ class ItemController extends Controller
      */
     private function history(Item $item): array
     {
-        $movements = $item->movements()->with(['user', 'fromLocation', 'fromContainer', 'toLocation', 'toContainer'])->limit(100)->get()
-            ->map(fn (ItemMovement $movement) => [
+        $movements = $item->movements()->with(['user', 'fromLocation', 'fromContainer', 'toLocation', 'toContainer'])->limit(100)->get();
+        // a box: also what happened to the pieces of bulk items in it (packed, taken out, counted,
+        // used up), with the name of the item
+        if ($item->is_container) {
+            $movements = $movements->concat(ItemMovement::query()
+                ->where('item_id', '!=', $item->id)
+                ->where(fn ($query) => $query->where('from_container_id', $item->id)->orWhere('to_container_id', $item->id))
+                ->whereHas('item', fn ($query) => $query->where('kind', ItemKind::Bulk))
+                ->with(['item', 'user', 'fromLocation', 'fromContainer', 'toLocation', 'toContainer'])
+                ->latest('id')->limit(100)->get());
+        }
+        $movements = $movements->map(function (ItemMovement $movement) use ($item) {
+            $other = $movement->item_id !== $item->id ? $movement->item : null;
+
+            return [
                 'key' => "movement-{$movement->id}",
                 'at' => $movement->created_at->toIso8601String(),
-                'title' => ucfirst($movement->type->label()),
+                'title' => ucfirst($movement->type->label()).($other ? " · {$other->name} {$other->number}" : ''),
                 'from' => Item::placeSummary($movement->fromLocation ?? $movement->fromContainer),
                 'to' => Item::placeSummary($movement->toLocation ?? $movement->toContainer),
-                'quantity' => $item->kind === ItemKind::Bulk ? $movement->quantity : null,
+                'quantity' => ($other ?? $item)->kind === ItemKind::Bulk ? $movement->quantity : null,
+                'unit' => ($other ?? $item)->unit,
                 'text' => $movement->note,
                 'user' => $movement->user?->name,
                 'photos' => [],
-                'delete_url' => route('inventory.items.movements.destroy', [$item, $movement], absolute: false),
-            ]);
+                'delete_url' => route('inventory.items.movements.destroy', [$other ?? $item, $movement], absolute: false),
+            ];
+        });
 
         $changes = $item->conditionChanges()->with(['user', 'photos'])->limit(100)->get()
             ->map(fn (ItemConditionChange $change) => [

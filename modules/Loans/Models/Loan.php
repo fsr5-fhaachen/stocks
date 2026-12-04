@@ -424,12 +424,13 @@ class Loan extends Model implements Auditable, AuditSubject
     public static function auditFieldLabels(): array
     {
         return [
-            'number' => 'Nummer', 'status' => 'Status', 'kind' => 'Art', 'borrower_contact_id' => 'Entleiher', 'responsible_contact_id' => 'Verantwortlich',
+            'number' => 'Nummer', 'status' => 'Status', 'kind' => 'Art', 'borrower_contact_id' => 'Ausgeliehen für', 'responsible_contact_id' => 'Ausleihende Person',
             'responsible_user_id' => 'Verantwortliches Mitglied', 'issuer_id' => 'Herausgeber', 'event_id' => 'Veranstaltung', 'pickup_at' => 'Abholung',
             'return_at' => 'Rückgabe', 'confirmed_at' => 'Bestätigt am', 'issued_at' => 'Ausgegeben am', 'returned_at' => 'Zurück am', 'inspected_at' => 'Geprüft am',
             'defects_closed_at' => 'Mängel abgeschlossen am', 'defects_note' => 'Notiz zu den Mängeln', 'purpose' => 'Anlass', 'notes' => 'Notiz',
             'cancelled_at' => 'Storniert am', 'cancelled_reason' => 'Grund der Stornierung',
-            'archived_at' => 'Archiviert am', 'archived_by' => 'Archiviert von', 'borrower_name' => 'Entleiher (gelöscht)', 'responsible_name' => 'Verantwortlich (gelöscht)',
+            'archived_at' => 'Archiviert am', 'archived_by' => 'Archiviert von', 'borrower_name' => 'Ausgeliehen für (gelöscht)', 'responsible_name' => 'Ausleihende Person (gelöscht)',
+            'positions' => 'Positionen',
         ];
     }
 }

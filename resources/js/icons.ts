@@ -27,6 +27,7 @@ import {
   faChevronDown,
   faChevronLeft,
   faChevronRight,
+  faChevronUp,
   faCircleArrowUp,
   faCircleCheck,
   faCircleInfo,
@@ -58,6 +59,7 @@ import {
   faPalette,
   faPen,
   faPhone,
+  faListCheck,
   faPlus,
   faPrint,
   faPuzzlePiece,
@@ -82,6 +84,11 @@ import {
   faUsers,
   faUserShield,
   faXmark,
+  faTruckRampBox,
+  faFillDrip,
+  faCalculator,
+  faBullseye,
+  faCubes,
 } from "@fortawesome/free-solid-svg-icons";
 
 /**
@@ -117,6 +124,7 @@ export default [
   faChevronDown,
   faChevronLeft,
   faChevronRight,
+  faChevronUp,
   faCircleArrowUp,
   faCircleCheck,
   faCircleInfo,
@@ -148,6 +156,7 @@ export default [
   faPalette,
   faPen,
   faPhone,
+  faListCheck,
   faPlus,
   faPrint,
   faPuzzlePiece,
@@ -172,4 +181,9 @@ export default [
   faUsers,
   faUserShield,
   faXmark,
+  faTruckRampBox,
+  faFillDrip,
+  faCalculator,
+  faBullseye,
+  faCubes,
 ];

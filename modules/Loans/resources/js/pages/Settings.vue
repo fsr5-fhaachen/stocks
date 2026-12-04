@@ -1,7 +1,7 @@
 <template>
   <UiPageHeader
     title="Verleih"
-    description="Leihvertrag, Verleiher, Puffer zwischen Buchungen, Buchungsnummern und Fachschaften."
+    description="Leihvertrag, Verleiher, Puffer zwischen Buchungen, Buchungsnummern und Nachrichten. Fachschaftsräte und Fachschaften stehen bei den Kontakten."
   />
 
   <div class="grid gap-6 lg:grid-cols-2">
@@ -22,11 +22,13 @@
             :error="form.errors['loans.place']"
           />
           <div class="grid gap-4 sm:grid-cols-2">
-            <UiInput
+            <UiStepper
               v-model="form.loans.buffer_hours"
-              label="Puffer in Stunden"
-              type="number"
-              inputmode="numeric"
+              label="Puffer"
+              unit="Stunden"
+              required
+              :min="0"
+              :max="168"
               hint="Bleibt zwischen der Rückgabe einer Buchung und der Abholung der nächsten frei, z. B. zum Prüfen und Einräumen. 0: direkt anschließend."
               :error="form.errors['loans.buffer_hours']"
             />
@@ -42,15 +44,16 @@
 
       <UiCard
         title="Verleihseite und Nachrichten"
-        description="Seite für Entleiher ohne Konto, E-Mails und Push."
+        description="Seite für Ausleihende ohne Konto, E-Mails und Push."
       >
         <div class="grid gap-5 sm:grid-cols-2">
-          <UiInput
+          <UiStepper
             v-model="form.loans.page_days_after_close"
-            label="Link gilt nach Abschluss noch (Tage)"
-            type="number"
-            min="1"
-            max="365"
+            label="Link gilt nach Abschluss noch"
+            unit="Tage"
+            required
+            :min="1"
+            :max="365"
             hint="Während der Leihe läuft der Link nie ab."
             :error="form.errors['loans.page_days_after_close']"
           />
@@ -61,21 +64,23 @@
             hint="Ab der zweiten Stufe auch an die Beteiligten im FSR."
             :error="form.errors['loans.overdue_days']"
           />
-          <UiInput
+          <UiStepper
             v-model="form.loans.remind_pickup_hours"
-            label="Erinnerung vor der Abholung (Stunden)"
-            type="number"
-            min="0"
-            max="336"
+            label="Erinnerung vor der Abholung"
+            unit="Stunden"
+            required
+            :min="0"
+            :max="336"
             hint="0 schaltet sie aus."
             :error="form.errors['loans.remind_pickup_hours']"
           />
-          <UiInput
+          <UiStepper
             v-model="form.loans.remind_return_hours"
-            label="Erinnerung vor der Rückgabe (Stunden)"
-            type="number"
-            min="0"
-            max="336"
+            label="Erinnerung vor der Rückgabe"
+            unit="Stunden"
+            required
+            :min="0"
+            :max="336"
             hint="0 schaltet sie aus."
             :error="form.errors['loans.remind_return_hours']"
           />
@@ -154,65 +159,6 @@
     </form>
 
     <div class="space-y-6">
-      <UiCard
-        title="Fachschaften"
-        description="Kontakte gehören zu einer aktiven Fachschaft oder sind privat."
-        flush
-      >
-        <ul class="divide-y divide-line">
-          <li
-            v-for="council in councils"
-            :key="council.id"
-            class="flex items-center justify-between gap-2 px-4 py-2 sm:px-6"
-          >
-            <span
-              :class="council.is_active ? '' : 'text-ink-muted line-through'"
-            >
-              {{ council.name }}
-              <span class="text-xs text-ink-muted"
-                >· {{ council.contacts_count }} Kontakte</span
-              >
-            </span>
-            <span class="flex gap-1">
-              <UiButton variant="ghost" size="sm" @click="toggle(council)">{{
-                council.is_active ? "Ausschalten" : "Einschalten"
-              }}</UiButton>
-              <UiButton
-                v-if="!council.contacts_count"
-                variant="ghost"
-                size="sm"
-                icon="trash"
-                :aria-label="`${council.name} löschen`"
-                @click="
-                  router.delete(`/loans/councils/${council.id}`, {
-                    preserveScroll: true,
-                  })
-                "
-              />
-            </span>
-          </li>
-        </ul>
-        <form
-          class="flex flex-wrap items-end gap-2 border-t border-line p-4 sm:px-6"
-          @submit.prevent="addCouncil"
-        >
-          <UiInput
-            v-model="councilForm.number"
-            label="Nummer"
-            type="number"
-            class="w-24"
-            :error="councilForm.errors.number"
-          />
-          <UiInput
-            v-model="councilForm.name"
-            label="Name"
-            class="flex-1"
-            :error="councilForm.errors.name"
-          />
-          <UiButton type="submit" icon="plus">Anlegen</UiButton>
-        </form>
-      </UiCard>
-
       <UiCard title="Vorschau mit Beispielwerten">
         <!-- html from the server: escaped text with headings and lists (ContractTemplate::render) -->
         <div
@@ -225,15 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { router, useForm } from "@inertiajs/vue3";
-
-type Council = {
-  id: number;
-  number: number;
-  name: string;
-  is_active: boolean;
-  contacts_count: number;
-};
+import { useForm } from "@inertiajs/vue3";
 
 /**
  * Settings of the loan module.
@@ -243,7 +181,6 @@ const props = defineProps<{
   isDefaultText: boolean;
   variables: { name: string; label: string }[];
   example: string;
-  councils: Council[];
   // messages with an extra text of their own
   mailTexts: { type: string; label: string }[];
 }>();
@@ -282,23 +219,6 @@ const form = useForm({
   reset_text: false,
 });
 const save = () => form.put("/loans/settings", { preserveScroll: true });
-
-const councilForm = useForm({ number: "", name: "" });
-const addCouncil = () =>
-  councilForm.post("/loans/councils", {
-    preserveScroll: true,
-    onSuccess: () => councilForm.reset(),
-  });
-const toggle = (council: Council) =>
-  router.put(
-    `/loans/councils/${council.id}`,
-    {
-      number: council.number,
-      name: council.name,
-      is_active: !council.is_active,
-    },
-    { preserveScroll: true },
-  );
 </script>
 
 <style scoped>

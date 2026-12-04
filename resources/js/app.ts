@@ -8,6 +8,7 @@ import PublicLayout from "./layouts/PublicLayout.vue";
 import SurfaceLayout from "./layouts/SurfaceLayout.vue";
 import coreIcons from "./icons";
 import FileViewer from "./components/ui/FileViewer.vue";
+import { trackHistory } from "./composables/useBackNavigation";
 
 // icons of the core and of all modules (modules/<Module>/resources/js/icons.ts)
 const moduleIcons = import.meta.glob<{ default: typeof coreIcons }>(
@@ -58,6 +59,9 @@ const layoutOf = (name: string) => {
   return SurfaceLayout;
 };
 
+// "Zurück" of the logged in area needs the way through this tab from the first page on
+trackHistory();
+
 createInertiaApp({
   title: (title) => (title ? `${title} · Stocks` : "Stocks"),
   resolve: async (name) => {
@@ -76,3 +80,11 @@ createInertiaApp({
       .mount(el);
   },
 });
+
+// the service worker on every page (also guests, kiosk, borrower page), so Chrome and Samsung
+// Internet on Android offer to install the web app; push registers its own scope on top
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+  });
+}

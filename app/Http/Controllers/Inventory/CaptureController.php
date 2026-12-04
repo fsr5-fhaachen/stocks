@@ -25,6 +25,7 @@ use App\Support\Surface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -55,6 +56,7 @@ class CaptureController extends Controller
             'categories' => Category::options(),
             'kinds' => ItemKind::options(),
             'units' => ItemUnit::options(),
+            'componentUnits' => ItemUnit::withComponents(),
             'conditions' => ItemCondition::options(),
             'maxPhotos' => ItemPhoto::MAX_PER_ITEM,
             'maxCount' => CreateItems::MAX_COUNT,
@@ -84,7 +86,7 @@ class CaptureController extends Controller
             ...array_diff_key($this->input->createRules(), array_flip(['photos', 'photos.*'])),
         ]);
 
-        $item = new Item($this->input->data($validated));
+        $item = new Item(Arr::except($this->input->data($validated), ['components']));
         $place = $this->input->place($validated['place_code'] ?? null, 'place_code');
         $home = $this->input->place($validated['home_code'] ?? null, 'home_code');
         Placement::check($item, $place, 'place');
@@ -109,6 +111,8 @@ class CaptureController extends Controller
         $validated = $request->validate([
             ...$this->input->createRules(),
             'count' => ['nullable', 'integer', 'min:1', 'max:'.CreateItems::MAX_COUNT],
+            // several pieces: "Name 1", "Name 2", … (App\Support\Inventory\ItemNames)
+            'number_names' => ['boolean'],
             'capture_key' => ['required', 'string', 'max:64'],
             // photos taken from a product database: "<barcode>:<index of the image>" per photo
             'photo_refs' => ['array'],
@@ -132,6 +136,7 @@ class CaptureController extends Controller
                 $request->file('photos', []),
                 (int) ($validated['count'] ?? 1),
                 $this->photoSources($validated['photo_refs'] ?? []),
+                $request->boolean('number_names'),
             );
             Cache::put($key, array_map(fn (Item $item) => $item->id, $items), now()->addMinutes(self::KEY_MINUTES));
 
@@ -142,11 +147,12 @@ class CaptureController extends Controller
 
         return response()->json([
             'items' => array_map(fn (Item $item) => [
-                ...$item->only(['id', 'number', 'name']),
+                ...$item->only(['id', 'number', 'name', 'no_label']),
                 'place' => Item::placeSummary($item->place()),
                 'href' => Surface::link('inventory.items.show', $item),
             ], $items),
-            'labels' => $printing ? array_map(fn (Item $item) => $this->labels->forItem($item), $items) : [],
+            // "Kein Etikett nötig": nothing to print
+            'labels' => $printing ? array_values(array_map(fn (Item $item) => $this->labels->forItem($item), array_filter($items, fn (Item $item) => ! $item->no_label))) : [],
         ], 201);
     }
 
@@ -169,7 +175,7 @@ class CaptureController extends Controller
         return response()->json([
             ...$this->products->lookup($gtin),
             'existing' => $existing->map(fn (Item $item) => [
-                ...$item->only(['id', 'number', 'name']),
+                ...$item->only(['id', 'number', 'name', 'no_label']),
                 'place' => Item::placeSummary($item->place()),
                 'href' => Surface::link('inventory.items.show', $item),
             ])->all(),

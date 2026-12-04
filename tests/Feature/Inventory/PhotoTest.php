@@ -4,9 +4,10 @@ namespace Tests\Feature\Inventory;
 
 use App\Models\Item;
 use App\Models\ItemPhoto;
-use App\Models\Location;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use League\Flysystem\UnableToRetrieveMetadata;
 use Mockery;
 use Tests\TestCase;
 
@@ -66,24 +67,6 @@ class PhotoTest extends TestCase
         $this->assertDatabaseCount('items', 0);
     }
 
-    public function test_a_split_off_part_gets_copies_of_the_photos(): void
-    {
-        $actor = $this->userWithPermissions('inventory.view', 'inventory.move');
-        Location::factory()->create(['code' => 'GO']);
-        $tape = Item::factory()->bulk(10, 'Rollen')->create();
-        [$photo] = ItemPhoto::uploadAll($tape, [UploadedFile::fake()->image('tape.jpg')]);
-
-        $this->actingAs($actor)->post('/inventory/move', ['item_id' => $tape->id, 'target_code' => 'GO', 'quantity' => 4])->assertSessionHasNoErrors();
-
-        $copy = Item::where('split_from_id', $tape->id)->sole()->photos()->sole();
-        $this->assertNotSame($photo->path, $copy->path);
-        Storage::disk(ItemPhoto::DISK)->assertExists([$photo->path, $copy->path]);
-
-        // deleting the copy keeps the photo of the origin
-        $copy->deleteWithFile();
-        Storage::disk(ItemPhoto::DISK)->assertExists($photo->path);
-    }
-
     public function test_only_images_up_to_five_megabytes_are_accepted(): void
     {
         $actor = $this->userWithPermissions('inventory.view', 'inventory.edit');
@@ -100,6 +83,22 @@ class PhotoTest extends TestCase
         $photos = array_map(fn ($i) => UploadedFile::fake()->image("foto{$i}.jpg"), range(1, 6));
 
         $this->actingAs($actor)->post("/inventory/items/{$item->id}/photos", ['photos' => $photos])->assertSessionHasErrors('photos');
+    }
+
+    public function test_the_preview_can_be_changed_again_and_again(): void
+    {
+        $actor = $this->userWithPermissions('inventory.view', 'inventory.edit');
+        $item = Item::factory()->create();
+        [$first, $second, $third] = ItemPhoto::uploadAll($item, array_map(fn ($i) => UploadedFile::fake()->image("foto{$i}.jpg"), range(1, 3)));
+
+        // the second change used to set a negative sort, which the column does not take
+        foreach ([$second, $third, $first, $third] as $photo) {
+            $this->actingAs($actor)->post("/inventory/items/{$item->id}/photos/{$photo->id}/cover")->assertSessionHasNoErrors()->assertRedirect();
+            $this->assertTrue($item->photos()->first()->is($photo));
+        }
+
+        $this->assertSame([$third->id, $first->id, $second->id], $item->photos()->pluck('id')->all());
+        $this->assertSame([1, 2, 3], $item->photos()->pluck('sort')->all());
     }
 
     public function test_deleting_a_photo_deletes_the_file(): void
@@ -158,5 +157,31 @@ class PhotoTest extends TestCase
 
         $this->assertSame(0, $item->photos()->count());
         $this->assertSame(1, $item->conditionChanges()->sole()->photos()->count());
+    }
+
+    public function test_a_photo_s3_can_not_deliver_answers_404_instead_of_a_server_error(): void
+    {
+        $actor = $this->userWithPermissions('inventory.view');
+        $item = Item::factory()->create();
+        $photo = new ItemPhoto(['path' => "items/{$item->id}/weg.jpg", 'thumb_path' => "items/{$item->id}/thumbs/weg.jpg"]);
+        $photo->item()->associate($item)->save();
+        // S3 not reachable: every metadata call fails like the S3 adapter does
+        $disk = Mockery::mock(Storage::disk(ItemPhoto::DISK))->makePartial();
+        $disk->shouldReceive('mimeType', 'size')->andThrow(UnableToRetrieveMetadata::fileSize($photo->path, 'S3 nicht erreichbar'));
+        Storage::set(ItemPhoto::DISK, $disk);
+
+        $this->actingAs($actor)->get($photo->url())->assertNotFound();
+        $this->actingAs($actor)->get($photo->thumbUrl())->assertNotFound();
+        $this->get(URL::temporarySignedRoute('short-link.photo', now()->addHour(), $photo, absolute: false))->assertNotFound();
+    }
+
+    public function test_a_missing_photo_file_answers_404(): void
+    {
+        $actor = $this->userWithPermissions('inventory.view');
+        $item = Item::factory()->create();
+        $photo = new ItemPhoto(['path' => "items/{$item->id}/fehlt.jpg", 'thumb_path' => "items/{$item->id}/thumbs/fehlt.jpg"]);
+        $photo->item()->associate($item)->save();
+
+        $this->actingAs($actor)->get($photo->url())->assertNotFound();
     }
 }

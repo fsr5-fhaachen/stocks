@@ -26,6 +26,7 @@ use Modules\Loans\Enums\ReturnState;
  * @property int|null $parent_id
  * @property int $item_id
  * @property int $quantity
+ * @property int|null $issue_quantity bulk row of the contents of a box: pieces chosen to leave at the issue, null all
  * @property string|null $condition_at_issue
  * @property Carbon|null $checked_at
  * @property int|null $checked_by
@@ -38,6 +39,7 @@ use Modules\Loans\Enums\ReturnState;
  * @property int|null $return_checked_by
  * @property bool $return_checked_by_scan
  * @property int|null $returned_quantity
+ * @property int|null $consumed_quantity consumables: used up during the loan, counted at the return
  * @property ReturnState|null $return_state
  * @property string|null $return_note
  * @property Carbon|null $returned_at booked as back, on the receipt return_document_id
@@ -46,7 +48,8 @@ use Modules\Loans\Enums\ReturnState;
  * @property int|null $inspected_by
  * @property Carbon|null $stowed_at
  * @property int|null $missing_item_id single item that went missing (it has no place then)
- * @property int|null $missing_quantity missing pieces of a bulk row; the bulk item keeps its place
+ * @property int|null $missing_quantity missing pieces of a bulk row
+ * @property string|null $source_key bulk row: place the pieces leave from at the issue (item_stocks.place_key)
  * @property string|null $missing_resolution "found" or "lost"
  * @property Carbon|null $missing_resolved_at
  */
@@ -55,7 +58,7 @@ class LoanItem extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['loan_id', 'item_id', 'quantity', 'parent_id'];
+    protected $fillable = ['loan_id', 'item_id', 'quantity', 'parent_id', 'source_key'];
 
     /**
      * @return array<string, string>
@@ -64,7 +67,9 @@ class LoanItem extends Model
     {
         return [
             'quantity' => 'integer',
+            'issue_quantity' => 'integer',
             'returned_quantity' => 'integer',
+            'consumed_quantity' => 'integer',
             'missing_quantity' => 'integer',
             'checked_at' => 'datetime',
             'checked_by_scan' => 'boolean',
@@ -144,6 +149,16 @@ class LoanItem extends Model
     public function boxChecks(): HasMany
     {
         return $this->hasMany(LoanBoxCheck::class)->orderBy('id');
+    }
+
+    /**
+     * Checks of the components ("Bestandteile") at the issue and the return.
+     *
+     * @return HasMany<LoanComponentCheck, $this>
+     */
+    public function componentChecks(): HasMany
+    {
+        return $this->hasMany(LoanComponentCheck::class)->orderBy('id');
     }
 
     /**

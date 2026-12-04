@@ -5,6 +5,7 @@ namespace App\Support\Products;
 use App\Support\Settings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Product data by barcode for the guided capture: asks the sources one after the other and
@@ -21,6 +22,11 @@ class ProductLookup
      * Most images offered per product.
      */
     public const MAX_IMAGES = 12;
+
+    /**
+     * Longest value per column of the origin stored with a photo (table item_photos).
+     */
+    private const ORIGIN_LENGTHS = ['source' => 50, 'source_url' => 500, 'license' => 50, 'author' => 100, 'source_host' => 150];
 
     /**
      * @param  list<ProductSource>  $sources  in the order they are asked
@@ -76,21 +82,33 @@ class ProductLookup
     }
 
     /**
-     * Origin of an image of a cached answer, for storing with the photo; null if unknown.
+     * Origin of an image of a cached answer, for storing with the photo, cut to the length of
+     * its columns; null if unknown.
      *
      * @return array{source: string, source_url: string|null, license: string|null, author: string|null, source_host: string}|null
      */
     public function origin(string $gtin, int $index): ?array
     {
         $image = $this->cachedImage($gtin, $index);
+        if ($image === null) {
+            return null;
+        }
 
-        return $image ? [
+        $origin = [
             'source' => $image['source'],
             'source_url' => $image['page'] ?? $image['url'],
             'license' => $image['license'],
             'author' => $image['author'],
             'source_host' => $image['host'],
-        ] : null;
+        ];
+
+        foreach (self::ORIGIN_LENGTHS as $column => $length) {
+            if ($origin[$column] !== null) {
+                $origin[$column] = Str::substr($origin[$column], 0, $length);
+            }
+        }
+
+        return $origin;
     }
 
     /**
@@ -141,7 +159,7 @@ class ProductLookup
                     'license' => $image['license'],
                     'author' => $image['author'],
                     'page' => $hit['url'],
-                    'host' => (string) parse_url($image['url'], PHP_URL_HOST),
+                    'host' => rtrim(strtolower((string) parse_url($image['url'], PHP_URL_HOST)), '.'),
                 ];
             }
         }
