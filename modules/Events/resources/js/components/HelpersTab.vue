@@ -125,7 +125,7 @@
         <li
           v-for="helper in filtered"
           :key="helper.id"
-          class="flex flex-wrap items-start gap-3 py-3"
+          class="flex items-start gap-3 py-3"
         >
           <input
             v-model="selected"
@@ -180,55 +180,55 @@
               >
             </p>
             <p v-if="helper.note" class="mt-1 text-sm">„{{ helper.note }}“</p>
-          </div>
-          <div class="flex flex-wrap gap-1">
-            <UiButton
-              variant="ghost"
-              size="sm"
-              icon="copy"
-              :title="`Persönlichen Link von ${helper.name} kopieren`"
-              @click="copy(helper)"
-              >{{
-                copied === helper.id ? "Kopiert" : "Link kopieren"
-              }}</UiButton
-            >
-            <UiButton
-              v-if="helper.email && data.plan.mail_configured"
-              variant="ghost"
-              size="sm"
-              icon="envelope"
-              @click="mailing = helper"
-              >Link per Mail schicken</UiButton
-            >
-            <UiButton
-              variant="ghost"
-              size="sm"
-              icon="arrow-up-right-from-square"
-              :href="helper.link"
-              external
-              >Angaben öffnen</UiButton
-            >
-            <UiButton
-              variant="ghost"
-              size="sm"
-              icon="pen"
-              @click="openEditor(helper)"
-              >Bearbeiten</UiButton
-            >
-            <UiButton
-              variant="ghost"
-              size="sm"
-              icon="rotate"
-              @click="reissuing = helper"
-              >Neuer Link</UiButton
-            >
-            <UiButton
-              variant="ghost"
-              size="sm"
-              icon="trash"
-              @click="removing = { ids: [helper.id], label: helper.name }"
-              >Löschen</UiButton
-            >
+            <div class="-ml-2 mt-1 flex flex-wrap gap-x-1">
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon="copy"
+                :title="`Persönlichen Link von ${helper.name} kopieren`"
+                @click="copy(helper)"
+                >{{
+                  copied === helper.id ? "Kopiert" : "Link kopieren"
+                }}</UiButton
+              >
+              <UiButton
+                v-if="helper.email && data.plan.mail_configured"
+                variant="ghost"
+                size="sm"
+                icon="envelope"
+                @click="mailing = helper"
+                >Link per Mail schicken</UiButton
+              >
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon="arrow-up-right-from-square"
+                :href="helper.link"
+                external
+                >Angaben öffnen</UiButton
+              >
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon="pen"
+                @click="openEditor(helper)"
+                >Bearbeiten</UiButton
+              >
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon="rotate"
+                @click="reissuing = helper"
+                >Neuer Link</UiButton
+              >
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon="trash"
+                @click="removing = { ids: [helper.id], label: helper.name }"
+                >Löschen</UiButton
+              >
+            </div>
           </div>
         </li>
       </ul>

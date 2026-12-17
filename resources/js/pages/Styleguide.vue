@@ -146,6 +146,22 @@
     </UiCard>
 
     <UiCard
+      title="Auswahl aus langer Liste"
+      description="UiSearchSelect: Vorschläge ohne Eingabe, Tippen sucht (hier in den Vorschlägen, sonst über search)"
+    >
+      <UiSearchSelect
+        v-model="earlier"
+        label="Wie letztes Mal"
+        placeholder="Leer anfangen"
+        :options="[
+          { value: 1, label: 'Sommerfest (24.06.2026, 12 Schichten)' },
+          { value: 2, label: 'Erstiwoche (28.09.2026, 30 Schichten)' },
+          { value: 3, label: 'Grillfest (14.05.2026, 6 Schichten)' },
+        ]"
+      />
+    </UiCard>
+
+    <UiCard
       title="Zeiten markieren, Auswahl mit Farben"
       description="UiSlotPicker (tippen, mit der Maus ziehen, Pfeile, Umschalt+Pfeil), UiSegmented mit Farbe je Option"
     >
@@ -280,4 +296,5 @@ const slotTimes = ref<Record<string, [number, number][]>>({
   "2": [[600, 700]],
 });
 const wish = ref("0");
+const earlier = ref<string | number | null>(null);
 </script>

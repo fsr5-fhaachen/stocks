@@ -72,8 +72,9 @@
           :aria-label="`${entry.item.label}, ${clock(entry.start)} bis ${clock(entry.end)}`"
           :data-item="entry.item.id"
           :class="[
-            'absolute flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs shadow-sm ring-1 ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            'absolute flex flex-col overflow-hidden rounded-md px-2 text-left text-xs shadow-sm ring-1 ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
             tones[entry.item.tone ?? 'neutral'],
+            entry.lines === 1 ? 'justify-center py-0' : 'py-1',
             mode === 'edit' ? 'cursor-grab select-none' : '',
             mode === 'select' ? 'cursor-pointer' : '',
             entry.active ? 'z-10 opacity-90 shadow-lg ring-2 ring-accent' : '',
@@ -88,11 +89,18 @@
             :item="entry.item"
             :start="entry.start"
             :end="entry.end"
+            :lines="entry.lines"
           >
-            <span class="font-semibold">{{ entry.item.label }}</span>
-            <span class="tabular-nums"
-              >{{ clock(entry.start) }}–{{ clock(entry.end) }}</span
+            <span v-if="entry.lines === 1" class="truncate"
+              ><span class="font-semibold">{{ entry.item.label }}</span
+              >{{ ` ${clock(entry.start)}–${clock(entry.end)}` }}</span
             >
+            <template v-else>
+              <span class="truncate font-semibold">{{ entry.item.label }}</span>
+              <span class="tabular-nums"
+                >{{ clock(entry.start) }}–{{ clock(entry.end) }}</span
+              >
+            </template>
           </slot>
           <!-- handles to change start and end: always with a mouse, on touch once the block is chosen -->
           <template v-if="mode === 'edit'">
@@ -269,14 +277,17 @@ const blocksOf = (column: string) => {
     const { start, end } = timesOf(item);
     const place = lanes.get(item.id) ?? { lane: 0, lanes: 1 };
     const width = 100 / place.lanes;
+    const height = Math.max((end - start) * pixelsPerMinute.value - 2, 14);
     return {
       item,
       start,
       end,
+      // lines of small text (16 px) that fit into the block beside its padding
+      lines: Math.max(1, Math.floor((height - 8) / 16)),
       active: preview.value?.id === item.id,
       style: {
         top: `${(start - props.windowStart) * pixelsPerMinute.value}px`,
-        height: `${Math.max((end - start) * pixelsPerMinute.value - 2, 14)}px`,
+        height: `${height}px`,
         left: `calc(${place.lane * width}% + 2px)`,
         width: `calc(${width}% - 4px)`,
       },

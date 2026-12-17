@@ -83,6 +83,7 @@ declare module 'vue' {
     UiPagination: typeof import('./../components/ui/Pagination.vue')['default']
     UiPhotoPicker: typeof import('./../components/ui/PhotoPicker.vue')['default']
     UiPinPad: typeof import('./../components/ui/PinPad.vue')['default']
+    UiSearchSelect: typeof import('./../components/ui/SearchSelect.vue')['default']
     UiSegmented: typeof import('./../components/ui/Segmented.vue')['default']
     UiSelect: typeof import('./../components/ui/Select.vue')['default']
     UiShareLinkCard: typeof import('./../components/ui/ShareLinkCard.vue')['default']

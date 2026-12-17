@@ -38,6 +38,17 @@ class ShiftPlanController extends Controller
     }
 
     /**
+     * Earlier plans to copy into a new plan, found by the name of their event.
+     */
+    public function earlier(Request $request, Event $event): JsonResponse
+    {
+        Gate::authorize('manageShifts', $event);
+        $validated = $request->validate(['q' => ['nullable', 'string', 'max:100']]);
+
+        return response()->json($this->data->earlierPlans($event, $validated['q'] ?? null));
+    }
+
+    /**
      * Create the plan or change its settings.
      */
     public function save(Request $request, Event $event, SaveShiftPlan $savePlan): JsonResponse

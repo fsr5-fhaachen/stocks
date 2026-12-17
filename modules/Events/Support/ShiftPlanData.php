@@ -14,6 +14,12 @@ use Modules\Events\Models\ShiftPlanDay;
  */
 class ShiftPlanData
 {
+    /** plans offered before anything is typed */
+    public const SUGGESTIONS = 8;
+
+    /** plans found by a search */
+    public const SEARCH_RESULTS = 20;
+
     /**
      * @return array<string, mixed>
      */
@@ -82,12 +88,29 @@ class ShiftPlanData
      *
      * @return list<array{value: int, label: string}>
      */
-    private function earlierPlans(Event $event): array
+    /**
+     * Plans of other events to copy ("Wie letztes Mal"), only those with shifts. Without a search:
+     * the plans of events with the same name first (last year's "Sommerfest"), then the newest,
+     * together at most SUGGESTIONS. With a search: events whose name contains it, newest first.
+     *
+     * @return list<array{value: int, label: string}>
+     */
+    public function earlierPlans(Event $event, ?string $search = null): array
     {
-        return ShiftPlan::select('shift_plans.*')->with('event')->withCount('shifts')->where('shift_plans.event_id', '!=', $event->id)
-            ->join('events', 'events.id', '=', 'shift_plans.event_id')->orderByDesc('events.starts_at')
-            ->limit(20)->get()
-            ->filter(fn (ShiftPlan $plan) => $plan->shifts_count > 0)
+        $query = ShiftPlan::select('shift_plans.*')->with('event')->withCount('shifts')
+            ->whereHas('shifts')
+            ->where('shift_plans.event_id', '!=', $event->id)
+            ->join('events', 'events.id', '=', 'shift_plans.event_id');
+
+        if ($search !== null && trim($search) !== '') {
+            $query->where('events.name', 'like', '%'.addcslashes(trim($search), '%_\\').'%')
+                ->orderByDesc('events.starts_at')->limit(self::SEARCH_RESULTS);
+        } else {
+            $query->orderByRaw('lower(events.name) = ? desc', [mb_strtolower($event->name)])
+                ->orderByDesc('events.starts_at')->limit(self::SUGGESTIONS);
+        }
+
+        return $query->get()
             ->map(fn (ShiftPlan $plan) => ['value' => $plan->id, 'label' => "{$plan->event->name} ({$plan->event->starts_at->format('d.m.Y')}, {$plan->shifts_count} Schichten)"])
             ->values()->all();
     }

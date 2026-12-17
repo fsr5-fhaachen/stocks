@@ -101,20 +101,25 @@
           @busy="(value) => (busy = value)"
         >
           <template #column-header="{ column }">
-            <div class="flex items-center justify-between gap-1">
-              <span class="flex min-w-0 items-center gap-1.5">
-                <FontAwesomeIcon
-                  v-if="column.key === FLOATER_COLUMN"
-                  :icon="['fas', 'person-running']"
-                  class="text-ink-muted"
-                />
-                <span class="truncate text-sm font-semibold">{{
-                  column.title
-                }}</span>
-              </span>
+            <div class="flex min-w-0 items-center gap-1.5">
+              <FontAwesomeIcon
+                v-if="column.key === FLOATER_COLUMN"
+                :icon="['fas', 'person-running']"
+                class="text-ink-muted"
+              />
+              <span
+                class="truncate text-sm font-semibold"
+                :title="column.title"
+                >{{ column.title }}</span
+              >
+            </div>
+            <div class="flex min-h-9 items-center justify-between gap-1">
+              <span class="truncate text-xs text-ink-muted">{{
+                column.meta
+              }}</span>
               <span
                 v-if="data.can_manage && column.key !== FLOATER_COLUMN"
-                class="flex shrink-0"
+                class="-mr-1 flex shrink-0"
               >
                 <button
                   type="button"
@@ -144,26 +149,29 @@
                 </button>
               </span>
             </div>
-            <div v-if="column.meta" class="truncate text-xs text-ink-muted">
-              {{ column.meta }}
-            </div>
           </template>
-          <template #item="{ item, start, end }">
-            <span class="truncate font-semibold">{{ item.label }}</span>
-            <span class="tabular-nums"
-              >{{ minuteLabel(start) }}–{{ minuteLabel(end) }}</span
+          <template #item="{ item, start, end, lines }">
+            <span v-if="lines === 1" class="truncate"
+              ><span class="font-semibold">{{ item.label }}</span
+              >{{ ` ${minuteLabel(start)}–${minuteLabel(end)}` }}</span
             >
-            <span
-              v-if="shiftById(Number(item.id))?.place"
-              class="truncate text-ink-muted"
-            >
-              <FontAwesomeIcon :icon="['fas', 'location-dot']" />
-              {{ shiftById(Number(item.id))?.place }}
-            </span>
-            <span class="truncate text-ink-muted">
-              <FontAwesomeIcon :icon="['fas', 'users']" />
-              {{ placesLabel(shiftById(Number(item.id))) }}
-            </span>
+            <template v-else>
+              <span class="truncate font-semibold">{{ item.label }}</span>
+              <span class="tabular-nums"
+                >{{ minuteLabel(start) }}–{{ minuteLabel(end) }}</span
+              >
+              <span v-if="lines >= 3" class="truncate text-ink-muted">
+                <FontAwesomeIcon :icon="['fas', 'users']" />
+                {{ placesLabel(shiftById(Number(item.id))) }}
+              </span>
+              <span
+                v-if="lines >= 4 && shiftById(Number(item.id))?.place"
+                class="truncate text-ink-muted"
+              >
+                <FontAwesomeIcon :icon="['fas', 'location-dot']" />
+                {{ shiftById(Number(item.id))?.place }}
+              </span>
+            </template>
           </template>
         </UiTimeGrid>
       </div>

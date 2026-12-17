@@ -15,30 +15,46 @@
 
       <fieldset v-if="windows.length" class="space-y-2">
         <legend class="text-sm font-medium">Zeitfenster je Tag</legend>
-        <div
-          v-for="(window, index) in windows"
-          :key="window.date"
-          class="grid grid-cols-[5.5rem_1fr_1fr] items-end gap-2"
-        >
-          <span class="pb-2 text-sm">{{ labelOf(window.date) }}</span>
-          <UiInput v-model="window.start" label="Von" type="time" step="300" />
-          <div>
-            <UiInput v-model="window.end" label="Bis" type="time" step="300" />
-            <label class="mt-1 flex items-center gap-1 text-xs text-ink-muted">
-              <input
-                v-model="window.endNextDay"
-                type="checkbox"
-                class="rounded border-line"
-              />
-              am Folgetag
-            </label>
-          </div>
-          <p
-            v-if="errors[`days.${index}.starts_minute`]"
-            class="col-span-3 text-sm text-red-600"
+        <div class="divide-y divide-line rounded-md ring-1 ring-line">
+          <div
+            v-for="(window, index) in windows"
+            :key="window.date"
+            class="space-y-2 p-3"
           >
-            {{ errors[`days.${index}.starts_minute`] }}
-          </p>
+            <div class="flex flex-wrap items-center justify-between gap-x-3">
+              <span class="text-sm font-medium">{{
+                labelOf(window.date)
+              }}</span>
+              <label class="flex items-center gap-1.5 text-xs text-ink-muted">
+                <input
+                  v-model="window.endNextDay"
+                  type="checkbox"
+                  class="rounded border-line"
+                />
+                Ende am Folgetag
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <UiInput
+                v-model="window.start"
+                label="Von"
+                type="time"
+                step="300"
+              />
+              <UiInput
+                v-model="window.end"
+                label="Bis"
+                type="time"
+                step="300"
+              />
+            </div>
+            <p
+              v-if="errors[`days.${index}.starts_minute`]"
+              class="text-sm text-red-600"
+            >
+              {{ errors[`days.${index}.starts_minute`] }}
+            </p>
+          </div>
         </div>
         <UiButton
           v-if="windows.length > 1"
@@ -68,12 +84,14 @@
         />
       </div>
 
-      <UiSelect
+      <UiSearchSelect
         v-if="!plan && earlierPlans.length"
         v-model="copyFrom"
         label="Wie letztes Mal"
         :options="earlierPlans"
+        :search="searchEarlier"
         placeholder="Leer anfangen"
+        empty-text="Kein früherer Plan mit Schichten gefunden."
         hint="Übernimmt die Schichten eines früheren Plans: erster alter Tag auf den ersten neuen Tag, Uhrzeiten bleiben."
       />
 
@@ -208,6 +226,15 @@ const slotMinutes = computed(() =>
 );
 
 const copyFrom = ref<string | number | null>(null);
+
+// all earlier plans, found by the name of their event ("Wie letztes Mal")
+const searchEarlier = async (query: string): Promise<Option[]> => {
+  const result = await sendJson<Option[]>(
+    "GET",
+    `/events/${props.eventId}/plan/earlier?q=${encodeURIComponent(query)}`,
+  );
+  return result.ok ? result.data : [];
+};
 const errors = ref<Record<string, string>>({});
 const saving = ref(false);
 

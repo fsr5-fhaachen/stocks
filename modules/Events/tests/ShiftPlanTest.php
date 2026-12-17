@@ -8,6 +8,7 @@ use Modules\Events\Models\Event;
 use Modules\Events\Models\Shift;
 use Modules\Events\Models\ShiftPlan;
 use Modules\Events\Models\ShiftPlanDay;
+use Modules\Events\Support\ShiftPlanData;
 use Tests\TestCase;
 
 /**
@@ -203,6 +204,33 @@ class ShiftPlanTest extends TestCase
         $this->actingAs($user)->getJson("/events/{$next->id}/plan/data")->assertJsonPath('earlier_plans.0.value', $plan->id);
         $this->actingAs($user)->putJson("/events/{$next->id}/plan", ['slot_minutes' => 30, 'copy_from' => $plan->id, 'days' => [['date' => '2028-06-23', 'starts_minute' => 600, 'ends_minute' => 1440]]])
             ->assertOk()->assertJsonPath('plan.shifts.0.name', 'Bierausschank')->assertJsonPath('message', '1 Schicht des alten Plans passte nicht in die Zeitfenster.');
+    }
+
+    public function test_like_last_time_suggests_the_same_event_first_and_searches_all(): void
+    {
+        $same = $this->plan();
+        Shift::forceCreate([...$this->shiftData($this->day($same)), 'shift_plan_id' => $same->id]);
+        foreach (range(1, ShiftPlanData::SUGGESTIONS + 2) as $number) {
+            $event = Event::forceCreate(['name' => "Grillfest {$number}", 'starts_at' => sprintf('2028-01-%02d 10:00', $number), 'ends_at' => sprintf('2028-01-%02d 20:00', $number)]);
+            $plan = ShiftPlan::forceCreate(['event_id' => $event->id, 'slot_minutes' => 30]);
+            $day = ShiftPlanDay::forceCreate(['shift_plan_id' => $plan->id, 'date' => $event->starts_at->toDateString(), 'starts_minute' => 600, 'ends_minute' => 1200]);
+            Shift::forceCreate([...$this->shiftData($day), 'shift_plan_id' => $plan->id]);
+        }
+        // a plan without shifts is never offered
+        $empty = Event::forceCreate(['name' => 'Grillfest leer', 'starts_at' => '2029-01-01 10:00', 'ends_at' => '2029-01-01 20:00']);
+        ShiftPlan::forceCreate(['event_id' => $empty->id, 'slot_minutes' => 30]);
+        $next = Event::forceCreate(['name' => 'sommerfest', 'starts_at' => '2029-06-23 10:00', 'ends_at' => '2029-06-23 23:00']);
+        $user = $this->manager();
+
+        $suggestions = $this->actingAs($user)->getJson("/events/{$next->id}/plan/data")->assertOk()->json('earlier_plans');
+        $this->assertCount(ShiftPlanData::SUGGESTIONS, $suggestions);
+        $this->assertSame($same->id, $suggestions[0]['value']);
+        $this->assertStringStartsWith('Grillfest 10 ', $suggestions[1]['label']);
+
+        $found = $this->actingAs($user)->getJson("/events/{$next->id}/plan/earlier?q=grillfest 1")->assertOk()->json();
+        $this->assertSame(['Grillfest 10', 'Grillfest 1'], array_map(fn (array $option) => explode(' (', $option['label'])[0], $found));
+        $this->actingAs($user)->getJson("/events/{$next->id}/plan/earlier?q=%25")->assertOk()->assertExactJson([]);
+        $this->actingAs($this->userWithPermissions('events.view'))->getJson("/events/{$next->id}/plan/earlier?q=grill")->assertForbidden();
     }
 
     public function test_only_the_permission_or_the_own_team_changes_the_plan(): void

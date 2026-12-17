@@ -38,6 +38,7 @@ Route::name('events.')->group(function () {
         Route::put('/', [ShiftPlanController::class, 'save'])->name('save');
         Route::delete('/', [ShiftPlanController::class, 'destroy'])->name('destroy');
         Route::get('/pdf', [ShiftPlanController::class, 'pdf'])->name('pdf');
+        Route::get('/earlier', [ShiftPlanController::class, 'earlier'])->name('earlier');
         Route::put('/columns', [ShiftPlanController::class, 'columns'])->name('columns');
         Route::post('/series', [ShiftPlanController::class, 'storeSeries'])->name('series');
         Route::post('/shifts', [ShiftPlanController::class, 'storeShift'])->name('shifts.store');

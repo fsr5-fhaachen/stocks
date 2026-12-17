@@ -2,6 +2,18 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-20 · Darstellung des Moduls Veranstaltungen in allen Größen
+
+Durchgang durch alle Seiten des Moduls (Handy 390 px, Tablet 820 px, PC 1440 px, hell und dunkel), auf Maurices Hinweis vom 17.12.
+
+- **„Wie letztes Mal“ als Suchfeld mit Vorschlägen** (Maurice 17.12.): Ohne Eingabe stehen Pläne gleichnamiger Veranstaltungen oben, dann die neuesten, zusammen höchstens 8; Tippen sucht serverseitig in allen Plänen mit Schichten (`GET /events/{id}/plan/earlier?q=`, höchstens 20). Neuer Kern-Baustein `UiSearchSelect` (Headless UI Combobox, kein neues Paket); die Liste steht im Fluss der Seite statt schwebend, weil `UiModal` Überstehendes abschneidet. Verworfen: nur die letzten 10 ohne Suche, alte Pläne wären unerreichbar.
+- **Zeitfenster je Tag als eigene Zeile**: Tag und „Ende am Folgetag“ oben, Von und Bis nebeneinander darunter. Vorher verschob die Checkbox unter „Bis“ die Felder gegeneinander, auf dem Handy ragte „Bis“ aus dem Fenster.
+- **Knöpfe der Helfenden unter Name und Angaben**: Neben sechs Knöpfen blieb für den Namen auf Tablet und PC nur eine schmale Spalte.
+- **Kalender**: Spaltenkopf mit Namen über die volle Breite, Ort und Knöpfe in der zweiten Zeile. Kurze Blöcke zeigen nur so viele Zeilen, wie hineinpassen (`UiTimeGrid` gibt `lines` an den Slot), bei einer Zeile Name und Zeit nebeneinander; Personen vor dem Ort, weil sie für die Planung wichtiger sind.
+- **Reiterleiste ohne senkrechten Scrollbalken** (`UiTabs`): Der Rand der Reiter ragte 1 px heraus, Windows zeigte dafür einen Balken.
+- **Pflichtfeld Fachbereich sichtbar**: `UiSelect` kann jetzt `required` (Stern wie `UiInput`).
+- **Fenster im Dev-Server**: Ein HTML-Kommentar direkt in `TransitionRoot as="template"` (Modal.vue) wurde mit `npm run dev` zum zweiten Kind, Headless UI brach ab, kein Fenster ging auf. Der Build entfernt Kommentare, deshalb lief es auf dev.stocks und live.
+
 ## 2026-12-20 · Anmeldung zum Schichtplan (Schritt 3 von 4)
 
 - **Zwei Links ohne Konto**: ein Anmeldelink je Plan und ein persönlicher Link je Person, beide mit Schlüsseln aus `APP_KEY` und einer Version (nicht gespeichert, wie die Verleihseite). Verworfen: Codes oder Passwörter (mehr Hürde, kein Gewinn bei Schichten).

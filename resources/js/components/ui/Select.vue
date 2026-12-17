@@ -1,11 +1,12 @@
 <template>
   <div>
-    <label v-if="label" :for="id" class="block text-sm font-medium">{{
-      label
-    }}</label>
+    <label v-if="label" :for="id" class="block text-sm font-medium"
+      >{{ label }}<span v-if="required" class="text-red-600"> *</span></label
+    >
     <select
       :id="id"
       v-model="model"
+      :required="required"
       :aria-label="label ? undefined : ariaLabel"
       :aria-invalid="!!error"
       :aria-describedby="error || hint ? `${id}-help` : undefined"
@@ -48,6 +49,7 @@ defineProps({
   label: { type: String, default: null },
   ariaLabel: { type: String, default: null },
   hint: { type: String, default: null },
+  required: { type: Boolean, default: false },
   error: { type: String, default: null },
   options: { type: Array as PropType<Option[]>, required: true },
   // entry for "nothing selected", null hides it

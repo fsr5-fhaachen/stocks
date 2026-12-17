@@ -46,6 +46,7 @@
           v-model="form.department"
           label="Fachbereich"
           placeholder="Bitte wählen"
+          required
           :options="departments.map((name) => ({ value: name, label: name }))"
           :error="form.errors.department"
         />

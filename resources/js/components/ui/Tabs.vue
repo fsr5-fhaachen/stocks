@@ -1,6 +1,6 @@
 <template>
   <nav
-    class="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0"
+    class="-mx-4 mb-6 flex gap-1 overflow-y-hidden overflow-x-auto border-b border-line px-4 [scrollbar-width:thin] sm:mx-0 sm:px-0"
     :aria-label="label"
   >
     <InertiaLink
