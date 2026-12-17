@@ -18,17 +18,19 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Modules\Events\Models\Event;
+use Modules\Events\Support\EventExtensions;
 use Modules\Loans\Actions\StowItem;
 use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Http\KioskLoanController;
 use Modules\Loans\Http\LoanPageAccess;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
-use Modules\Loans\Models\Event;
 use Modules\Loans\Models\Faculty;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanExtensionRequest;
 use Modules\Loans\Support\LoanAwayItems;
+use Modules\Loans\Support\LoanEvents;
 use Modules\Loans\Support\LoanItemInfo;
 use Modules\Loans\Support\LoanNotifier;
 use Modules\Loans\Support\LoanOrigins;
@@ -39,7 +41,7 @@ use Modules\Loans\Support\PackPinSection;
 use Modules\Loans\Support\Reminders;
 
 /**
- * Loan module ("Verleih"): contacts, events, loans with availability, calendar, issue and return
+ * Loan module ("Verleih"): contacts, loans (also for the events of the event module) with availability, calendar, issue and return
  * by scan, contract with signature, borrower page with chat and notifications. See
  * documentation/LOANS.md.
  */
@@ -64,7 +66,7 @@ class LoansServiceProvider extends ServiceProvider
     /**
      * Bootstrap the module.
      */
-    public function boot(Navigation $navigation, DashboardTiles $dashboardTiles, ItemExtensions $items, AuditSubjects $auditSubjects, Settings $settings, DemoData $demoData, SurfaceRoutes $surfaceRoutes, NotificationEvents $events, Router $router): void
+    public function boot(Navigation $navigation, DashboardTiles $dashboardTiles, ItemExtensions $items, AuditSubjects $auditSubjects, Settings $settings, DemoData $demoData, SurfaceRoutes $surfaceRoutes, NotificationEvents $events, Router $router, EventExtensions $eventExtensions): void
     {
         $this->loadMigrationsFrom(__DIR__.'/database/migrations');
         $this->loadViewsFrom(__DIR__.'/resources/views', 'loans');
@@ -105,7 +107,6 @@ class LoansServiceProvider extends ServiceProvider
             ? ['text' => $unread === 1 ? '1 Nachricht' : "{$unread} Nachrichten", 'variant' => 'accent'] : null);
         $navigation->add('loans', 'Kalender', 'loans.calendar', 'calendar-days', 'loans.view', self::KEY, order: 20);
         $navigation->add('loans', 'Rückgaben', 'loans.returns', 'rotate-left', 'loans.issue', self::KEY, order: 30);
-        $navigation->add('loans', 'Veranstaltungen', 'loans.events.index', 'champagne-glasses', 'loans.view', self::KEY, order: 40);
         $navigation->add('loans', 'Kontakte', 'loans.contacts.index', 'address-book', 'loans.manage', self::KEY, order: 50);
         $navigation->add('loans', 'Fachschaften', 'loans.contacts.settings', 'users-rectangle', 'loans.settings', self::KEY, order: 55);
         $navigation->add('admin', 'Verleih', 'loans.settings', 'file-signature', 'loans.settings', self::KEY, order: 48, group: 'settings');
@@ -129,10 +130,26 @@ class LoansServiceProvider extends ServiceProvider
         $items->addFilter(LoanStatusFilter::class, self::KEY);
         $items->addPublicBoxSection('Loans::PublicPackPin', PackPinSection::class, self::KEY);
         $demoData->add(LoansDemo::class, self::KEY, order: 50);
+        $this->registerEventParts($eventExtensions);
 
-        foreach ([Loan::class, Contact::class, Event::class, Council::class, Faculty::class, LoanExtensionRequest::class] as $class) {
+        foreach ([Loan::class, Contact::class, Council::class, Faculty::class, LoanExtensionRequest::class] as $class) {
             $auditSubjects->register($class);
         }
+    }
+
+    /**
+     * The parts of the loan module on events (module "events", always on with this one): the loans
+     * of an event, the suggested borrower of new ones, the tab "Material" and what the list and the
+     * overview of an event say about its loans.
+     */
+    private function registerEventParts(EventExtensions $eventExtensions): void
+    {
+        Event::resolveRelationUsing('loans', fn (Event $event) => $event->hasMany(Loan::class)->orderBy('pickup_at'));
+        Event::resolveRelationUsing('borrowerSuggestion', fn (Event $event) => $event->belongsTo(Contact::class, 'responsible_contact_id'));
+
+        $eventExtensions->addTab('material', 'Material', 'Loans::EventTab', 'boxes-stacked', 'loans.view', self::KEY, order: 20);
+        $eventExtensions->addInfo(LoanEvents::class, self::KEY);
+        $eventExtensions->addUsage(LoanEvents::class, self::KEY);
     }
 
     /**

@@ -133,7 +133,7 @@ Seit Phase 3, siehe [LOANS.md](LOANS.md). Ausgabe, Rückgabe, Prüfung und Einr�
 | Einräumen per Scan (Gegenstand, dann Regal; Mengenartikel: Scan ihres Ortes bestätigt, ein anderer Ort wird abgelehnt, seit 27.11.2026) | ✓ | ✓ | ✓ | n. v. | n. v. | Liste „Noch nicht eingeräumt“ mit Knopf „Einräumen“ je Zeile; Tipp auf den Gegenstand öffnet am PC seine Seite, am Kiosk ein Info-Fenster; „Einräumen“ auf der Scan-Karte |
 | Mängel abschließen | ✓ | ✓ | ✓ | n. v. | Mängel sichtbar | Recht `loans.cancel`; was noch vermisst ist, wird als verloren ausgemustert; am Kiosk im Fenster der Buchung (Liste „Mit Mängeln“) |
 | Vermisstes „Wieder da“ | ✓ | ✓ | ✓ | n. v. | n. v. | auf der Buchung (Abschnitt „Vermisst“), Hinweis mit Link auf Seite und Scan-Karte des Gegenstands; Recht `loans.issue`; am Kiosk im Fenster der Buchung |
-| Kontakte, Fachschaften, Veranstaltungen | ✓ | ✓ | n. v. | n. v. | n. v. | Fachschaftsräte und Fachschaften unter Verleih › Fachschaften (seit Phase 6; vorher Verwaltung › Einstellungen › Verleih) |
+| Kontakte, Fachschaften | ✓ | ✓ | n. v. | n. v. | n. v. | Veranstaltungen seit 18.12.2026 im eigenen Modul (Abschnitt „Veranstaltungen“); Fachschaftsräte und Fachschaften unter Verleih › Fachschaften (seit Phase 6; vorher Verwaltung › Einstellungen › Verleih) |
 | Kontakt mit Buchungen löschen (Review Phase 5) | ✓ | ✓ | n. v. | n. v. | zeigt danach den Namen ohne Kontaktdaten | Knopf „Löschen“ auf der Kontaktseite mit Rückfrage (wie viele Buchungen den Namen behalten), Recht `loans.contacts.delete`; ohne Buchungen weiter mit `loans.manage`; nicht bei offener Buchung |
 | Buchungen archivieren und zurückholen (Review Phase 5) | ✓ | ✓ | n. v. | n. v. | n. v. | Knopf „Archivieren“ auf der Buchung, Mehrfachauswahl in der Liste, Schalter „Archiv“ in den Filtern, Hinweis mit „Aus dem Archiv holen“; Recht `loans.archive`; Abzeichen „archiviert“ in Kontaktseite, Gegenstand, Veranstaltung, Kalender |
 | Leihvertrag und Verleiher einstellen | ✓ | eingeschränkt | n. v. | n. v. | n. v. | langes Textfeld, gedacht für den PC |
@@ -147,6 +147,17 @@ Seit Phase 3, siehe [LOANS.md](LOANS.md). Ausgabe, Rückgabe, Prüfung und Einr�
 | Benachrichtigungen einstellen, Push einschalten | Profil | Profil | n. v. | n. v. | ✓ | Mitglieder im Profil (E-Mails vorab aus, selbst einschalten), Entleiher auf der Verleihseite (gilt für alle mit dem Link, vorab an); Anleitung je Gerät |
 | Telefon und E-Mail anklickbar (`tel:`, `mailto:`) | ✓ | ✓ | n. v. | ✓ (Kontakt-Mail) | ✓ | Komponente `UiContactLink`: Buchung, Kontaktliste und -seite, Verleihseite; die öffentliche Gegenstandsansicht hatte `mailto:` schon |
 | Einstellungen der Verleihseite und Nachrichten | ✓ | eingeschränkt | n. v. | n. v. | n. v. | Verwaltung › Einstellungen › Verleih: Link-Dauer, Erinnerungen, Überfällig-Stufen, Abholort, Zusatztexte |
+
+## Veranstaltungen
+
+Seit 18.12.2026 eigenes Modul mit eigenem Menübereich, siehe [EVENTS.md](EVENTS.md). Vorher unter Verleih › Veranstaltungen (`/loans/events`, leitet jetzt um).
+
+| Vorgang | Web PC | Web Handy | Kiosk | Öffentliche Ansicht | Anmerkung für spätere Oberflächen |
+|---|---|---|---|---|---|
+| Veranstaltungen ansehen (kommende, vergangene) | ✓ | ✓ | n. v. | n. v. | Abzeichen der Module je Zeile („n Buchungen“) |
+| Veranstaltung anlegen, ändern, löschen, Orga-Team | ✓ | ✓ | n. v. | n. v. | Fenster `EventForm`; eigene Veranstaltungen mit `events.create`, alle mit `events.manage`; Löschen aus, solange ein Modul etwas daran hängt (Grund am Knopf) |
+| Reiter an der Veranstaltung | ✓ | ✓ | n. v. | n. v. | neue Komponente `UiTabs` (Reiter als Links mit eigener Adresse), auch für spätere Seiten mit Reitern |
+| Reiter „Material“: Buchungen, Materialliste, „Buchung dazu“, vorgeschlagene ausleihende Person | ✓ | ✓ | n. v. | n. v. | Modul Verleih; „Buchung dazu“ übernimmt Zeitraum, ausleihende Person und das verantwortliche Mitglied (für Eigenbedarf) |
 
 ## Öffentliche Seite
 

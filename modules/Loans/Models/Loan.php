@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\RoutesNotifications;
 use Illuminate\Support\Carbon;
+use Modules\Events\Models\Event;
 use Modules\Loans\Enums\DocumentType;
 use Modules\Loans\Enums\LoanKind;
 use Modules\Loans\Enums\LoanStatus;

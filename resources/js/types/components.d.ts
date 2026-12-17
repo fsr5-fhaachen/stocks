@@ -88,6 +88,7 @@ declare module 'vue' {
     UiStepper: typeof import('./../components/ui/Stepper.vue')['default']
     UiSteps: typeof import('./../components/ui/Steps.vue')['default']
     UiTable: typeof import('./../components/ui/Table.vue')['default']
+    UiTabs: typeof import('./../components/ui/Tabs.vue')['default']
     UiTextarea: typeof import('./../components/ui/Textarea.vue')['default']
     UiToggleButton: typeof import('./../components/ui/ToggleButton.vue')['default']
   }

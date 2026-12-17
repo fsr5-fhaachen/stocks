@@ -34,10 +34,8 @@ class InstallStocks
             $this->modules->sync();
             $this->createStartRoles($roleNames);
 
-            foreach ($activeModules as $key) {
-                if ($this->modules->find($key)) {
-                    Module::where('key', $key)->update(['active' => true]);
-                }
+            foreach ($this->withRequirements($activeModules) as $key) {
+                Module::where('key', $key)->update(['active' => true]);
             }
             $this->modules->flush();
 
@@ -80,5 +78,29 @@ class InstallStocks
                 'description' => $role['description'],
             ])->syncPermissions([...$role['permissions'], ...$modulePermissions]);
         }
+    }
+
+    /**
+     * The chosen modules with all modules they need, also over several steps (the public page
+     * needs the loan module, which needs the event module). Unknown keys are left out.
+     *
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    private function withRequirements(array $keys): array
+    {
+        $all = [];
+        $queue = $keys;
+        while ($queue) {
+            $key = array_shift($queue);
+            $manifest = $this->modules->find($key);
+            if (! $manifest || in_array($key, $all, true)) {
+                continue;
+            }
+            $all[] = $key;
+            array_push($queue, ...$manifest->requires);
+        }
+
+        return $all;
     }
 }

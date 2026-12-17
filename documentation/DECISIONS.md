@@ -2,6 +2,22 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-18 · Modul Veranstaltungen: aus dem Verleih herausgelöst (Schritt 1 von 4)
+
+Maurice (17.12.): Veranstaltungen sollen ein eigenes Modul werden, in dem man sie plant (später mit Schichtplan); Eigenbedarf gehört dazu. Konzept, Entwurf und zwei Reviews liegen in den Projektdateien (`ideen/veranstaltungen-schichtplan.md`, `reviews/review-veranstaltungen-schichtplan-*.md`). Umsetzung in vier PRs; dieser ist der erste.
+
+- **Eigenes Modul `events`, das nichts braucht; der Verleih braucht es** (`"requires": ["events"]`). So kennt das Modell `Modules\Events\Models\Event` keine Buchungen; der Verleih hängt Beziehungen (`resolveRelationUsing`), den Reiter „Material“, Abzeichen, Angaben und die Löschsperre über `EventExtensions` an. Verworfen: Veranstaltungen braucht Verleih (dann gäbe es keine Veranstaltungen ohne Verleih und der Schichtplan hinge am Verleih).
+- **Die Tabelle `events` bleibt** (Migration des Verleihs). Neu sind `responsible_user_id` (verantwortliches Mitglied), `created_by` und `event_organizers` (Orga-Team). Der bisherige verantwortliche Kontakt bleibt in `responsible_contact_id` als vorgeschlagene ausleihende Person für neue Buchungen; das ist eine Sache des Verleihs. Verworfen: Daten in eine neue Tabelle kopieren (bricht Fremdschlüssel von `loans.event_id`).
+- **Übernahme beim Update** (`EventTakeover`): Ist der Verleih an, geht das Modul an; `loans.view` gibt `events.view`, `loans.manage` gibt `events.create` und `events.manage`; Protokolleinträge wechseln den Klassennamen (es gibt keine Morph-Map). Alte Adressen `/loans/events…` leiten dauerhaft um.
+- **Rechte:** `events.view`, `events.create` (anlegen, eigene ändern: angelegt, verantwortlich oder Orga-Team), `events.manage` (alle). Freies Mitglied sieht, FSR-Mitglied und Vorstand dürfen alles.
+- **Eigener Menübereich „Veranstaltungen“** (F12, `Navigation::SECTIONS`).
+- **Eigenbedarf ohne Veranstaltung bleibt erlaubt** (F2). Verworfen: Pflicht-Veranstaltung beim Eigenbedarf (Vorschlag im Konzept).
+- **„Buchung dazu“ wählt das verantwortliche Mitglied der Veranstaltung vor** (F3), dazu wie bisher Zeitraum und die vorgeschlagene ausleihende Person.
+- **Einrichtung schaltet Abhängigkeiten mit ein**, auch über mehrere Stufen (Öffentliche Seite → Verleih → Veranstaltungen); vorher nur die gewählten Module.
+- **Neue Kern-Komponente `UiTabs`**: Reiter als Links mit eigener Adresse, damit ein Reiter verlinkbar ist und das Neuladen ihn behält.
+
+Antworten von Maurice am 17.12. (gelten für die nächsten Schritte, alle im Konzept oben): F1 ja; F4 eigenes Recht für den Schichtplan; F5 ein Schichtplan je Veranstaltung; F6 wie im Entwurf; F8 Mitschichtler zeigen ist eine Einstellung, Vorgabe an; F9 „Will gar nicht“ nur von Hand mit Warnung; F10 keine Pause zwischen Schichten; F11 90 Tage; F13 „Wie letztes Mal“ schon in der ersten Fassung; F14 gleiches Icon; F15 `/schichten/…`; F16 Suche in Helfendenliste und Auswahl, Pflichtfeld Fachbereich bei der Anmeldung (nicht Fachschaftsrat); F17 höchstens n Schichten je Person und Tag bei der Auslosung, Vorgabe 3; F18 gleiche Namen nicht erlaubt; F19 Nachmelden nach dem Veröffentlichen bleibt möglich, automatisch eingeteilt wenn es passt, sonst von Hand; F20 Verstärkung wird zuletzt ausgelost; F21 eigene Springerschicht; F22 E-Mail Pflicht, Mails nur bei der Anmeldung (Link) und beim Veröffentlichen; Link erneut senden nur durch die Orga im Reiter „Helfende“.
+
 ## 2026-12-02 · Home-Bildschirm-App startet auf der Startseite
 
 Maurice: Fügt man Stocks zum Home-Bildschirm hinzu, landet man beim Start im Login statt auf der Startseite. Ursache: Das Manifest startete auf `/dashboard`, das nur Angemeldete sehen; Gäste kamen deshalb immer zur Anmeldung. Jetzt ist `start_url` `/` (Wunsch von Maurice): Angemeldete kommen wie bisher zum Dashboard, Gäste zur öffentlichen Startseite (ohne Katalog zur Anmeldung). Die `id` bleibt `/dashboard`, damit schon installierte Apps dieselbe App bleiben. Auf dem iPhone gilt die neue Startadresse erst, wenn man die App neu zum Home-Bildschirm hinzufügt (iOS liest das Manifest nur beim Hinzufügen). Der Kiosk hat ein eigenes Manifest und bleibt unverändert.

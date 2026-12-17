@@ -6,9 +6,9 @@ use Modules\Loans\Http\CalendarController;
 use Modules\Loans\Http\ChatController;
 use Modules\Loans\Http\ContactController;
 use Modules\Loans\Http\ContactSettingsController;
-use Modules\Loans\Http\EventController;
 use Modules\Loans\Http\IssueController;
 use Modules\Loans\Http\LoanController;
+use Modules\Loans\Http\LoanEventController;
 use Modules\Loans\Http\PositionController;
 use Modules\Loans\Http\ReturnController;
 use Modules\Loans\Http\ReturnsController;
@@ -30,8 +30,8 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::get('/calendar/timeline', [CalendarController::class, 'timeline'])->name('calendar.timeline');
         Route::get('/items/{item}', [CalendarController::class, 'item'])->name('item');
         Route::get('/stats', [LoanController::class, 'stats'])->name('stats');
-        Route::get('/events', [EventController::class, 'index'])->name('events.index');
-        Route::get('/events/{event}', [EventController::class, 'show'])->name('events.show');
+        // tab "Material" on the page of an event (module "events")
+        Route::get('/events/{event}/material', [LoanEventController::class, 'show'])->name('events.material');
         Route::get('/{loan}/details', [LoanController::class, 'details'])->name('details');
     });
 
@@ -67,9 +67,7 @@ Route::prefix('loans')->name('loans.')->group(function () {
         Route::put('/contacts/{contact}', [ContactController::class, 'update'])->name('contacts.update');
         Route::delete('/contacts/{contact}', [ContactController::class, 'destroy'])->name('contacts.destroy');
 
-        Route::post('/events', [EventController::class, 'store'])->name('events.store');
-        Route::put('/events/{event}', [EventController::class, 'update'])->name('events.update');
-        Route::delete('/events/{event}', [EventController::class, 'destroy'])->name('events.destroy');
+        Route::put('/events/{event}/borrower', [LoanEventController::class, 'borrower'])->name('events.borrower');
     });
 
     // archive of finished loans (documentation/LOANS.md)

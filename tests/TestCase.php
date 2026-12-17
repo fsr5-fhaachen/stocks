@@ -67,10 +67,13 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Switch a module on.
+     * Switch a module on, with the modules it requires (as switching on in the admin area demands).
      */
     protected function activateModule(string $key): void
     {
+        foreach (app(ModuleRegistry::class)->find($key)?->requires ?? [] as $required) {
+            $this->activateModule($required);
+        }
         Module::where('key', $key)->update(['active' => true]);
         app(ModuleRegistry::class)->flush();
     }

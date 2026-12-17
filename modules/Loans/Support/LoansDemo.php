@@ -11,6 +11,7 @@ use App\Support\Demo\DemoPart;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
+use Modules\Events\Models\Event;
 use Modules\Loans\Actions\ArchiveLoan;
 use Modules\Loans\Actions\ChangePositions;
 use Modules\Loans\Actions\CheckBox;
@@ -24,15 +25,14 @@ use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
-use Modules\Loans\Models\Event;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanExtensionRequest;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Models\LoanMessage;
 
 /**
- * Demo data of the loan module: 80 contacts, 12 events and 120 loans in every status, built from
- * building blocks with the seed of the generator (documentation/DEMO.md).
+ * Demo data of the loan module: 80 contacts and 120 loans in every status (some on the events of
+ * the event module), built from building blocks with the seed of the generator (documentation/DEMO.md).
  *
  * Every loan runs through the actions at its own time: the clock is set to the pickup for the
  * issue and to the return for the return, so documents, history and audit carry real dates. Past
@@ -66,8 +66,6 @@ class LoansDemo implements DemoPart
         6 => ['Luft- und Raumfahrttechnik'],
         8 => ['Wirtschaftswissenschaften', 'Alte Studienordnung'],
     ];
-
-    private const EVENTS = ['Erstiwoche', 'Sommerfest', 'Weihnachtsfeier', 'Spieleabend', 'Grillfest', 'Hörsaalkino', 'Fachschaftsfahrt', 'Absolventenfeier', 'Tag der offenen Tür', 'Lange Nacht der Wissenschaft', 'Kneipentour', 'Filmabend'];
 
     /**
      * Loans per status (120 in total).
@@ -175,19 +173,13 @@ class LoansDemo implements DemoPart
     }
 
     /**
-     * 12 events from two months ago to two months ahead.
+     * The events of the event module (tag "event") get a suggested borrower for their loans.
      */
     private function createEvents(): void
     {
-        foreach (self::EVENTS as $index => $name) {
-            $start = $this->demo->today->addDays(-60 + $index * 11)->setTime(16, 0);
-            $this->events[] = Event::create([
-                'name' => $name,
-                'starts_at' => $start,
-                'ends_at' => $start->addHours($this->demo->pick([6, 10, 30])),
-                'place' => $this->demo->pick(['Foyer', 'Wiese hinter Gebäude W', 'Mensa', 'Hörsaal 1', 'Kellerbar']),
-                'responsible_contact_id' => $this->completeContact()->id,
-            ]);
+        foreach ($this->demo->tagged('event') as $event) {
+            $event->forceFill(['responsible_contact_id' => $this->completeContact()->id])->save();
+            $this->events[] = $event;
         }
     }
 

@@ -42,6 +42,7 @@
   "autoload-dev": {
     "psr-4": {
       "Modules\\Catalog\\Tests\\": "modules/Catalog/tests/",
+      "Modules\\Events\\Tests\\": "modules/Events/tests/",
       "Modules\\Kiosk\\Tests\\": "modules/Kiosk/tests/",
       "Modules\\Loans\\Tests\\": "modules/Loans/tests/",
       "Tests\\": "tests/"

@@ -51,7 +51,7 @@ PHP-Klassen liegen im Namensraum `Modules\<Modul>` (`composer.json`: `"Modules\\
 | Feld | Bedeutung |
 |---|---|
 | `key` | Schlüssel des Moduls, auch Präfix seiner Rechte |
-| `requires` | Schlüssel von Modulen, die aktiv sein müssen |
+| `requires` | Schlüssel von Modulen, die aktiv sein müssen. `stocks:install` und der Einrichtungsassistent schalten sie mit ein, auch über mehrere Stufen (seit 18.12.2026: Öffentliche Seite → Verleih → Veranstaltungen) |
 | `permissions` | Rechte mit Beschreibung; erscheinen in der Rollenverwaltung unter dem Modulnamen |
 | `start_roles` | optional: Rechte, die die Startrollen (Name aus `config/stocks.php`) bei der Einrichtung bekommen. Bestehende Instanzen vergeben sie in der Rollenverwaltung; Admin hat sie immer |
 
@@ -85,7 +85,7 @@ public function boot(Navigation $navigation, DashboardTiles $dashboardTiles, Sur
 
 | Punkt | Klasse | Wirkung |
 |---|---|---|
-| Menü | `Navigation::add()` | Eintrag in Bereich `overview`, `inventory`, `loans` oder `admin`; `mobile: true` für die untere Leiste am Handy; `group: 'settings'` legt ihn in das aufklappbare Untermenü **Einstellungen**; `badge:` eine Closure, die `['text' => …, 'variant' => …]` oder `null` liefert (läuft bei jeder Seite, also nur Gespeichertes oder Gecachtes lesen) |
+| Menü | `Navigation::add()` | Eintrag in Bereich `overview`, `inventory`, `loans`, `events` (seit 18.12.2026) oder `admin`; `mobile: true` für die untere Leiste am Handy; `group: 'settings'` legt ihn in das aufklappbare Untermenü **Einstellungen**; `badge:` eine Closure, die `['text' => …, 'variant' => …]` oder `null` liefert (läuft bei jeder Seite, also nur Gespeichertes oder Gecachtes lesen) |
 | Untermenü | `Navigation::addGroup()` | aufklappbare Gruppe in einem Bereich, z. B. `settings` im Bereich `admin` für selten genutzte Seiten |
 | Oberfläche | `SurfaceRoutes::add('kiosk', Datei, Modul)` | Routendatei mit den Routen des Moduls, die es auch am Kiosk gibt (Liste des Erlaubten); siehe [KIOSK.md](KIOSK.md#seiten-für-den-kiosk-freigeben) |
 | Kiosk-Kachel | `Navigation::addKioskTile()` | Kachel auf der Kiosk-Startseite; die Route ist eine Kiosk-Route (`kiosk.…`), `parameters:` hängt Abfrageparameter an |
@@ -102,6 +102,7 @@ public function boot(Navigation $navigation, DashboardTiles $dashboardTiles, Sur
 | Benachrichtigungen | `NotificationEvents::add()` | Ereignis mit Empfängern (Mitglieder oder Kontakte), Recht, Vorgabe-Kanälen und Pflicht-Mail; erscheint im Profil bzw. auf der Verleihseite; Klassen leiten von `StocksNotification` ab, siehe [NOTIFICATIONS.md](NOTIFICATIONS.md) |
 | Zeitplan | `callAfterResolving(Schedule::class, …)` | Befehle des Moduls im Dienst `scheduler`, mit `->when()` nur bei eingeschaltetem Modul (Beispiel: `LoansServiceProvider::registerSchedule()`) |
 | Ereignisse | Laravel-Events | Listener im Provider registrieren |
+| Veranstaltungen | `Modules\Events\Support\EventExtensions` | nur mit `"requires": ["events"]`: Reiter an der Veranstaltung (`addTab`), Abzeichen und Angaben (`addInfo`), Löschsperre (`addUsage`); Beziehungen am Modell über `Event::resolveRelationUsing()`, siehe [EVENTS.md](EVENTS.md#erweiterungspunkt-für-andere-module) |
 
 ### Gegenstände
 

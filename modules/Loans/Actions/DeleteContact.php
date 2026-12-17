@@ -5,9 +5,9 @@ namespace Modules\Loans\Actions;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Events\Models\Event;
 use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Models\Contact;
-use Modules\Loans\Models\Event;
 use Modules\Loans\Models\Loan;
 use OwenIt\Auditing\Models\Audit;
 
