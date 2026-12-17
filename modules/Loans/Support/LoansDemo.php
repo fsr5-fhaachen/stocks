@@ -198,9 +198,11 @@ class LoansDemo implements DemoPart
         usort($plan, fn (array $a, array $b) => $b[1] <=> $a[1]);
 
         $recentClosed = 0;
+        // the newest closed loan always stays not put back, whatever the days of the others
+        $lastClosed = array_key_last(array_filter($plan, fn (array $entry) => $entry[0] === 'closed'));
         // the first loan with defects keeps a missing item ("vermisst") for the test sheet
         $missingLoan = null;
-        foreach ($plan as [$status, $daysAgo]) {
+        foreach ($plan as $planIndex => [$status, $daysAgo]) {
             $pickup = $this->demo->today->subDays($daysAgo)->setTime($this->demo->pick([10, 14, 16]), 0);
             $return = $pickup->addDays($this->demo->int(1, 3));
             $loan = $this->draft($pickup, $return, $this->pastItems($status === 'unchecked'));
@@ -239,7 +241,7 @@ class LoansDemo implements DemoPart
             }
 
             // put back, except some of the last days ("noch nicht eingeräumt")
-            if ($daysAgo > 6 || $recentClosed++ >= 2) {
+            if ($planIndex !== $lastClosed && ($daysAgo > 6 || $recentClosed++ >= 2)) {
                 $this->at($return->addHours(3), fn () => $this->stow($loan));
             }
         }
