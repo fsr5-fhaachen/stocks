@@ -88,7 +88,7 @@ class DemoTest extends LoansTestCase
         // the full test sheet: 24 codes that exist in the data
         $labels = app(Settings::class)->get('demo.labels');
 
-        $this->assertCount(TestSheet::LABELS, $labels);
+        $this->assertCount(TestSheet::LABELS, $labels, 'Auf dem Blatt: '.implode(', ', array_column($labels, 'purpose')));
         $codes = array_column($labels, 'code');
         $twice = array_keys(array_filter(array_count_values($codes), fn (int $count) => $count > 1));
         $this->assertCount(TestSheet::LABELS, array_unique($codes), 'Doppelt: '.implode(', ', array_map(
