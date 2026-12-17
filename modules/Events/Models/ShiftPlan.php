@@ -6,6 +6,7 @@ use App\Support\Audit\AuditSubject;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
@@ -16,6 +17,12 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property int $event_id
  * @property int $slot_minutes
  * @property list<string>|null $column_order
+ * @property string|null $intro
+ * @property bool $link_enabled
+ * @property int $link_version
+ * @property Carbon|null $signup_closes_at
+ * @property bool $show_names
+ * @property Carbon|null $first_opened_at
  */
 class ShiftPlan extends Model implements Auditable, AuditSubject
 {
@@ -36,14 +43,25 @@ class ShiftPlan extends Model implements Auditable, AuditSubject
     /**
      * @var list<string>
      */
-    protected $fillable = ['slot_minutes', 'column_order'];
+    protected $fillable = ['slot_minutes', 'column_order', 'intro', 'show_names', 'signup_closes_at'];
+
+    /**
+     * @var list<string>
+     */
+    protected $auditExclude = ['first_opened_at'];
 
     /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
-        return ['column_order' => 'array'];
+        return [
+            'column_order' => 'array',
+            'link_enabled' => 'boolean',
+            'show_names' => 'boolean',
+            'signup_closes_at' => 'datetime',
+            'first_opened_at' => 'datetime',
+        ];
     }
 
     /**
@@ -68,6 +86,14 @@ class ShiftPlan extends Model implements Auditable, AuditSubject
     public function shifts(): HasMany
     {
         return $this->hasMany(Shift::class);
+    }
+
+    /**
+     * @return HasMany<ShiftHelper, $this>
+     */
+    public function helpers(): HasMany
+    {
+        return $this->hasMany(ShiftHelper::class);
     }
 
     /**
@@ -96,6 +122,14 @@ class ShiftPlan extends Model implements Auditable, AuditSubject
 
     public static function auditFieldLabels(): array
     {
-        return ['slot_minutes' => 'Raster (Minuten)', 'column_order' => 'Reihenfolge der Spalten'];
+        return [
+            'slot_minutes' => 'Raster (Minuten)',
+            'column_order' => 'Reihenfolge der Spalten',
+            'intro' => 'Begrüßung',
+            'link_enabled' => 'Anmeldelink offen',
+            'link_version' => 'Anmeldelink (Version)',
+            'signup_closes_at' => 'Anmeldeschluss',
+            'show_names' => 'Mitschichtler zeigen',
+        ];
     }
 }

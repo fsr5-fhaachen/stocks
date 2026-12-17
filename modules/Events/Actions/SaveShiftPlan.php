@@ -2,6 +2,7 @@
 
 namespace Modules\Events\Actions;
 
+use App\Support\Settings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -9,6 +10,7 @@ use Modules\Events\Models\Event;
 use Modules\Events\Models\Shift;
 use Modules\Events\Models\ShiftPlan;
 use Modules\Events\Models\ShiftPlanDay;
+use Modules\Events\Support\ShiftAvailabilities;
 use Modules\Events\Support\ShiftTimes;
 
 /**
@@ -39,6 +41,9 @@ class SaveShiftPlan
             $plan ??= new ShiftPlan;
             $plan->event_id = $event->id;
             $plan->slot_minutes = $data['slot_minutes'];
+            if ($isNew) {
+                $plan->intro = app(Settings::class)->get('events.default_intro');
+            }
             $plan->save();
 
             if (! $isNew) {
@@ -49,6 +54,8 @@ class SaveShiftPlan
                 if ($existing) {
                     $this->checkShiftsStayInside($existing, $day['starts_minute'], $day['ends_minute']);
                     $existing->update($day);
+                    // free times of helpers end with the window (documentation/EVENTS.md)
+                    ShiftAvailabilities::clip($existing);
                 } else {
                     $plan->days()->create($day);
                 }

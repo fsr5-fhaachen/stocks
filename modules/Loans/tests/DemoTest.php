@@ -46,7 +46,14 @@ class DemoTest extends LoansTestCase
         $this->assertTrue(Loan::whereNull('responsible_contact_id')->whereNotNull('responsible_name')->exists(), 'Kontakt gelöscht');
         $this->assertSame(12, Event::count());
         // shift plans of the event module (same run, it takes seconds)
-        $this->assertSame(3, ShiftPlan::count());
+        $this->assertSame(4, ShiftPlan::count());
+        // the signup of the future event: link open, helpers in every state
+        $signup = ShiftPlan::where('link_enabled', true)->sole();
+        $this->assertSame(18, $signup->helpers()->count());
+        $this->assertTrue($signup->helpers()->whereNotNull('preferences_saved_at')->exists(), 'fertig');
+        $this->assertTrue($signup->helpers()->whereNotNull('availability_saved_at')->whereNull('preferences_saved_at')->exists(), 'nur Zeiten');
+        $this->assertTrue($signup->helpers()->whereNull('availability_saved_at')->exists(), 'nur Name');
+        $this->assertTrue($signup->helpers()->whereNotNull('added_by')->whereNull('email')->exists(), 'nachgetragen');
         $this->assertTrue(Shift::where('is_floater', true)->exists(), 'Springer');
         $this->assertTrue(Shift::where('optional_capacity', '>', 0)->exists(), 'Verstärkung');
         $this->assertTrue(Shift::where('name', 'Grill')->whereRaw('(ends_minute - starts_minute) % 30 != 0')->exists(), 'endet mitten im Raster');

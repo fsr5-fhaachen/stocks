@@ -145,6 +145,52 @@
       </div>
     </UiCard>
 
+    <UiCard
+      title="Zeiten markieren, Auswahl mit Farben"
+      description="UiSlotPicker (tippen, mit der Maus ziehen, Pfeile, Umschalt+Pfeil), UiSegmented mit Farbe je Option"
+    >
+      <div class="space-y-4">
+        <UiSlotPicker
+          v-model="slotTimes"
+          :days="[
+            { key: 1, label: 'Fr 25.06.', windowStart: 600, windowEnd: 840 },
+            { key: 2, label: 'Sa 26.06.', windowStart: 600, windowEnd: 840 },
+          ]"
+          :slot-minutes="45"
+        />
+        <UiSegmented
+          v-model="wish"
+          label="Wunsch"
+          :options="[
+            {
+              value: '-1',
+              label: 'Will gar nicht',
+              icon: 'thumbs-down',
+              tone: 'danger',
+            },
+            { value: '0', label: 'Normal' },
+            {
+              value: '1',
+              label: 'Will ich haben',
+              icon: 'thumbs-up',
+              tone: 'accent',
+            },
+          ]"
+        />
+      </div>
+    </UiCard>
+
+    <UiShareLinkCard
+      title="Link ohne Konto"
+      description="UiShareLinkCard: Verleihseite, Anmeldelink"
+      url="https://stocks.example/schichten/1/abc"
+      qr=""
+      :open="true"
+      :blocked="false"
+      :status="{ label: 'Offen', tone: 'success' }"
+      reissue-message="Der alte Link geht danach nicht mehr."
+    />
+
     <UiCard title="Karte mit Aktionen" description="Beschreibung">
       <template #actions><UiButton size="sm">Aktion</UiButton></template>
       Inhalt
@@ -229,4 +275,9 @@ const moveGridItem = (value: {
   );
 };
 const confirmOpen = ref(false);
+const slotTimes = ref<Record<string, [number, number][]>>({
+  "1": [[645, 735]],
+  "2": [[600, 700]],
+});
+const wish = ref("0");
 </script>

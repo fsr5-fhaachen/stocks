@@ -3,10 +3,10 @@
 namespace Modules\Catalog\Notifications;
 
 use App\Notifications\StocksNotification;
+use App\Support\Notifications\MailText;
 use App\Support\Notifications\NotificationMessage;
 use App\Support\Settings;
 use Modules\Catalog\Models\CatalogRequest;
-use Modules\Catalog\Support\MailText;
 
 /**
  * Mail to the guest after sending a request: the link that confirms the e-mail address. Only then

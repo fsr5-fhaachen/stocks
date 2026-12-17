@@ -2,6 +2,20 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-20 · Anmeldung zum Schichtplan (Schritt 3 von 4)
+
+- **Zwei Links ohne Konto**: ein Anmeldelink je Plan und ein persönlicher Link je Person, beide mit Schlüsseln aus `APP_KEY` und einer Version (nicht gespeichert, wie die Verleihseite). Verworfen: Codes oder Passwörter (mehr Hürde, kein Gewinn bei Schichten).
+- **Der Anmeldelink ist zu, bis die Orga ihn öffnet**, damit ein halbfertiger Plan keine Anmeldungen bekommt.
+- **Gleiche Namen sind nicht erlaubt** (F18), mit eindeutigem Index auf dem normalisierten Namen. Die Meldung verrät, dass der Name schon da ist; das nehmen wir in Kauf, weil die Antwort F18 genau diese Meldung will.
+- **E-Mail Pflicht, ohne Bestätigung der Adresse** (F22): Die Mail enthält nur den Link der eigenen Anmeldung und schaltet nichts frei; höchstens 3 Personen je Postfach und Plan. Mail 1 nennt den eingegebenen Namen nicht.
+- **Fachbereich als eigene Liste** in den Einstellungen (F16), nicht die Fachschaften des Verleihs; Vorgabe die zehn Fachbereiche der FH Aachen und „Anderer / extern“.
+- **„Mitschichtler zeigen“ jederzeit änderbar, Vorgabe an** (F8). Verworfen (Konzept): nur bis zur ersten Anmeldung änderbar.
+- **Zeiten und Wünsche für eine Person** ändert die Orga über deren persönlichen Link („Angaben öffnen“): angemeldete Mitglieder mit Recht am Plan dürfen dort auch nach dem Anmeldeschluss speichern. Verworfen: eigene Formulare im Reiter (doppelter Code).
+- **Liste der Helfenden ohne `UiTable`**: der Reiter lädt seine Daten als JSON wie der Schichtplan und sucht im Browser (höchstens 500 Personen je Plan). `UiTable` braucht eine eigene Inertia-Seite.
+- **Spamschutz und Mail-Text in den Kern gezogen** (`App\Support\SpamGuard`, `App\Support\Notifications\MailText`), damit Katalog und Veranstaltungen dieselben Regeln nutzen.
+- **Löschen alter Helferdaten auch bei ausgeschaltetem Modul** (`events:prune`), weil Löschfristen nicht am Schalter hängen.
+- **Demo**: „Tag der offenen Tür“ hat einen Plan mit offenem Anmeldelink und 18 Helfenden in allen Ständen. Weil die Demo einen gemeinsamen Zufallsstrom hat, ändern sich danach Werte des Testetiketten-Blatts.
+
 ## 2026-12-19 · Schichtplan-Editor (Schritt 2 von 4)
 
 - **Zeiten als Wanduhrzeit**: Tag plus Minuten seit Mitternacht (1560 = 02:00 am Folgetag), nicht als Zeitpunkt. So bleibt „bis 02:00“ eindeutig, und Nächte der Zeitumstellung rechnen richtig (`ShiftPlanDay::at()` setzt die Uhrzeit, statt Minuten zu addieren). Uhrzeiten, die es im März nicht gibt, lehnt der Server ab.

@@ -4,7 +4,7 @@ namespace Modules\Catalog\Http;
 
 use App\Http\Controllers\Controller;
 use App\Support\Settings;
-use Illuminate\Contracts\Encryption\DecryptException;
+use App\Support\SpamGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -37,13 +37,6 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 class GuestRequestController extends Controller
 {
     /**
-     * Seconds a person needs at least to fill in the form.
-     *
-     * @var int
-     */
-    public const MIN_SECONDS = 3;
-
-    /**
      * Sent requests per hour and address (many people can share the wifi of the university).
      *
      * @var int
@@ -70,7 +63,7 @@ class GuestRequestController extends Controller
             'faculties' => $portal === Portal::Public ? Faculty::options() : [],
             'councils' => $portal === Portal::Councils ? array_map(fn (array $council) => ['value' => $council['value'], 'label' => $council['label']], Council::options()) : [],
             'privacyUrl' => $settings->get('legal.privacy_url'),
-            'started' => Crypt::encryptString((string) now()->getTimestamp()),
+            'started' => SpamGuard::started(),
         ]);
     }
 
@@ -111,7 +104,7 @@ class GuestRequestController extends Controller
         ]);
 
         // the same answer for bots, but nothing is stored or sent
-        if (filled($request->input('website')) || ! $this->tookLongEnough((string) $request->input('started'))) {
+        if (! SpamGuard::honeypotEmpty($request) || ! SpamGuard::tookLongEnough($request)) {
             return to_route('catalog.request.sent');
         }
         $limits = $this->limits($request, $validated['email']);
@@ -234,23 +227,6 @@ class GuestRequestController extends Controller
         [$local, $domain] = array_pad(explode('@', mb_strtolower(trim($email)), 2), 2, '');
 
         return str_replace('.', '', explode('+', $local)[0]).'@'.$domain;
-    }
-
-    /**
-     * Check the signed loading time of the form against the minimum time.
-     */
-    private function tookLongEnough(string $started): bool
-    {
-        try {
-            $time = (int) Crypt::decryptString($started);
-        } catch (DecryptException) {
-            return false;
-        }
-
-        $seconds = now()->getTimestamp() - $time;
-
-        // a form older than a day is a copied one (bots reuse the field)
-        return $seconds >= self::MIN_SECONDS && $seconds <= 86400;
     }
 
     private function portal(Request $request): Portal

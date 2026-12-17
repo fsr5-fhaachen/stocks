@@ -85,6 +85,8 @@ declare module 'vue' {
     UiPinPad: typeof import('./../components/ui/PinPad.vue')['default']
     UiSegmented: typeof import('./../components/ui/Segmented.vue')['default']
     UiSelect: typeof import('./../components/ui/Select.vue')['default']
+    UiShareLinkCard: typeof import('./../components/ui/ShareLinkCard.vue')['default']
+    UiSlotPicker: typeof import('./../components/ui/SlotPicker.vue')['default']
     UiSortSelect: typeof import('./../components/ui/SortSelect.vue')['default']
     UiStepper: typeof import('./../components/ui/Stepper.vue')['default']
     UiSteps: typeof import('./../components/ui/Steps.vue')['default']

@@ -6,6 +6,7 @@ use App\Support\Audit\AuditSubject;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
@@ -62,6 +63,14 @@ class Shift extends Model implements Auditable, AuditSubject
     public function day(): BelongsTo
     {
         return $this->belongsTo(ShiftPlanDay::class, 'shift_plan_day_id');
+    }
+
+    /**
+     * @return HasMany<ShiftPreference, $this>
+     */
+    public function preferences(): HasMany
+    {
+        return $this->hasMany(ShiftPreference::class);
     }
 
     public function startsAt(): CarbonImmutable

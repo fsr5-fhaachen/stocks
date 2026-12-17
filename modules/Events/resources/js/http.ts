@@ -129,3 +129,42 @@ export type PlanData = {
 };
 
 export const FLOATER_COLUMN = "__floater";
+
+export type PublicShift = {
+  id: number;
+  day: number;
+  name: string;
+  description: string | null;
+  place: string | null;
+  starts_minute: number;
+  ends_minute: number;
+  time: string;
+  capacity: number;
+  optional_capacity: number;
+  is_floater: boolean;
+};
+
+/**
+ * A shift plan as helpers see it on the public pages.
+ */
+export type PublicPlan = {
+  id: number;
+  event: {
+    name: string;
+    starts_at: string;
+    ends_at: string;
+    place: string | null;
+    contact: string | null;
+  };
+  intro: string | null;
+  slot_minutes: number;
+  show_names: boolean;
+  days: {
+    id: number;
+    label: string;
+    date: string;
+    starts_minute: number;
+    ends_minute: number;
+  }[];
+  shifts: PublicShift[];
+};

@@ -6,15 +6,21 @@ use App\Models\User;
 use App\Support\Demo\DemoContext;
 use App\Support\Demo\DemoPart;
 use Modules\Events\Actions\CreateShiftSeries;
+use Modules\Events\Actions\RegisterHelper;
+use Modules\Events\Actions\SaveAvailability;
+use Modules\Events\Actions\SavePreferences;
 use Modules\Events\Actions\SaveShift;
 use Modules\Events\Actions\SaveShiftPlan;
+use Modules\Events\EventsServiceProvider;
 use Modules\Events\Models\Event;
+use Modules\Events\Models\ShiftPlan;
 use Modules\Events\Models\ShiftPlanDay;
 
 /**
  * Demo data of the event module: 12 events from two months ago to two months ahead, with a
  * responsible member and an organizing team; three of them have a shift plan built from the
- * blocks below (set-up, a bar in shifts that end inside a slot, cash desk, floaters, clean-up). Runs before the loan module (order 45 against 50),
+ * blocks below (set-up, a bar in shifts that end inside a slot, cash desk, floaters, clean-up), and the
+ * plan of the "Tag der offenen Tür" has an open signup link with helpers. Runs before the loan module (order 45 against 50),
  * which finds them under the tag "event" and hangs its loans on them.
  */
 class EventsDemo implements DemoPart
@@ -24,7 +30,24 @@ class EventsDemo implements DemoPart
      *
      * @var list<string>
      */
-    public const EVENTS_WITH_PLAN = ['Erstiwoche', 'Sommerfest', 'Grillfest'];
+    public const EVENTS_WITH_PLAN = ['Erstiwoche', 'Sommerfest', 'Grillfest', 'Tag der offenen Tür'];
+
+    /**
+     * Event in the future whose signup link is open, with helpers in every state.
+     *
+     * @var string
+     */
+    public const EVENT_WITH_SIGNUP = 'Tag der offenen Tür';
+
+    /**
+     * @var list<string>
+     */
+    private const FIRST_NAMES = ['Lea', 'Tom', 'Sara', 'Jan', 'Nele', 'Finn', 'Lina', 'Max', 'Mara', 'Erik', 'Pia', 'Tim', 'Jule', 'Nils', 'Amira', 'Ole', 'Romy', 'Can'];
+
+    /**
+     * @var list<string>
+     */
+    private const LAST_NAMES = ['Schmitz', 'Becker', 'Hoffmann', 'Wagner', 'Keller', 'Yilmaz', 'Krüger', 'Jansen', 'Peters', 'Brandt', 'Vogel', 'Arslan'];
 
     /**
      * Shifts of every day of a plan, as series: minutes after the start of the window ("from"),
@@ -43,6 +66,9 @@ class EventsDemo implements DemoPart
         private readonly SaveShiftPlan $savePlan,
         private readonly SaveShift $saveShift,
         private readonly CreateShiftSeries $series,
+        private readonly RegisterHelper $register,
+        private readonly SaveAvailability $saveAvailability,
+        private readonly SavePreferences $savePreferences,
     ) {}
 
     /**
@@ -74,7 +100,10 @@ class EventsDemo implements DemoPart
             $event->organizers()->sync(array_map(fn (User $member) => $member->id, array_slice($team, 0, $demo->int(0, 3))));
             $demo->tag('event', $event);
             if (in_array($name, self::EVENTS_WITH_PLAN, true)) {
-                $this->createPlan($demo, $event);
+                $plan = $this->createPlan($demo, $event);
+                if ($plan !== null && $name === self::EVENT_WITH_SIGNUP) {
+                    $this->createHelpers($demo, $plan);
+                }
             }
         }
     }
@@ -83,7 +112,7 @@ class EventsDemo implements DemoPart
      * A plan over all days of the event: from 15:00 (10:00 on later days) until the end of the
      * event, at most 02:00 of the next day; set-up on the first day, clean-up on the last.
      */
-    private function createPlan(DemoContext $demo, Event $event): void
+    private function createPlan(DemoContext $demo, Event $event): ?ShiftPlan
     {
         $days = [];
         $end = (int) $event->starts_at->copy()->startOfDay()->diffInMinutes($event->ends_at);
@@ -97,7 +126,7 @@ class EventsDemo implements DemoPart
         }
         $days = array_values(array_filter($days, fn (array $day) => $day['ends_minute'] - $day['starts_minute'] >= 240));
         if ($days === []) {
-            return;
+            return null;
         }
         $plan = $this->savePlan->handle($event, ['slot_minutes' => $demo->pick([30, 45]), 'days' => $days])['plan'];
         $planDays = $plan->days()->get();
@@ -125,5 +154,54 @@ class EventsDemo implements DemoPart
         $this->saveShift->handle($plan, null, ['name' => 'Abbau', 'place' => $event->place, 'shift_plan_day_id' => $last->id,
             'starts_minute' => $last->ends_minute - 90, 'ends_minute' => $last->ends_minute, 'capacity' => 4, 'optional_capacity' => 0]);
         $plan->update(['column_order' => ['Aufbau', 'Bierausschank', 'Grill', 'Kasse', 'Abbau']]);
+
+        return $plan;
+    }
+
+    /**
+     * Signup link open with 18 helpers: eleven are done, five only gave their times (one of them
+     * added by the organizers without an e-mail), two only their name. Free times are one to three blocks
+     * per day, wishes 20 % "Will ich haben" and 10 % "Will gar nicht".
+     */
+    private function createHelpers(DemoContext $demo, ShiftPlan $plan): void
+    {
+        $plan->forceFill(['link_enabled' => true, 'intro' => 'Trag dich ein, wann du Zeit hast und welche Schichten du gern machst. Danke!'])->save();
+        $days = $plan->days()->get();
+        $shifts = $plan->shifts()->get();
+        $departments = EventsServiceProvider::DEPARTMENTS;
+
+        foreach (self::FIRST_NAMES as $index => $first) {
+            $name = $first.' '.self::LAST_NAMES[$index % count(self::LAST_NAMES)];
+            $byHand = $index === count(self::FIRST_NAMES) - 1;
+            $helper = $this->register->handle($plan, [
+                'name' => $name,
+                'email' => $byHand ? null : mb_strtolower(str_replace(' ', '.', $name)).'@example.org',
+                'department' => $demo->pick($departments),
+            ], $byHand ? $demo->actor : null);
+
+            // two only gave their name
+            if ($index >= count(self::FIRST_NAMES) - 3 && ! $byHand) {
+                continue;
+            }
+            $times = [];
+            foreach ($days as $day) {
+                $length = $day->ends_minute - $day->starts_minute;
+                for ($block = $demo->int(1, 3); $block > 0; $block--) {
+                    $start = $day->starts_minute + intdiv($demo->int(0, max(0, $length - 120)), 30) * 30;
+                    $times[] = ['day' => $day->id, 'start' => $start, 'end' => min($day->ends_minute, $start + $demo->pick([120, 180, 240]))];
+                }
+            }
+            $this->saveAvailability->handle($helper, $times, $demo->chance(0.2) ? $demo->int(1, 3) : null, $demo->chance(0.15) ? 'Kann erst ab 18 Uhr, wenn die Vorlesung länger geht.' : null);
+
+            // the others from here on stop after their times
+            if ($index >= count(self::FIRST_NAMES) - 7) {
+                continue;
+            }
+            $levels = [];
+            foreach ($shifts as $shift) {
+                $levels[$shift->id] = (int) $demo->weighted(['1' => 20, '-1' => 10, '0' => 70]);
+            }
+            $this->savePreferences->handle($helper->refresh(), $levels);
+        }
     }
 }
