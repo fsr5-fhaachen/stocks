@@ -16,6 +16,7 @@
       :inputmode="inputmode"
       :step="step"
       :placeholder="placeholder"
+      :list="list"
       :aria-invalid="!!error"
       :aria-describedby="error || hint ? `${id}-help` : undefined"
       :class="[
@@ -55,6 +56,8 @@ defineProps({
   autocomplete: { type: String, default: null },
   inputmode: { type: String, default: null },
   placeholder: { type: String, default: null },
+  // id of a <datalist> with suggestions, e.g. names already used
+  list: { type: String, default: null },
   // number fields: "0.5" allows halves, "any" all decimals
   step: { type: String, default: null },
   // label only for screen readers, e.g. a search field with a placeholder

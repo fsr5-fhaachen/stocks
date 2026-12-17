@@ -9,9 +9,12 @@
 export {}
 declare global {
   const deviceKind: typeof import('../composables/usePush').deviceKind
+  const findDropTarget: typeof import('../composables/useDropTargets').findDropTarget
+  const highlightDropTarget: typeof import('../composables/useDropTargets').highlightDropTarget
   const isAppleMobile: typeof import('../composables/useFileViewer').isAppleMobile
   const isHomeScreenApp: typeof import('../composables/useFileViewer').isHomeScreenApp
   const parentOf: typeof import('../composables/useBackNavigation').parentOf
+  const registerDropTarget: typeof import('../composables/useDropTargets').registerDropTarget
   const sentComponents: typeof import('../composables/useItemComponents').sentComponents
   const showComponents: typeof import('../composables/useItemComponents').showComponents
   const trackHistory: typeof import('../composables/useBackNavigation').trackHistory
@@ -19,6 +22,7 @@ declare global {
   const useBackNavigation: typeof import('../composables/useBackNavigation').default
   const useCapture: typeof import('../composables/useCapture').default
   const useColorMode: typeof import('../composables/useColorMode').default
+  const useDropTargets: typeof import('../composables/useDropTargets').default
   const useFileViewer: typeof import('../composables/useFileViewer').default
   const useImageCompression: typeof import('../composables/useImageCompression').default
   const useLabelPrinting: typeof import('../composables/useLabelPrinting').default

@@ -12,6 +12,8 @@ use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Events\Models\Event;
+use Modules\Events\Models\Shift;
+use Modules\Events\Models\ShiftPlan;
 use Modules\Loans\Actions\IssueLoan;
 use Modules\Loans\Actions\StowItem;
 use Modules\Loans\Enums\LoanKind;
@@ -43,6 +45,11 @@ class DemoTest extends LoansTestCase
         $this->assertTrue(Loan::whereNotNull('archived_at')->exists(), 'archiviert');
         $this->assertTrue(Loan::whereNull('responsible_contact_id')->whereNotNull('responsible_name')->exists(), 'Kontakt gelöscht');
         $this->assertSame(12, Event::count());
+        // shift plans of the event module (same run, it takes seconds)
+        $this->assertSame(3, ShiftPlan::count());
+        $this->assertTrue(Shift::where('is_floater', true)->exists(), 'Springer');
+        $this->assertTrue(Shift::where('optional_capacity', '>', 0)->exists(), 'Verstärkung');
+        $this->assertTrue(Shift::where('name', 'Grill')->whereRaw('(ends_minute - starts_minute) % 30 != 0')->exists(), 'endet mitten im Raster');
         // the public page (module "catalog", after the loans) adds drafts from accepted requests
         $this->assertSame(120, Loan::whereNotIn('id', DB::table('catalog_requests')->whereNotNull('loan_id')->select('loan_id'))->count());
         foreach (LoanStatus::cases() as $status) {

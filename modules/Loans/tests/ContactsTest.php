@@ -98,6 +98,6 @@ class ContactsTest extends LoansTestCase
         $this->actingAs($user)->get('/loans/events')->assertRedirect('/events')->assertStatus(301);
         $this->actingAs($user)->get("/loans/events/{$event->id}")->assertRedirect("/events/{$event->id}")->assertStatus(301);
         $this->actingAs($user)->get("/events/{$event->id}/material")->assertOk()
-            ->assertInertia(fn ($page) => $page->component('Events::Events/Show', false)->where('tab', 'material')->where('tabs.0.component', 'Loans::EventTab'));
+            ->assertInertia(fn ($page) => $page->component('Events::Events/Show', false)->where('tab', 'material')->where('tabs.1.component', 'Loans::EventTab'));
     }
 }

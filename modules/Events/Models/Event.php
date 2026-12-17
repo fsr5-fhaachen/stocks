@@ -7,6 +7,7 @@ use App\Support\Audit\AuditSubject;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use OwenIt\Auditing\Contracts\Auditable;
 
@@ -70,6 +71,14 @@ class Event extends Model implements Auditable, AuditSubject
     public function organizers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'event_organizers')->withTimestamps();
+    }
+
+    /**
+     * @return HasOne<ShiftPlan, $this>
+     */
+    public function shiftPlan(): HasOne
+    {
+        return $this->hasOne(ShiftPlan::class);
     }
 
     /**

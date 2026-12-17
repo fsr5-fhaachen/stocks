@@ -68,6 +68,7 @@ declare module 'vue' {
     UiConfirmModal: typeof import('./../components/ui/ConfirmModal.vue')['default']
     UiContactLink: typeof import('./../components/ui/ContactLink.vue')['default']
     UiDateTime: typeof import('./../components/ui/DateTime.vue')['default']
+    UiDayTabs: typeof import('./../components/ui/DayTabs.vue')['default']
     UiEmptyState: typeof import('./../components/ui/EmptyState.vue')['default']
     UiFileViewer: typeof import('./../components/ui/FileViewer.vue')['default']
     UiFilterField: typeof import('./../components/ui/FilterField.vue')['default']
@@ -90,6 +91,7 @@ declare module 'vue' {
     UiTable: typeof import('./../components/ui/Table.vue')['default']
     UiTabs: typeof import('./../components/ui/Tabs.vue')['default']
     UiTextarea: typeof import('./../components/ui/Textarea.vue')['default']
+    UiTimeGrid: typeof import('./../components/ui/TimeGrid.vue')['default']
     UiToggleButton: typeof import('./../components/ui/ToggleButton.vue')['default']
   }
 }

@@ -102,6 +102,49 @@
       <div class="mx-auto max-w-xs"><UiPinPad /></div>
     </UiCard>
 
+    <UiCard
+      title="Reiter, Tage, Tageskalender"
+      description="UiTabs (Reiter als Links), UiDayTabs (Tage, auch Ablageziel), UiTimeGrid (Blöcke ziehen, Ränder ziehen, in leere Fläche klicken; Alt: 5 Minuten)"
+    >
+      <div class="space-y-4">
+        <UiTabs
+          :tabs="[
+            { key: 'a', title: 'Übersicht', href: '#', icon: 'circle-info' },
+            {
+              key: 'b',
+              title: 'Schichtplan',
+              href: '#',
+              icon: 'clock',
+              count: 3,
+            },
+          ]"
+          current="a"
+          label="Beispiel"
+        />
+        <UiDayTabs v-model="gridDay" :days="gridDays" drop-key="styleguide" />
+        <UiTimeGrid
+          :columns="gridColumns"
+          :items="gridItems"
+          :window-start="600"
+          :window-end="960"
+          :slot-minutes="45"
+          drop-key="styleguide"
+          @create="
+            (value) =>
+              gridItems.push({
+                id: Date.now(),
+                column: value.column,
+                start: value.start,
+                end: value.end,
+                label: 'Neu',
+              })
+          "
+          @move="moveGridItem"
+          @resize="moveGridItem"
+        />
+      </div>
+    </UiCard>
+
     <UiCard title="Karte mit Aktionen" description="Beschreibung">
       <template #actions><UiButton size="sm">Aktion</UiButton></template>
       Inhalt
@@ -153,5 +196,37 @@ const options = [
   { value: 2, label: "Zweite Möglichkeit" },
 ];
 const modalOpen = ref(false);
+const gridDay = ref("1");
+const gridDays = [
+  { key: "1", label: "Fr 25.06.", sub: "10:00–16:00", count: 3 },
+  { key: "2", label: "Sa 26.06.", sub: "10:00–16:00", count: 0 },
+];
+const gridColumns = [
+  { key: "Aufbau", title: "Aufbau" },
+  { key: "Bierausschank", title: "Bierausschank", meta: "Zelt" },
+];
+const gridItems = ref([
+  { id: 1, column: "Aufbau", start: 600, end: 690, label: "Aufbau" },
+  { id: 2, column: "Bierausschank", start: 645, end: 810, label: "Bier" },
+  {
+    id: 3,
+    column: "Bierausschank",
+    start: 690,
+    end: 780,
+    label: "Bier 2",
+    tone: "success" as const,
+  },
+]);
+const moveGridItem = (value: {
+  id: number | string;
+  start: number;
+  end: number;
+}) => {
+  gridItems.value = gridItems.value.map((item) =>
+    item.id === value.id
+      ? { ...item, start: value.start, end: value.end }
+      : item,
+  );
+};
 const confirmOpen = ref(false);
 </script>

@@ -157,6 +157,12 @@ Seit 18.12.2026 eigenes Modul mit eigenem Menübereich, siehe [EVENTS.md](EVENTS
 | Veranstaltungen ansehen (kommende, vergangene) | ✓ | ✓ | n. v. | n. v. | Abzeichen der Module je Zeile („n Buchungen“) |
 | Veranstaltung anlegen, ändern, löschen, Orga-Team | ✓ | ✓ | n. v. | n. v. | Fenster `EventForm`; eigene Veranstaltungen mit `events.create`, alle mit `events.manage`; Löschen aus, solange ein Modul etwas daran hängt (Grund am Knopf) |
 | Reiter an der Veranstaltung | ✓ | ✓ | n. v. | n. v. | neue Komponente `UiTabs` (Reiter als Links mit eigener Adresse), auch für spätere Seiten mit Reitern |
+| Schichtplan anlegen und einstellen (Tage, Zeitfenster, Raster, „Wie letztes Mal“) | ✓ | ✓ | n. v. | n. v. | Fenster `PlanSettingsModal`, Symbol `gear` |
+| Schichten im Tageskalender anlegen, ziehen, Länge ändern, auf anderen Tag ziehen, Rückgängig | ✓ | Liste, Tippen öffnet (kein Ziehen) | n. v. | n. v. | neue Kern-Bausteine `UiTimeGrid` (auch Tastatur und Touch-Langdruck) und `UiDayTabs` (Ablageziel), im Styleguide |
+| Schicht bearbeiten, duplizieren, löschen; Springer, Verstärkung | ✓ | ✓ | n. v. | n. v. | Fenster `ShiftModal` |
+| Mehrere Schichten hintereinander anlegen | ✓ | ✓ | n. v. | n. v. | Fenster `ShiftSeriesModal` mit Vorschau |
+| Spalte umbenennen, Reihenfolge der Spalten | ✓ | – | n. v. | n. v. | Stift und Pfeile im Spaltenkopf; am Handy gibt es keine Spalten |
+| Schichtplan als PDF | ✓ | ✓ | n. v. | n. v. | je Tag A4 quer |
 | Reiter „Material“: Buchungen, Materialliste, „Buchung dazu“, vorgeschlagene ausleihende Person | ✓ | ✓ | n. v. | n. v. | Modul Verleih; „Buchung dazu“ übernimmt Zeitraum, ausleihende Person und das verantwortliche Mitglied (für Eigenbedarf) |
 
 ## Öffentliche Seite

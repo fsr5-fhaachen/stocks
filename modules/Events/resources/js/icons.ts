@@ -1,4 +1,9 @@
-import { faChampagneGlasses } from "@fortawesome/free-solid-svg-icons";
+import {
+  faChampagneGlasses,
+  faClock,
+  faPersonRunning,
+  faRotateLeft,
+} from "@fortawesome/free-solid-svg-icons";
 
 // icons of the event module (loaded with all modules in resources/js/app.ts)
-export default [faChampagneGlasses];
+export default [faChampagneGlasses, faClock, faPersonRunning, faRotateLeft];

@@ -2,6 +2,16 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-19 · Schichtplan-Editor (Schritt 2 von 4)
+
+- **Zeiten als Wanduhrzeit**: Tag plus Minuten seit Mitternacht (1560 = 02:00 am Folgetag), nicht als Zeitpunkt. So bleibt „bis 02:00“ eindeutig, und Nächte der Zeitumstellung rechnen richtig (`ShiftPlanDay::at()` setzt die Uhrzeit, statt Minuten zu addieren). Uhrzeiten, die es im März nicht gibt, lehnt der Server ab.
+- **Raster ist nur Zeichnung**: gespeichert wird jede 5-Minuten-Zeit, so geht „Bierausschank bis 13:30“ bei 45 Minuten. Der Kalender schraffiert den Rest des Slots.
+- **Recht `events.shifts.manage`** (F4) zusätzlich; das Orga-Team (mit `events.create`) darf den Plan der eigenen Veranstaltung auch ohne. `events.manage` allein reicht nicht. Bestehende Rollen mit `events.manage` bekommen es beim Update.
+- **Änderungen im Kalender werden sofort gespeichert**, mit „Rückgängig“ für 6 Sekunden; das Fenster speichert erst mit „Speichern“.
+- **Spalten umsortieren mit Pfeilen** im Spaltenkopf statt Ziehen der Köpfe (Konzept 6.2). Grund: weniger Fehlgriffe neben dem Ziehen der Schichten; Ziehen kann später dazukommen.
+- **Der Reiter lädt seine Daten als JSON** wie die Reiter anderer Module; jede Änderung antwortet mit dem ganzen Plan.
+- **Plan mitverschieben** (Konzept R2 Punkt 11) kommt nicht in diesem Schritt: Wird die Veranstaltung verschoben, passt man die Tage über „Plan einstellen“ an.
+
 ## 2026-12-18 · Modul Veranstaltungen: aus dem Verleih herausgelöst (Schritt 1 von 4)
 
 Maurice (17.12.): Veranstaltungen sollen ein eigenes Modul werden, in dem man sie plant (später mit Schichtplan); Eigenbedarf gehört dazu. Konzept, Entwurf und zwei Reviews liegen in den Projektdateien (`ideen/veranstaltungen-schichtplan.md`, `reviews/review-veranstaltungen-schichtplan-*.md`). Umsetzung in vier PRs; dieser ist der erste.
