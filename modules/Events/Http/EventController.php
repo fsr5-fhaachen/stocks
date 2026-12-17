@@ -103,9 +103,12 @@ class EventController extends Controller
     {
         Gate::authorize('update', $event);
         $validated = $this->validated($request);
-        DB::transaction(function () use ($event, $validated) {
+        DB::transaction(function () use ($event, $validated, $request) {
             $event->update(collect($validated)->except('organizer_ids')->all());
-            $event->organizers()->sync($validated['organizer_ids'] ?? []);
+            // only a form that sends the team changes it
+            if ($request->has('organizer_ids')) {
+                $event->organizers()->sync($validated['organizer_ids'] ?? []);
+            }
         });
 
         return back()->with('success', "{$event->name} wurde gespeichert.");

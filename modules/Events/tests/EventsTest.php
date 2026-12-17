@@ -41,7 +41,7 @@ class EventsTest extends TestCase
         $user = $this->userWithPermissions('events.view');
 
         $this->actingAs($user)->get('/events')->assertOk()
-            ->assertInertia(fn ($page) => $page->component('Events::Events/Index')->has('events', 1)->where('events.0.name', 'Grillfest'));
+            ->assertInertia(fn ($page) => $page->component('Events::Events/Index', false)->has('events', 1)->where('events.0.name', 'Grillfest'));
         $this->actingAs($user)->get('/events?past=1')
             ->assertInertia(fn ($page) => $page->has('events', 1)->where('events.0.name', 'Erstiwoche'));
         $this->actingAs($this->userWithPermissions('loans.view'))->get('/events')->assertForbidden();
@@ -95,7 +95,7 @@ class EventsTest extends TestCase
         $event = $this->event();
         $user = $this->userWithPermissions('events.view');
 
-        $this->actingAs($user)->get("/events/{$event->id}")->assertOk()->assertInertia(fn ($page) => $page->component('Events::Events/Show')->where('tab', 'overview'));
+        $this->actingAs($user)->get("/events/{$event->id}")->assertOk()->assertInertia(fn ($page) => $page->component('Events::Events/Show', false)->where('tab', 'overview'));
         $this->actingAs($user)->get("/events/{$event->id}/nothing")->assertNotFound();
     }
 
