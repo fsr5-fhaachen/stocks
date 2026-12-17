@@ -89,7 +89,10 @@ class DemoTest extends LoansTestCase
         $labels = app(Settings::class)->get('demo.labels');
 
         $this->assertCount(TestSheet::LABELS, $labels);
-        $this->assertCount(TestSheet::LABELS, array_unique(array_column($labels, 'code')));
+        $codes = array_column($labels, 'code');
+        $twice = array_keys(array_filter(array_count_values($codes), fn (int $count) => $count > 1));
+        $this->assertCount(TestSheet::LABELS, array_unique($codes), 'Doppelt: '.implode(', ', array_map(
+            fn (string $code) => $code.' ('.implode(' / ', array_column(array_filter($labels, fn (array $label) => $label['code'] === $code), 'purpose')).')', $twice)));
         foreach ($labels as $label) {
             if ($label['purpose'] === 'Unbekannte Nummer') {
                 continue;

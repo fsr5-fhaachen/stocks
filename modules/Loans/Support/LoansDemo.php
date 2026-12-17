@@ -304,7 +304,7 @@ class LoansDemo implements DemoPart
      */
     private function createSheetLoans(): void
     {
-        $box = $this->demo->take('box');
+        $box = $this->takeBox();
         // pieces of a consumable in the box: at the issue only some of them leave, the others stay
         $inBox = $this->demo->tagged('consumable')[0] ?? null;
         if ($inBox) {
@@ -324,7 +324,7 @@ class LoansDemo implements DemoPart
         $this->demo->label($single->number, $single->name, 'Position der Buchung zum Abhaken', "Hakt in der Ausgabe von {$today->number} ab.");
         $this->demo->label($bulk->number, $bulk->name, 'Mengenartikel der Buchung', "In {$today->number}: nach dem Scan die Anzahl bestätigen; die Stücke verlassen bei der Ausgabe ihre Stelle.");
 
-        $issuedBox = $this->demo->take('box');
+        $issuedBox = $this->takeBox();
         $issuedItem = $this->takeLendable();
         $issuedPickup = $this->demo->today->subDays(2)->setTime(14, 0);
         // a share of another bulk item: the pieces leave its place, the rest stays
@@ -567,7 +567,7 @@ class LoansDemo implements DemoPart
     private function pastItems(bool $withBox): array
     {
         $items = [];
-        if ($withBox && ($box = $this->demo->take('box'))) {
+        if ($withBox && ($box = $this->takeBox())) {
             $items[] = $box;
         }
         $lendable = $this->demo->tagged('lendable');
@@ -601,7 +601,7 @@ class LoansDemo implements DemoPart
             $bulk = $bulks[$this->demo->int(0, count($bulks) - 1)];
             $items[] = [$bulk, max(1, intdiv($bulk->refresh()->quantity, 8))];
         }
-        if ($this->demo->chance(0.15) && ($box = $this->demo->take('box'))) {
+        if ($this->demo->chance(0.15) && ($box = $this->takeBox())) {
             $items[] = $box;
         }
 
@@ -609,12 +609,30 @@ class LoansDemo implements DemoPart
     }
 
     /**
+     * The next box that is not on the test sheet yet.
+     */
+    private function takeBox(): ?Item
+    {
+        // boxes on the test sheet keep the state their label describes
+        $onSheet = array_column($this->demo->labels(), 'code');
+        while ($box = $this->demo->take('box')) {
+            if (! in_array($box->number, $onSheet, true)) {
+                return $box;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The next single piece nobody holds that can still be lent.
      */
     private function takeLendable(): ?Item
     {
+        // items on the test sheet keep the state their label describes
+        $onSheet = array_column($this->demo->labels(), 'code');
         while ($item = $this->demo->take('lendable')) {
-            if ($this->isLendable($item->refresh())) {
+            if (! in_array($item->number, $onSheet, true) && $this->isLendable($item->refresh())) {
                 return $item;
             }
         }
