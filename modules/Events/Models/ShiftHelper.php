@@ -39,6 +39,13 @@ class ShiftHelper extends Model
     protected $fillable = ['name', 'email', 'department', 'max_shifts', 'note'];
 
     /**
+     * Defaults of the table, also on a model not read back (the key of the link uses the version).
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['access_version' => 1];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

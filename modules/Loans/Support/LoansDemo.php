@@ -365,18 +365,20 @@ class LoansDemo implements DemoPart
             $this->returnLoan->complete($this->demo->actor, $partial, $this->signatures('returner', 'receiver'), false, $partial->responsibleName(), 'Demo');
         });
 
-        $unchecked = Loan::where('status', 'unchecked')->whereHas('positions.item', fn ($query) => $query->where('is_container', true))->with('positions.item')->first();
+        // the random stream of the other parts can lead here to an item that is on the sheet already
+        $onSheet = fn (): array => array_column($this->demo->labels(), 'code');
+        $unchecked = Loan::where('status', 'unchecked')->whereHas('positions.item', fn ($query) => $query->where('is_container', true)->whereNotIn('number', $onSheet()))->with('positions.item')->first();
         if ($unchecked) {
-            $uncheckedBox = $unchecked->positions->first(fn ($position) => $position->item->is_container)->item;
+            $uncheckedBox = $unchecked->positions->first(fn ($position) => $position->item->is_container && ! in_array($position->item->number, $onSheet(), true))->item;
             $this->demo->label($uncheckedBox->number, $uncheckedBox->name, 'Box, ungeprüft zurück', "Aus {$unchecked->number}; Prüfung offen, Inhalt einzeln abhaken.");
         }
 
-        $notStowed = StowItem::pending()->whereHas('loan', fn ($query) => $query->where('status', 'closed'))->whereHas('item', fn ($query) => $query->where('kind', '!=', 'bulk'))->with('item')->first();
+        $notStowed = StowItem::pending()->whereHas('loan', fn ($query) => $query->where('status', 'closed'))->whereHas('item', fn ($query) => $query->where('kind', '!=', 'bulk')->whereNotIn('number', $onSheet()))->with('item')->first();
         if ($notStowed) {
             $this->demo->label($notStowed->item->number, $notStowed->item->name, 'Zurück, noch nicht eingeräumt', 'Im Scan-Tab „Einräumen“; danach das Regal des Stammplatzes scannen.');
         }
 
-        $missing = LoanItem::stillMissing()->whereNull('parent_id')->whereNotNull('missing_item_id')->with('missingItem', 'loan')->first();
+        $missing = LoanItem::stillMissing()->whereNull('parent_id')->whereHas('missingItem', fn ($query) => $query->whereNotIn('number', $onSheet()))->with('missingItem', 'loan')->first();
         if ($missing) {
             $this->demo->label($missing->missingItem->number, $missing->missingItem->name, 'Vermisst nach einer Rückgabe', "Seit {$missing->loan->number}; gesperrt für Buchungen, auf der Buchung „Wieder da“.");
         }

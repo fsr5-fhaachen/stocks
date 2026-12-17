@@ -46,6 +46,13 @@ class ShiftPlan extends Model implements Auditable, AuditSubject
     protected $fillable = ['slot_minutes', 'column_order', 'intro', 'show_names', 'signup_closes_at'];
 
     /**
+     * Defaults of the table, also on a model not read back (the key of the link uses the version).
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['link_enabled' => false, 'link_version' => 1, 'show_names' => true];
+
+    /**
      * @var list<string>
      */
     protected $auditExclude = ['first_opened_at'];
