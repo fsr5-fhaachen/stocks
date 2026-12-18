@@ -27,6 +27,16 @@
       >
         {{ option.label }}
       </option>
+      <optgroup v-for="group in groups" :key="group.title" :label="group.title">
+        <option
+          v-for="option in group.options"
+          :key="option.value"
+          :value="option.value"
+          :disabled="option.disabled"
+        >
+          {{ option.label }}
+        </option>
+      </optgroup>
     </select>
     <p
       v-if="error || hint"
@@ -51,7 +61,14 @@ defineProps({
   hint: { type: String, default: null },
   required: { type: Boolean, default: false },
   error: { type: String, default: null },
-  options: { type: Array as PropType<Option[]>, required: true },
+  options: { type: Array as PropType<Option[]>, default: () => [] },
+  // options under headings (optgroup), after "options"; a disabled one is shown but cannot be chosen
+  groups: {
+    type: Array as PropType<
+      { title: string; options: (Option & { disabled?: boolean })[] }[]
+    >,
+    default: () => [],
+  },
   // entry for "nothing selected", null hides it
   placeholder: { type: String, default: "Alle" },
 });

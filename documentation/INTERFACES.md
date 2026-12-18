@@ -165,9 +165,12 @@ Seit 18.12.2026 eigenes Modul mit eigenem Menübereich, siehe [EVENTS.md](EVENTS
 | Schichtplan als PDF | ✓ | ✓ | n. v. | n. v. | je Tag A4 quer |
 | Anmeldelink: entsperren, sperren, neu ausstellen, Anmeldeschluss, Begrüßung, Mitschichtler zeigen, QR-Code, Aushang (PDF) | ✓ | ✓ | n. v. | n. v. | Reiter „Helfende“; neuer Kern-Baustein `UiShareLinkCard` (ersetzt auch die Karte „Verleihseite“ der Buchung) |
 | Helfende ansehen und suchen, nachtragen, bearbeiten, löschen (auch mehrere), neuer persönlicher Link, Link kopieren, Link per Mail schicken, Angaben öffnen | ✓ | ✓ | n. v. | n. v. | Reiter „Helfende“; Namen nur mit Recht am Schichtplan |
+| Einteilen: Auslosen (Höchstzahl je Tag, Verstärkung zuletzt, Losnummer), von Hand einteilen und austragen, offene Plätze mit Grund, „Zu prüfen“ | ✓ | ✓ (Liste mit Namen, Tippen öffnet) | n. v. | n. v. | Umschalter „Schichten“/„Einteilen“ (`UiSegmented`) im Reiter „Schichtplan“; Fenster `AssignShiftModal`, `DrawModal` (`dice`); `UiSelect` kann jetzt Gruppen (`groups`, auch gesperrte Einträge) |
+| Schichtplan veröffentlichen und zurückziehen (Mail mit Kalenderdatei) | ✓ | ✓ | n. v. | n. v. | Symbole `globe`, `rotate-left`; Rückfrage nennt die Zahl der Mails |
 | Einstellungen der Veranstaltungen (Fachbereiche, Begrüßung, Höchstzahl, Löschfrist) | ✓ | ✓ | n. v. | n. v. | Verwaltung › Einstellungen › Veranstaltungen |
 | Für Schichten anmelden: Name, E-Mail, Fachbereich, Einwilligung | n. v. | n. v. | n. v. | ✓ | `/schichten/{plan}/{token}`, Handy zuerst; „Weiter als …?“ im selben Browser |
 | Eigene Zeiten markieren, Wünsche je Schicht, Zusammenfassung, abmelden | n. v. | n. v. | n. v. | ✓ | persönlicher Link `/schichten/ich/…`; neuer Kern-Baustein `UiSlotPicker`; `UiSegmented` kann jetzt Farben je Option |
+| Eigene Schichten ansehen (Mitschichtler, Verstärkung, geänderte Uhrzeit), „In meinen Kalender“ (.ics) | n. v. | n. v. | n. v. | ✓ | persönlicher Link, Schritt „Fertig“, sobald veröffentlicht; Symbol `calendar-plus` |
 | Reiter „Material“: Buchungen, Materialliste, „Buchung dazu“, vorgeschlagene ausleihende Person | ✓ | ✓ | n. v. | n. v. | Modul Verleih; „Buchung dazu“ übernimmt Zeitraum, ausleihende Person und das verantwortliche Mitglied (für Eigenbedarf) |
 
 ## Öffentliche Seite

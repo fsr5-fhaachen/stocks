@@ -168,3 +168,57 @@ export type PublicPlan = {
   }[];
   shifts: PublicShift[];
 };
+
+export type AssignedHelper = {
+  id: number;
+  helper_id: number;
+  name: string;
+  manual: boolean;
+  // mark beside the name: wish, refuses, part of the time, no time
+  flag: "want" | "avoid" | "partial" | "no_time" | null;
+};
+
+export type OpenPlace = {
+  shift_id: number;
+  day_id: number;
+  day: string;
+  name: string;
+  time: string;
+  places: number;
+  capacity?: number;
+  reason?: string;
+};
+
+/**
+ * Mode "Einteilen" of the tab "Schichtplan" (AssignmentData::for).
+ */
+export type AssignmentState = {
+  published_at: string | null;
+  assigned_at: string | null;
+  seed: number | null;
+  max_shifts_per_day: number;
+  helpers: number;
+  complete: number;
+  places: number;
+  missing: number;
+  assignments: number;
+  // false while no mail server is set up (or mails are muted): publishing sends nothing
+  mail_ready: boolean;
+  mail_receivers: number;
+  shifts: Record<number, { assigned: AssignedHelper[] }>;
+  open: OpenPlace[];
+  optional_open: OpenPlace[];
+  problems: {
+    kind: "over" | "overlap" | "changed" | "late";
+    text: string;
+    shift_id: number | null;
+  }[];
+  loads: Record<number, { count: number; minutes: number }>;
+  message?: string | null;
+};
+
+export type CandidateGroup = {
+  key: "want" | "normal" | "avoid" | "partial" | "none" | "busy";
+  title: string;
+  options: { value: number; label: string; warn: boolean; disabled: boolean }[];
+};

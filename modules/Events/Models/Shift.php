@@ -66,6 +66,32 @@ class Shift extends Model implements Auditable, AuditSubject
     }
 
     /**
+     * Helpers in the shift; the first ones by id fill the needed places.
+     *
+     * @return HasMany<ShiftAssignment, $this>
+     */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(ShiftAssignment::class)->orderBy('id');
+    }
+
+    /**
+     * Needed places still free (never negative).
+     */
+    public function openPlaces(int $assigned): int
+    {
+        return max(0, $this->capacity - $assigned);
+    }
+
+    /**
+     * Places of reinforcement still free; they count only once the needed places are full.
+     */
+    public function openOptionalPlaces(int $assigned): int
+    {
+        return max(0, $this->capacity + $this->optional_capacity - max($assigned, $this->capacity));
+    }
+
+    /**
      * @return HasMany<ShiftPreference, $this>
      */
     public function preferences(): HasMany

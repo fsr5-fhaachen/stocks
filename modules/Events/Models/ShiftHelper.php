@@ -26,6 +26,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $privacy_accepted_at
  * @property Carbon|null $availability_saved_at
  * @property Carbon|null $preferences_saved_at
+ * @property Carbon|null $published_mail_at
+ * @property bool $changed_after_assignment
  * @property int|null $added_by
  * @property Carbon $created_at
  */
@@ -43,7 +45,7 @@ class ShiftHelper extends Model
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['access_version' => 1];
+    protected $attributes = ['access_version' => 1, 'changed_after_assignment' => false];
 
     /**
      * @return array<string, string>
@@ -54,6 +56,8 @@ class ShiftHelper extends Model
             'privacy_accepted_at' => 'datetime',
             'availability_saved_at' => 'datetime',
             'preferences_saved_at' => 'datetime',
+            'published_mail_at' => 'datetime',
+            'changed_after_assignment' => 'boolean',
         ];
     }
 
@@ -87,6 +91,14 @@ class ShiftHelper extends Model
     public function preferences(): HasMany
     {
         return $this->hasMany(ShiftPreference::class);
+    }
+
+    /**
+     * @return HasMany<ShiftAssignment, $this>
+     */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(ShiftAssignment::class);
     }
 
     /**

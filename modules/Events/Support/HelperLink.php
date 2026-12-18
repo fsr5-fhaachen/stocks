@@ -33,6 +33,7 @@ class HelperLink
         return match ($step) {
             'zeiten' => route('events.helper.times', $parameters),
             'wuensche' => route('events.helper.wishes', $parameters),
+            'kalender.ics' => route('events.helper.calendar', $parameters),
             default => route('events.helper.show', $parameters),
         };
     }

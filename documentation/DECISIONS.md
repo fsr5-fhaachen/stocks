@@ -2,6 +2,16 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-21 · Schichtplan: Auslosen, Einteilen, Veröffentlichen (Schritt 4)
+
+- **Einteilungen als eigene Tabelle** `shift_assignments` mit `source` (`auto`/`manual`): „Neu auslosen“ ersetzt nur Gelostes, von Hand Eingeteilte bleiben. Welche Plätze Verstärkung sind, folgt aus der Reihenfolge (die ersten `capacity` je Schicht sind benötigt); keine eigene Spalte, die beim Austragen nachgezogen werden müsste. Verworfen: Spalte „ist Verstärkung“, sie wäre nach jedem Austragen falsch.
+- **Auslosen als reine Rechnung** (`Support\ShiftAssigner`, ohne Datenbank, Zufall `Random\Engine\Mt19937` mit Losnummer): knappste Schicht zuerst, fairer Anteil vor Wunsch, danach bis zu drei Umsetz-Runden, Verstärkung zuletzt (F20). Die gleiche Losnummer gibt bei gleichen Angaben das gleiche Ergebnis, so lässt sich ein Ergebnis nachvollziehen. 500 Schichten × 300 Personen unter 3 Sekunden (Test). Verworfen: Optimierung über ein lineares Programm, braucht ein Paket und ist für FSR-Pläne unnötig.
+- **Höchstens N je Tag** (F17) gilt nur fürs Auslosen; von Hand darüber mit Rückfrage. Überschneidungen sind auch von Hand nie erlaubt (eine Person kann nicht an zwei Orten sein).
+- **Warnung von Hand als zweiter Schritt im selben Fenster** statt eines zweiten Fensters über dem ersten: zwei gestapelte Dialoge bringen Fokus und Escape durcheinander.
+- **Veröffentlichen schließt den Anmeldelink nicht** (F19); Nachzügler werden beim Speichern der Wünsche eingeteilt, wenn es passt (gleiche Regeln, nur für diese Person), sonst stehen sie unter „Zu prüfen“. Mail 2 genau einmal je Person (`published_mail_at`), keine Änderungsmails (F22); deshalb zeigt die persönliche Seite „Uhrzeit geändert am …“ und die Kalenderdatei trägt `SEQUENCE`.
+- **Kalenderdatei selbst geschrieben** (`ShiftCalendar`, RFC 5545: UTC, Escaping, Zeilen falten) statt eines Pakets; als Anhang der Mail und unter `…/kalender.ics` am persönlichen Link.
+- **Demo**: Der „Tag der offenen Tür“ ist ausgelost, aber nicht veröffentlicht (Demo schickt keine Mails), damit „Einteilen“ mit offenen Plätzen zu sehen ist.
+
 ## 2026-12-20 · Darstellung des Moduls Veranstaltungen in allen Größen
 
 Durchgang durch alle Seiten des Moduls (Handy 390 px, Tablet 820 px, PC 1440 px, hell und dunkel), auf Maurices Hinweis vom 17.12.

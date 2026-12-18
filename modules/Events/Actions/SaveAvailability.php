@@ -46,6 +46,8 @@ class SaveAvailability
                 'max_shifts' => $maxShifts,
                 'note' => filled($note) ? trim($note) : null,
                 'availability_saved_at' => now(),
+                // the organizers see who changed after the draw (concept 8.6)
+                'changed_after_assignment' => $helper->changed_after_assignment || $plan->assigned_at !== null,
             ])->save();
         });
     }

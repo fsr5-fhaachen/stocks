@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -16,6 +17,7 @@ use Modules\Events\Models\ShiftHelper;
 use Modules\Events\Models\ShiftPlan;
 use Modules\Events\Support\HelperLink;
 use Modules\Events\Support\HelperPageData;
+use Modules\Events\Support\ShiftCalendar;
 
 /**
  * The personal pages of a helper (/schichten/ich/{helper}/{key}): free times, wishes and the
@@ -37,6 +39,21 @@ class HelperPageController extends Controller
     public function wishes(Request $request, int $helper, string $key, Settings $settings): Response
     {
         return $this->page($request, $this->helper($helper, $key), 'wishes', $settings);
+    }
+
+    /**
+     * The own shifts as calendar file, once the plan is published.
+     */
+    public function calendar(int $helper, string $key, ShiftCalendar $calendar): HttpResponse
+    {
+        $helper = $this->helper($helper, $key);
+        abort_unless($helper->plan->isPublished(), 404);
+
+        return response($calendar->ics($helper), 200, [
+            'Content-Type' => 'text/calendar; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="schichten.ics"',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     public function saveTimes(Request $request, int $helper, string $key, SaveAvailability $save): RedirectResponse

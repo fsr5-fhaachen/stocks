@@ -29,7 +29,40 @@
         label="Tage des Schichtplans"
         :drop-key="data.can_manage ? dropKey : null"
       />
-      <div v-if="data.can_manage" class="flex flex-wrap gap-2">
+      <div
+        v-if="data.can_manage && mode === 'assign'"
+        class="flex flex-wrap gap-2"
+      >
+        <UiButton
+          icon="dice"
+          :disabled="!assignment || !!assignment.published_at"
+          @click="drawing = true"
+          >Auslosen</UiButton
+        >
+        <UiButton
+          v-if="assignment?.published_at"
+          variant="secondary"
+          icon="rotate-left"
+          @click="withdrawing = true"
+          >Zurückziehen</UiButton
+        >
+        <UiButton
+          v-else
+          variant="secondary"
+          icon="globe"
+          :disabled="!assignment?.assignments"
+          @click="publishing = true"
+          >Veröffentlichen</UiButton
+        >
+        <UiButton
+          variant="secondary"
+          icon="file-pdf"
+          :href="`/events/${event.id}/plan/pdf`"
+          external
+          >Schichtplan (PDF)</UiButton
+        >
+      </div>
+      <div v-else-if="data.can_manage" class="flex flex-wrap gap-2">
         <UiButton icon="plus" @click="createAt(null, null, null)"
           >Schicht anlegen</UiButton
         >
@@ -49,7 +82,35 @@
       </div>
     </div>
 
-    <p class="text-sm text-ink-muted">
+    <UiSegmented
+      v-if="data.can_manage && plan.stats.shifts"
+      v-model="mode"
+      label="Ansicht des Schichtplans"
+      :options="[
+        { value: 'edit', label: 'Schichten', icon: 'pen' },
+        { value: 'assign', label: 'Einteilen', icon: 'users' },
+      ]"
+      class="max-w-md"
+    />
+
+    <p v-if="mode === 'assign'" class="text-sm text-ink-muted">
+      <template v-if="assignment">
+        <UiBadge
+          v-if="assignment.published_at"
+          variant="success"
+          class="mr-1 align-middle"
+          >Veröffentlicht {{ formatDateTime(assignment.published_at) }}</UiBadge
+        >
+        {{ assignment.places - assignment.missing }} von
+        {{ assignment.places }} Plätzen besetzt ·
+        {{ assignment.helpers }} Helfende,
+        {{ assignment.complete }} fertig<template v-if="assignment.seed">
+          · Losnummer {{ assignment.seed }}</template
+        >
+      </template>
+      <template v-else>Einteilung wird geladen …</template>
+    </p>
+    <p v-else class="text-sm text-ink-muted">
       {{ plan.stats.shifts }}
       {{ plan.stats.shifts === 1 ? "Schicht" : "Schichten" }} ·
       {{ plan.stats.places }} benötigte Plätze<template
@@ -64,7 +125,7 @@
 
     <!-- undo of the last move in the calendar -->
     <div
-      v-if="undo"
+      v-if="undo && mode === 'edit'"
       class="flex items-center justify-between gap-3 rounded-md bg-surface-muted px-4 py-2 text-sm ring-1 ring-line"
       role="status"
     >
@@ -89,7 +150,13 @@
           :window-start="day.starts_minute"
           :window-end="day.ends_minute"
           :slot-minutes="plan.slot_minutes"
-          :mode="data.can_manage ? 'edit' : 'readonly'"
+          :mode="
+            !data.can_manage
+              ? 'readonly'
+              : mode === 'assign'
+                ? 'select'
+                : 'edit'
+          "
           :now-minute="nowMinute"
           :drop-key="dropKey"
           @create="(value) => createAt(value.column, value.start, value.end)"
@@ -118,7 +185,11 @@
                 column.meta
               }}</span>
               <span
-                v-if="data.can_manage && column.key !== FLOATER_COLUMN"
+                v-if="
+                  data.can_manage &&
+                  mode === 'edit' &&
+                  column.key !== FLOATER_COLUMN
+                "
                 class="-mr-1 flex shrink-0"
               >
                 <button
@@ -160,12 +231,26 @@
               <span class="tabular-nums"
                 >{{ minuteLabel(start) }}–{{ minuteLabel(end) }}</span
               >
-              <span v-if="lines >= 3" class="truncate text-ink-muted">
+              <template v-if="mode === 'assign'">
+                <span
+                  v-for="person in namesFor(Number(item.id), lines - 2)"
+                  :key="person.id"
+                  class="flex min-w-0 items-center gap-1"
+                >
+                  <span class="truncate">{{ person.name }}</span>
+                  <EventsAssignmentFlag :flag="person.flag" compact />
+                </span>
+              </template>
+              <span v-else-if="lines >= 3" class="truncate text-ink-muted">
                 <FontAwesomeIcon :icon="['fas', 'users']" />
                 {{ placesLabel(shiftById(Number(item.id))) }}
               </span>
               <span
-                v-if="lines >= 4 && shiftById(Number(item.id))?.place"
+                v-if="
+                  mode !== 'assign' &&
+                  lines >= 4 &&
+                  shiftById(Number(item.id))?.place
+                "
                 class="truncate text-ink-muted"
               >
                 <FontAwesomeIcon :icon="['fas', 'location-dot']" />
@@ -199,8 +284,25 @@
                   <span class="tabular-nums">{{ shift.time }}</span>
                   <template v-if="shift.place"> · {{ shift.place }}</template>
                 </span>
+                <span
+                  v-if="mode === 'assign' && assignedIn(shift.id).length"
+                  class="mt-0.5 block text-sm"
+                  >{{
+                    assignedIn(shift.id)
+                      .map((person) => person.name)
+                      .join(", ")
+                  }}</span
+                >
               </span>
-              <UiBadge class="shrink-0">{{ placesLabel(shift) }}</UiBadge>
+              <UiBadge
+                v-if="mode === 'assign'"
+                class="shrink-0"
+                :variant="fillTone(shift)"
+                >{{ fillLabel(shift) }}</UiBadge
+              >
+              <UiBadge v-else class="shrink-0">{{
+                placesLabel(shift)
+              }}</UiBadge>
             </button>
           </li>
         </ul>
@@ -211,6 +313,12 @@
         />
       </UiCard>
     </template>
+
+    <EventsAssignmentOverview
+      v-if="mode === 'assign' && assignment"
+      :state="assignment"
+      @open="openAssignFromList"
+    />
   </div>
 
   <EventsPlanSettingsModal
@@ -260,6 +368,45 @@
       </div>
     </form>
   </UiModal>
+  <EventsAssignShiftModal
+    v-if="assigning && plan"
+    :key="assigning.id"
+    :event-id="event.id"
+    :shift="assigning"
+    :day-label="
+      plan.days.find((entry) => entry.id === assigning?.shift_plan_day_id)
+        ?.label ?? ''
+    "
+    :assigned="assignedIn(assigning.id)"
+    @close="assigning = null"
+    @saved="applyAssignment"
+  />
+  <EventsDrawModal
+    v-if="drawing && assignment"
+    :event-id="event.id"
+    :state="assignment"
+    @close="drawing = false"
+    @saved="applyAssignment"
+  />
+  <UiConfirmModal
+    v-if="publishing && assignment"
+    title="Schichtplan veröffentlichen?"
+    :message="publishMessage"
+    confirm-label="Veröffentlichen"
+    variant="primary"
+    :processing="sendingPublish"
+    @close="publishing = false"
+    @confirm="publish"
+  />
+  <UiConfirmModal
+    v-if="withdrawing"
+    title="Veröffentlichung zurückziehen?"
+    message="Die Helfenden sehen ihre Schichten nicht mehr, bis du wieder veröffentlichst. Danach kannst du neu auslosen. Schon verschickte Mails bleiben verschickt."
+    confirm-label="Zurückziehen"
+    :processing="sendingPublish"
+    @close="withdrawing = false"
+    @confirm="withdraw"
+  />
   <UiConfirmModal
     v-if="removing"
     title="Schicht löschen?"
@@ -273,11 +420,17 @@
 import { computed, onMounted, ref, watch } from "vue";
 import {
   FLOATER_COLUMN,
+  formatDateTime,
   minuteLabel,
   sendJson,
+  type AssignmentState,
   type PlanData,
   type PlanShift,
 } from "../http";
+import EventsAssignmentFlag from "./AssignmentFlag.vue";
+import EventsAssignmentOverview from "./AssignmentOverview.vue";
+import EventsAssignShiftModal from "./AssignShiftModal.vue";
+import EventsDrawModal from "./DrawModal.vue";
 import EventsPlanSettingsModal from "./PlanSettingsModal.vue";
 import EventsShiftModal, { type ShiftDraft } from "./ShiftModal.vue";
 import EventsShiftSeriesModal from "./ShiftSeriesModal.vue";
@@ -287,6 +440,9 @@ import EventsShiftSeriesModal from "./ShiftSeriesModal.vue";
  * the shifts and the floaters on the right (UiTimeGrid). Who may change the plan drags, stretches
  * and creates shifts there; every change is saved at once and can be undone. On a phone the day is
  * a list. The data come as json and are reloaded every 20 seconds (not while dragging or editing).
+ *
+ * Mode "Einteilen" (documentation/EVENTS.md#einteilen): the blocks show who is in them and open
+ * the window to assign by hand; "Auslosen", "Veröffentlichen" and the open places below.
  */
 const props = defineProps<{
   event: { id: number; name: string; starts_at: string; ends_at: string };
@@ -302,6 +458,13 @@ const editing = ref<ShiftDraft | null>(null);
 const renaming = ref<{ from: string; to: string } | null>(null);
 const renameError = ref<string | null>(null);
 const removing = ref<PlanShift | null>(null);
+const mode = ref<"edit" | "assign">("edit");
+const assignment = ref<AssignmentState | null>(null);
+const assigning = ref<PlanShift | null>(null);
+const drawing = ref(false);
+const publishing = ref(false);
+const withdrawing = ref(false);
+const sendingPublish = ref(false);
 const problem = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const undo = ref<{
@@ -328,7 +491,29 @@ const load = async () => {
     problem.value = Object.values(result.errors)[0];
   }
 };
+const applyAssignment = (next: AssignmentState) => {
+  assignment.value = next;
+  if (next.message) {
+    notice.value = next.message;
+  }
+};
+
+const loadAssignment = async () => {
+  const result = await sendJson<AssignmentState>("GET", `${base}/assignments`);
+  if (result.ok) {
+    assignment.value = result.data;
+  } else {
+    problem.value = Object.values(result.errors)[0];
+  }
+};
+
 onMounted(load);
+watch(mode, (current) => {
+  notice.value = null;
+  if (current === "assign") {
+    loadAssignment();
+  }
+});
 usePolling(async () => {
   if (
     !busy.value &&
@@ -336,9 +521,16 @@ usePolling(async () => {
     !series.value &&
     !editing.value &&
     !renaming.value &&
-    !removing.value
+    !removing.value &&
+    !assigning.value &&
+    !drawing.value &&
+    !publishing.value &&
+    !withdrawing.value
   ) {
     await load();
+    if (mode.value === "assign") {
+      await loadAssignment();
+    }
   }
 }, 20000);
 
@@ -401,9 +593,104 @@ const gridItems = computed(() =>
     column: shift.is_floater ? FLOATER_COLUMN : shift.name,
     start: shift.starts_minute,
     end: shift.ends_minute,
-    label: shift.name,
+    label:
+      mode.value === "assign"
+        ? `${shift.name} ${fillLabel(shift)}`
+        : shift.name,
+    tone: mode.value === "assign" ? fillTone(shift) : undefined,
   })),
 );
+
+/* ---------- mode "Einteilen" ---------- */
+
+const assignedIn = (id: number) => assignment.value?.shifts[id]?.assigned ?? [];
+
+// "2/3", reinforcement as "+1"
+const fillLabel = (shift: PlanShift) => {
+  const count = assignedIn(shift.id).length;
+  const extra = Math.max(0, count - shift.capacity);
+  return `${Math.min(count, shift.capacity)}/${shift.capacity}${extra ? ` +${extra}` : ""}`;
+};
+const fillTone = (shift: PlanShift) => {
+  const count = assignedIn(shift.id).length;
+  if (count > shift.capacity + shift.optional_capacity) {
+    return "danger" as const;
+  }
+  return count >= shift.capacity ? ("success" as const) : ("warning" as const);
+};
+
+// names in a block as far as there are lines; the last line says how many more
+const namesFor = (id: number, lines: number) => {
+  const people = assignedIn(id);
+  if (lines <= 0) {
+    return [];
+  }
+  if (people.length <= lines) {
+    return people;
+  }
+  return [
+    ...people.slice(0, lines - 1),
+    {
+      id: -1,
+      helper_id: -1,
+      name: `+ ${people.length - lines + 1} weitere`,
+      manual: false,
+      flag: null,
+    },
+  ];
+};
+
+const openAssignFromList = (id: number) => {
+  const shift = shiftById(id);
+  if (shift) {
+    dayKey.value = String(shift.shift_plan_day_id);
+    assigning.value = shift;
+  }
+};
+
+const publishMessage = computed(() => {
+  const count = assignment.value?.mail_receivers ?? 0;
+  const missing = assignment.value?.missing ?? 0;
+  return [
+    !assignment.value?.mail_ready
+      ? "Es geht keine Mail raus, weil kein Mailserver eingerichtet ist."
+      : count
+        ? `${count} ${count === 1 ? "Eingeteilte bekommt" : "Eingeteilte bekommen"} eine Mail mit ihren Schichten und einer Kalenderdatei.`
+        : "Es geht keine Mail raus: alle Eingeteilten haben ihre Mail schon.",
+    "Der Anmeldelink bleibt offen: wer sich später anmeldet, wird eingeteilt, wenn es passt.",
+    missing
+      ? `Noch ${missing} ${missing === 1 ? "Platz ist" : "Plätze sind"} offen.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+});
+
+const publish = async () => {
+  sendingPublish.value = true;
+  const result = await sendJson<AssignmentState>("PUT", `${base}/publish`);
+  sendingPublish.value = false;
+  publishing.value = false;
+  if (result.ok) {
+    problem.value = null;
+    applyAssignment(result.data);
+  } else {
+    problem.value = Object.values(result.errors)[0];
+  }
+};
+
+const withdraw = async () => {
+  sendingPublish.value = true;
+  const result = await sendJson<AssignmentState>("DELETE", `${base}/publish`);
+  sendingPublish.value = false;
+  withdrawing.value = false;
+  if (result.ok) {
+    problem.value = null;
+    applyAssignment(result.data);
+  } else {
+    problem.value = Object.values(result.errors)[0];
+  }
+};
 
 const placesLabel = (shift: PlanShift | undefined) =>
   shift
@@ -448,7 +735,12 @@ const createAt = (
 
 const openShift = (id: number) => {
   const shift = shiftById(id);
-  if (shift && data.value?.can_manage) {
+  if (!shift || !data.value?.can_manage) {
+    return;
+  }
+  if (mode.value === "assign") {
+    assigning.value = shift;
+  } else {
     editing.value = { ...shift };
   }
 };
