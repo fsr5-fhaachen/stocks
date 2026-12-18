@@ -3,7 +3,7 @@
     <div
       class="grid min-w-full"
       :style="{
-        gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(10rem, 1fr))`,
+        gridTemplateColumns: `4rem repeat(${columns.length}, minmax(10rem, 1fr))`,
       }"
     >
       <!-- head: empty corner, then a head per column -->
@@ -32,7 +32,7 @@
         <div
           v-for="slot in slots"
           :key="slot"
-          class="absolute right-1 -translate-y-1/2 text-[11px] tabular-nums text-ink-muted first:translate-y-0"
+          class="absolute right-3 -translate-y-1/2 text-[11px] tabular-nums text-ink-muted first:translate-y-0 first:pt-1.5"
           :style="{ top: `${(slot - windowStart) * pixelsPerMinute}px` }"
         >
           {{ clock(slot) }}
