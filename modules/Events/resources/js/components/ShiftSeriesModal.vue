@@ -85,7 +85,6 @@
           In diese Zeit passt keine Schicht.
         </p>
         <template v-else>
-          <p class="text-ink-muted">{{ summary }}</p>
           <div class="mt-2 max-h-64 space-y-2 overflow-y-auto">
             <div v-for="group in groups" :key="group.key">
               <p
@@ -228,17 +227,6 @@ const blocks = computed(() =>
 
 // "HH:MM" of a wall clock minute, without the next-day mark: the preview groups by day instead
 const clock = (minute: number) => minuteLabel(minute % 1440);
-
-const summary = computed(() => {
-  const list = blocks.value;
-  const first = list[0];
-  const last = list[list.length - 1];
-  const text = `${list.length} ${list.length === 1 ? "Schicht" : "Schichten"} à ${Number(length.value)} Min., ${clock(first.start)} bis ${clock(last.end)}${last.end > 1440 ? " am Folgetag" : ""}`;
-  const short = list.find((block) => block.short);
-  return short
-    ? `${text}; die letzte dauert ${short.end - short.start} Min.`
-    : text;
-});
 
 // shifts that start after midnight under their own heading, so no time needs a "(+1)"
 const groups = computed(() =>
