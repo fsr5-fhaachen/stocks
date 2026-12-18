@@ -84,19 +84,41 @@
         <p v-if="!blocks.length" class="text-ink-muted">
           In diese Zeit passt keine Schicht.
         </p>
-        <ul v-else class="mt-1 flex flex-wrap gap-1.5">
-          <li
-            v-for="block in blocks"
-            :key="block.start"
-            :class="[
-              'rounded px-2 py-0.5 tabular-nums ring-1',
-              block.short ? 'ring-yellow-500' : 'ring-line',
-            ]"
-          >
-            {{ minuteLabel(block.start) }}–{{ minuteLabel(block.end) }}
-            <span v-if="block.short" class="text-xs">(kürzer)</span>
-          </li>
-        </ul>
+        <template v-else>
+          <p class="text-ink-muted">{{ summary }}</p>
+          <div class="mt-2 max-h-64 space-y-2 overflow-y-auto">
+            <div v-for="group in groups" :key="group.key">
+              <p
+                v-if="groups.length > 1"
+                class="mb-1 text-xs font-medium uppercase tracking-wide text-ink-muted"
+              >
+                {{ group.title }}
+              </p>
+              <ul
+                class="grid grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] gap-1.5"
+              >
+                <li
+                  v-for="block in group.blocks"
+                  :key="block.start"
+                  :class="[
+                    'rounded bg-surface px-2 py-1 text-center tabular-nums ring-1',
+                    block.short ? 'ring-yellow-500' : 'ring-line',
+                  ]"
+                  :title="block.short ? 'kürzer als die anderen' : undefined"
+                >
+                  {{ clock(block.start) }}–{{ clock(block.end) }}
+                </li>
+              </ul>
+            </div>
+          </div>
+        </template>
+        <p
+          v-for="outside in outsideDays"
+          :key="outside"
+          class="mt-2 text-yellow-700 dark:text-yellow-400"
+        >
+          {{ outside }}
+        </p>
         <UiCheckbox
           v-if="hasShort"
           v-model="dropShort"
@@ -202,6 +224,51 @@ const blocks = computed(() =>
   dropShort.value
     ? allBlocks.value.filter((block) => !block.short)
     : allBlocks.value,
+);
+
+// "HH:MM" of a wall clock minute, without the next-day mark: the preview groups by day instead
+const clock = (minute: number) => minuteLabel(minute % 1440);
+
+const summary = computed(() => {
+  const list = blocks.value;
+  const first = list[0];
+  const last = list[list.length - 1];
+  const text = `${list.length} ${list.length === 1 ? "Schicht" : "Schichten"} à ${Number(length.value)} Min., ${clock(first.start)} bis ${clock(last.end)}${last.end > 1440 ? " am Folgetag" : ""}`;
+  const short = list.find((block) => block.short);
+  return short
+    ? `${text}; die letzte dauert ${short.end - short.start} Min.`
+    : text;
+});
+
+// shifts that start after midnight under their own heading, so no time needs a "(+1)"
+const groups = computed(() =>
+  [
+    {
+      key: "day",
+      title: "Am Tag",
+      blocks: blocks.value.filter((block) => block.start < 1440),
+    },
+    {
+      key: "next",
+      title: "Folgetag",
+      blocks: blocks.value.filter((block) => block.start >= 1440),
+    },
+  ].filter((group) => group.blocks.length),
+);
+
+// chosen days whose window does not hold the whole time: the server refuses them
+const outsideDays = computed(() =>
+  props.days
+    .filter((entry) => dayIds.value.map(Number).includes(entry.id))
+    .filter(
+      (entry) =>
+        range.value.from < entry.starts_minute ||
+        range.value.to > entry.ends_minute,
+    )
+    .map(
+      (entry) =>
+        `${entry.label}: Das Zeitfenster geht nur von ${minuteLabel(entry.starts_minute)} bis ${minuteLabel(entry.ends_minute)}.`,
+    ),
 );
 
 const save = async () => {
