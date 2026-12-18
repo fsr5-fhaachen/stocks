@@ -9,6 +9,7 @@ use Modules\Events\Models\Shift;
 use Modules\Events\Models\ShiftPlan;
 use Modules\Events\Models\ShiftPlanDay;
 use Modules\Events\Support\ShiftPlanData;
+use Modules\Events\Support\ShiftPlanPrint;
 use Tests\TestCase;
 
 /**
@@ -243,6 +244,28 @@ class ShiftPlanTest extends TestCase
         $this->event->organizers()->attach($organizer);
         $this->actingAs($organizer)->putJson($url, $this->planData())->assertOk()->assertJsonPath('can_manage', true);
         $this->actingAs($this->userWithPermissions('events.view'))->get("{$url}/pdf")->assertForbidden();
+    }
+
+    public function test_the_pdf_fits_a_day_on_one_page_high_and_splits_columns_evenly(): void
+    {
+        $plan = $this->plan();
+        $day = $this->day($plan);
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G'] as $name) {
+            Shift::forceCreate([...$this->shiftData($day), 'name' => $name, 'starts_minute' => 600, 'ends_minute' => 1560, 'shift_plan_id' => $plan->id]);
+        }
+        $overlapping = Shift::forceCreate([...$this->shiftData($day), 'name' => 'A', 'starts_minute' => 660, 'ends_minute' => 720, 'shift_plan_id' => $plan->id]);
+
+        $pages = app(ShiftPlanPrint::class)->pages($plan->fresh());
+
+        // first day: 7 columns are two pages of 4 and 3, the second day has no shifts
+        $this->assertCount(3, $pages);
+        $this->assertSame([2, 2, 1], array_column($pages, 'parts'));
+        $this->assertSame([4, 3, 0], array_map(fn (array $page) => count($page['columns']), $pages));
+        $this->assertSame($pages[0]['columnWidth'], $pages[1]['columnWidth']);
+        $blocks = collect($pages[0]['columns'][0]['blocks']);
+        $this->assertLessThanOrEqual(ShiftPlanPrint::GRID_HEIGHT, $blocks->max(fn (array $block) => $block['top'] + $block['height']));
+        // two shifts of one column that overlap share its width
+        $this->assertEqualsWithDelta($pages[0]['columnWidth'] / 2 - 0.8, $blocks->firstWhere('shift.id', $overlapping->id)['width'], 0.01);
     }
 
     public function test_the_plan_as_pdf_and_the_tab(): void

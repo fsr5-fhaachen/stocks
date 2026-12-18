@@ -19,6 +19,7 @@ use Modules\Events\Models\Shift;
 use Modules\Events\Models\ShiftPlan;
 use Modules\Events\Models\ShiftPlanDay;
 use Modules\Events\Support\ShiftPlanData;
+use Modules\Events\Support\ShiftPlanPrint;
 
 /**
  * Tab "Schichtplan" of an event: the plan as json for the calendar, its settings, shifts, series,
@@ -173,16 +174,14 @@ class ShiftPlanController extends Controller
     /**
      * The plan as pdf: one landscape page per day, columns side by side, rows of the grid.
      */
-    public function pdf(Event $event, Branding $branding): Response
+    public function pdf(Event $event, Branding $branding, ShiftPlanPrint $print): Response
     {
         $plan = $this->plan($event);
-        $plan->load('days.shifts');
         $logo = $branding->pngFor($branding->printKind());
 
         $pdf = Pdf::setPaper('a4', 'landscape')->loadView('events::pdf.shift-plan', [
             'event' => $event,
-            'plan' => $plan,
-            'columns' => $plan->columns(),
+            'pages' => $print->pages($plan),
             'logo' => $logo !== null ? 'data:image/png;base64,'.base64_encode($logo) : null,
         ])->output();
 
