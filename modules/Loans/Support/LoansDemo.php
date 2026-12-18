@@ -11,6 +11,7 @@ use App\Support\Demo\DemoPart;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
+use Modules\Events\Models\Event;
 use Modules\Loans\Actions\ArchiveLoan;
 use Modules\Loans\Actions\ChangePositions;
 use Modules\Loans\Actions\CheckBox;
@@ -24,15 +25,14 @@ use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
-use Modules\Loans\Models\Event;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanExtensionRequest;
 use Modules\Loans\Models\LoanItem;
 use Modules\Loans\Models\LoanMessage;
 
 /**
- * Demo data of the loan module: 80 contacts, 12 events and 120 loans in every status, built from
- * building blocks with the seed of the generator (documentation/DEMO.md).
+ * Demo data of the loan module: 80 contacts and 120 loans in every status (some on the events of
+ * the event module), built from building blocks with the seed of the generator (documentation/DEMO.md).
  *
  * Every loan runs through the actions at its own time: the clock is set to the pickup for the
  * issue and to the return for the return, so documents, history and audit carry real dates. Past
@@ -66,8 +66,6 @@ class LoansDemo implements DemoPart
         6 => ['Luft- und Raumfahrttechnik'],
         8 => ['Wirtschaftswissenschaften', 'Alte Studienordnung'],
     ];
-
-    private const EVENTS = ['Erstiwoche', 'Sommerfest', 'Weihnachtsfeier', 'Spieleabend', 'Grillfest', 'Hörsaalkino', 'Fachschaftsfahrt', 'Absolventenfeier', 'Tag der offenen Tür', 'Lange Nacht der Wissenschaft', 'Kneipentour', 'Filmabend'];
 
     /**
      * Loans per status (120 in total).
@@ -175,19 +173,13 @@ class LoansDemo implements DemoPart
     }
 
     /**
-     * 12 events from two months ago to two months ahead.
+     * The events of the event module (tag "event") get a suggested borrower for their loans.
      */
     private function createEvents(): void
     {
-        foreach (self::EVENTS as $index => $name) {
-            $start = $this->demo->today->addDays(-60 + $index * 11)->setTime(16, 0);
-            $this->events[] = Event::create([
-                'name' => $name,
-                'starts_at' => $start,
-                'ends_at' => $start->addHours($this->demo->pick([6, 10, 30])),
-                'place' => $this->demo->pick(['Foyer', 'Wiese hinter Gebäude W', 'Mensa', 'Hörsaal 1', 'Kellerbar']),
-                'responsible_contact_id' => $this->completeContact()->id,
-            ]);
+        foreach ($this->demo->tagged('event') as $event) {
+            $event->forceFill(['responsible_contact_id' => $this->completeContact()->id])->save();
+            $this->events[] = $event;
         }
     }
 
@@ -206,9 +198,11 @@ class LoansDemo implements DemoPart
         usort($plan, fn (array $a, array $b) => $b[1] <=> $a[1]);
 
         $recentClosed = 0;
+        // the newest closed loan always stays not put back, whatever the days of the others
+        $lastClosed = array_key_last(array_filter($plan, fn (array $entry) => $entry[0] === 'closed'));
         // the first loan with defects keeps a missing item ("vermisst") for the test sheet
         $missingLoan = null;
-        foreach ($plan as [$status, $daysAgo]) {
+        foreach ($plan as $planIndex => [$status, $daysAgo]) {
             $pickup = $this->demo->today->subDays($daysAgo)->setTime($this->demo->pick([10, 14, 16]), 0);
             $return = $pickup->addDays($this->demo->int(1, 3));
             $loan = $this->draft($pickup, $return, $this->pastItems($status === 'unchecked'));
@@ -247,7 +241,7 @@ class LoansDemo implements DemoPart
             }
 
             // put back, except some of the last days ("noch nicht eingeräumt")
-            if ($daysAgo > 6 || $recentClosed++ >= 2) {
+            if ($planIndex !== $lastClosed && ($daysAgo > 6 || $recentClosed++ >= 2)) {
                 $this->at($return->addHours(3), fn () => $this->stow($loan));
             }
         }
@@ -312,7 +306,7 @@ class LoansDemo implements DemoPart
      */
     private function createSheetLoans(): void
     {
-        $box = $this->demo->take('box');
+        $box = $this->takeBox();
         // pieces of a consumable in the box: at the issue only some of them leave, the others stay
         $inBox = $this->demo->tagged('consumable')[0] ?? null;
         if ($inBox) {
@@ -332,7 +326,7 @@ class LoansDemo implements DemoPart
         $this->demo->label($single->number, $single->name, 'Position der Buchung zum Abhaken', "Hakt in der Ausgabe von {$today->number} ab.");
         $this->demo->label($bulk->number, $bulk->name, 'Mengenartikel der Buchung', "In {$today->number}: nach dem Scan die Anzahl bestätigen; die Stücke verlassen bei der Ausgabe ihre Stelle.");
 
-        $issuedBox = $this->demo->take('box');
+        $issuedBox = $this->takeBox();
         $issuedItem = $this->takeLendable();
         $issuedPickup = $this->demo->today->subDays(2)->setTime(14, 0);
         // a share of another bulk item: the pieces leave its place, the rest stays
@@ -373,18 +367,20 @@ class LoansDemo implements DemoPart
             $this->returnLoan->complete($this->demo->actor, $partial, $this->signatures('returner', 'receiver'), false, $partial->responsibleName(), 'Demo');
         });
 
-        $unchecked = Loan::where('status', 'unchecked')->whereHas('positions.item', fn ($query) => $query->where('is_container', true))->with('positions.item')->first();
+        // the random stream of the other parts can lead here to an item that is on the sheet already
+        $onSheet = fn (): array => array_column($this->demo->labels(), 'code');
+        $unchecked = Loan::where('status', 'unchecked')->whereHas('positions.item', fn ($query) => $query->where('is_container', true)->whereNotIn('number', $onSheet()))->with('positions.item')->first();
         if ($unchecked) {
-            $uncheckedBox = $unchecked->positions->first(fn ($position) => $position->item->is_container)->item;
+            $uncheckedBox = $unchecked->positions->first(fn ($position) => $position->item->is_container && ! in_array($position->item->number, $onSheet(), true))->item;
             $this->demo->label($uncheckedBox->number, $uncheckedBox->name, 'Box, ungeprüft zurück', "Aus {$unchecked->number}; Prüfung offen, Inhalt einzeln abhaken.");
         }
 
-        $notStowed = StowItem::pending()->whereHas('loan', fn ($query) => $query->where('status', 'closed'))->whereHas('item', fn ($query) => $query->where('kind', '!=', 'bulk'))->with('item')->first();
+        $notStowed = StowItem::pending()->whereHas('loan', fn ($query) => $query->where('status', 'closed'))->whereHas('item', fn ($query) => $query->where('kind', '!=', 'bulk')->whereNotIn('number', $onSheet()))->with('item')->first();
         if ($notStowed) {
             $this->demo->label($notStowed->item->number, $notStowed->item->name, 'Zurück, noch nicht eingeräumt', 'Im Scan-Tab „Einräumen“; danach das Regal des Stammplatzes scannen.');
         }
 
-        $missing = LoanItem::stillMissing()->whereNull('parent_id')->whereNotNull('missing_item_id')->with('missingItem', 'loan')->first();
+        $missing = LoanItem::stillMissing()->whereNull('parent_id')->whereHas('missingItem', fn ($query) => $query->whereNotIn('number', $onSheet()))->with('missingItem', 'loan')->first();
         if ($missing) {
             $this->demo->label($missing->missingItem->number, $missing->missingItem->name, 'Vermisst nach einer Rückgabe', "Seit {$missing->loan->number}; gesperrt für Buchungen, auf der Buchung „Wieder da“.");
         }
@@ -573,7 +569,7 @@ class LoansDemo implements DemoPart
     private function pastItems(bool $withBox): array
     {
         $items = [];
-        if ($withBox && ($box = $this->demo->take('box'))) {
+        if ($withBox && ($box = $this->takeBox())) {
             $items[] = $box;
         }
         $lendable = $this->demo->tagged('lendable');
@@ -607,7 +603,7 @@ class LoansDemo implements DemoPart
             $bulk = $bulks[$this->demo->int(0, count($bulks) - 1)];
             $items[] = [$bulk, max(1, intdiv($bulk->refresh()->quantity, 8))];
         }
-        if ($this->demo->chance(0.15) && ($box = $this->demo->take('box'))) {
+        if ($this->demo->chance(0.15) && ($box = $this->takeBox())) {
             $items[] = $box;
         }
 
@@ -615,12 +611,30 @@ class LoansDemo implements DemoPart
     }
 
     /**
+     * The next box that is not on the test sheet yet.
+     */
+    private function takeBox(): ?Item
+    {
+        // boxes on the test sheet keep the state their label describes
+        $onSheet = array_column($this->demo->labels(), 'code');
+        while ($box = $this->demo->take('box')) {
+            if (! in_array($box->number, $onSheet, true)) {
+                return $box;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The next single piece nobody holds that can still be lent.
      */
     private function takeLendable(): ?Item
     {
+        // items on the test sheet keep the state their label describes
+        $onSheet = array_column($this->demo->labels(), 'code');
         while ($item = $this->demo->take('lendable')) {
-            if ($this->isLendable($item->refresh())) {
+            if (! in_array($item->number, $onSheet, true) && $this->isLendable($item->refresh())) {
                 return $item;
             }
         }

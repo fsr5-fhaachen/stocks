@@ -2,12 +2,12 @@
 
 namespace Modules\Loans\Tests;
 
+use Modules\Events\Models\Event;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
-use Modules\Loans\Models\Event;
 
 /**
- * Contacts, councils and events.
+ * Contacts, councils and the loans of events.
  */
 class ContactsTest extends LoansTestCase
 {
@@ -62,19 +62,42 @@ class ContactsTest extends LoansTestCase
 
     public function test_events_bracket_loans_and_suggest_their_time(): void
     {
-        $user = $this->userWithPermissions('loans.view', 'loans.manage');
-        $this->actingAs($user)->post('/loans/events', ['name' => 'Sommerfest', 'starts_at' => '2026-12-01 14:00', 'ends_at' => '2026-12-02 02:00', 'place' => 'Wiese'])->assertRedirect();
+        $user = $this->userWithPermissions('loans.view', 'loans.manage', 'events.view', 'events.create');
+        $start = now()->addDays(3)->setTime(14, 0);
+        $this->actingAs($user)->post('/events', ['name' => 'Sommerfest', 'starts_at' => $start->format('Y-m-d H:i'), 'ends_at' => $start->copy()->addHours(12)->format('Y-m-d H:i'), 'place' => 'Wiese'])->assertRedirect();
         $event = Event::firstOrFail();
+        $contact = $this->contact();
+        $this->actingAs($user)->putJson("/loans/events/{$event->id}/borrower", ['contact_id' => $contact->id])->assertOk();
 
+        // times, suggested borrower and the responsible member of the event go into a new loan
         $this->actingAs($user)->get("/loans/create?event={$event->id}")
-            ->assertInertia(fn ($page) => $page->where('loan.event_id', $event->id)->where('loan.pickup_at', '2026-12-01T14:00'));
+            ->assertInertia(fn ($page) => $page->where('loan.event_id', $event->id)->where('loan.pickup_at', $start->format('Y-m-d\\TH:i'))
+                ->where('loan.responsible.id', $contact->id)->where('loan.responsible_user_id', $user->id));
 
         $loan = $this->draft([$this->item(['name' => 'Bierbank'])], data: ['event_id' => $event->id]);
-        $this->actingAs($user)->get("/loans/events/{$event->id}")->assertOk()
-            ->assertInertia(fn ($page) => $page->where('loans.0.id', $loan->id)->where('materials.0.name', 'Bierbank'));
-        $this->actingAs($user)->delete("/loans/events/{$event->id}")->assertSessionHasErrors('event');
-        // free members see events, but do not change them
-        $this->actingAs($this->userWithPermissions('loans.view'))->get('/loans/events')->assertOk();
-        $this->actingAs($this->userWithPermissions('loans.view'))->post('/loans/events', ['name' => 'X'])->assertForbidden();
+        $this->actingAs($user)->getJson("/loans/events/{$event->id}/material")->assertOk()
+            ->assertJsonPath('loans.0.id', $loan->id)->assertJsonPath('materials.0.name', 'Bierbank')->assertJsonPath('borrower.id', $contact->id);
+        $this->actingAs($user)->get("/events/{$event->id}")
+            ->assertInertia(fn ($page) => $page->where('facts.0.label', 'Material')->where('facts.0.text', '1 Buchung')->where('event.delete_blocked', 'Die Veranstaltung hat Buchungen und bleibt gespeichert.'));
+        $this->actingAs($user)->get('/events')->assertInertia(fn ($page) => $page->where('events.0.badges.0.text', '1 Buchung'));
+        $this->actingAs($user)->delete("/events/{$event->id}")->assertSessionHasErrors('event');
+        $this->assertModelExists($event);
+
+        // free members see the material, but do not change the suggestion
+        $free = $this->userWithPermissions('loans.view', 'events.view');
+        $this->actingAs($free)->getJson("/loans/events/{$event->id}/material")->assertOk()->assertJsonPath('councils', []);
+        $this->actingAs($free)->putJson("/loans/events/{$event->id}/borrower", ['contact_id' => null])->assertForbidden();
+        $this->actingAs($free)->post('/events', ['name' => 'X'])->assertForbidden();
+    }
+
+    public function test_the_old_addresses_of_events_lead_to_the_event_module(): void
+    {
+        $user = $this->userWithPermissions('loans.view', 'events.view');
+        $event = Event::forceCreate(['name' => 'Grillfest', 'starts_at' => now(), 'ends_at' => now()->addHours(5)]);
+
+        $this->actingAs($user)->get('/loans/events')->assertRedirect('/events')->assertStatus(301);
+        $this->actingAs($user)->get("/loans/events/{$event->id}")->assertRedirect("/events/{$event->id}")->assertStatus(301);
+        $this->actingAs($user)->get("/events/{$event->id}/material")->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Events::Events/Show', false)->where('tab', 'material')->where('tabs.2.component', 'Loans::EventTab'));
     }
 }

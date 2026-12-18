@@ -11,12 +11,14 @@ use App\Support\Demo\TestSheet;
 use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Modules\Events\Models\Event;
+use Modules\Events\Models\Shift;
+use Modules\Events\Models\ShiftPlan;
 use Modules\Loans\Actions\IssueLoan;
 use Modules\Loans\Actions\StowItem;
 use Modules\Loans\Enums\LoanKind;
 use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Models\Contact;
-use Modules\Loans\Models\Event;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanBoxCheck;
 use Modules\Loans\Models\LoanExtensionRequest;
@@ -43,6 +45,18 @@ class DemoTest extends LoansTestCase
         $this->assertTrue(Loan::whereNotNull('archived_at')->exists(), 'archiviert');
         $this->assertTrue(Loan::whereNull('responsible_contact_id')->whereNotNull('responsible_name')->exists(), 'Kontakt gelöscht');
         $this->assertSame(12, Event::count());
+        // shift plans of the event module (same run, it takes seconds)
+        $this->assertSame(4, ShiftPlan::count());
+        // the signup of the future event: link open, helpers in every state
+        $signup = ShiftPlan::where('link_enabled', true)->sole();
+        $this->assertSame(18, $signup->helpers()->count());
+        $this->assertTrue($signup->helpers()->whereNotNull('preferences_saved_at')->exists(), 'fertig');
+        $this->assertTrue($signup->helpers()->whereNotNull('availability_saved_at')->whereNull('preferences_saved_at')->exists(), 'nur Zeiten');
+        $this->assertTrue($signup->helpers()->whereNull('availability_saved_at')->exists(), 'nur Name');
+        $this->assertTrue($signup->helpers()->whereNotNull('added_by')->whereNull('email')->exists(), 'nachgetragen');
+        $this->assertTrue(Shift::where('is_floater', true)->exists(), 'Springer');
+        $this->assertTrue(Shift::where('optional_capacity', '>', 0)->exists(), 'Verstärkung');
+        $this->assertTrue(Shift::where('name', 'Grill')->whereRaw('(ends_minute - starts_minute) % 30 != 0')->exists(), 'endet mitten im Raster');
         // the public page (module "catalog", after the loans) adds drafts from accepted requests
         $this->assertSame(120, Loan::whereNotIn('id', DB::table('catalog_requests')->whereNotNull('loan_id')->select('loan_id'))->count());
         foreach (LoanStatus::cases() as $status) {
@@ -74,8 +88,11 @@ class DemoTest extends LoansTestCase
         // the full test sheet: 24 codes that exist in the data
         $labels = app(Settings::class)->get('demo.labels');
 
-        $this->assertCount(TestSheet::LABELS, $labels);
-        $this->assertCount(TestSheet::LABELS, array_unique(array_column($labels, 'code')));
+        $this->assertCount(TestSheet::LABELS, $labels, 'Auf dem Blatt: '.implode(', ', array_column($labels, 'purpose')));
+        $codes = array_column($labels, 'code');
+        $twice = array_keys(array_filter(array_count_values($codes), fn (int $count) => $count > 1));
+        $this->assertCount(TestSheet::LABELS, array_unique($codes), 'Doppelt: '.implode(', ', array_map(
+            fn (string $code) => $code.' ('.implode(' / ', array_column(array_filter($labels, fn (array $label) => $label['code'] === $code), 'purpose')).')', $twice)));
         foreach ($labels as $label) {
             if ($label['purpose'] === 'Unbekannte Nummer') {
                 continue;

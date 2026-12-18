@@ -1,13 +1,13 @@
 {
   "key": "loans",
   "name": "Verleih",
-  "description": "Buchungen mit Kontakten, Veranstaltungen, Kalender, Ausgabe und Rückgabe per Scan, Leihvertrag mit Unterschrift.",
+  "description": "Buchungen mit Kontakten, Material für Veranstaltungen, Kalender, Ausgabe und Rückgabe per Scan, Leihvertrag mit Unterschrift.",
   "version": "0.1.0",
   "provider": "Modules\\Loans\\LoansServiceProvider",
-  "requires": [],
+  "requires": ["events"],
   "permissions": {
-    "loans.view": "Buchungen, Kalender und Veranstaltungen ansehen",
-    "loans.manage": "Buchungen, Kontakte und Veranstaltungen anlegen und ändern",
+    "loans.view": "Buchungen, Kalender und Material der Veranstaltungen ansehen",
+    "loans.manage": "Buchungen und Kontakte anlegen und ändern",
     "loans.issue": "Ausgeben, zurücknehmen, prüfen und einräumen",
     "loans.cancel": "Buchungen stornieren und Mängel abschließen",
     "loans.settings": "Leihvertrag, Fachschaftsräte, Fachschaften und Puffer einstellen",

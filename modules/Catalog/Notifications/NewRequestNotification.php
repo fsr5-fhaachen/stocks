@@ -3,9 +3,9 @@
 namespace Modules\Catalog\Notifications;
 
 use App\Notifications\StocksNotification;
+use App\Support\Notifications\MailText;
 use App\Support\Notifications\NotificationMessage;
 use Modules\Catalog\Models\CatalogRequest;
-use Modules\Catalog\Support\MailText;
 
 /**
  * Members with "catalog.requests": a guest confirmed a request (event "catalog.request_new",

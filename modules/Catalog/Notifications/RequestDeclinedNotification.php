@@ -3,9 +3,9 @@
 namespace Modules\Catalog\Notifications;
 
 use App\Notifications\StocksNotification;
+use App\Support\Notifications\MailText;
 use App\Support\Notifications\NotificationMessage;
 use Modules\Catalog\Models\CatalogRequest;
-use Modules\Catalog\Support\MailText;
 
 /**
  * Mail to the guest when a request was declined, with the reason if there is one. Accepting needs

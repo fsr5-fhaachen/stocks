@@ -2,6 +2,61 @@
 
 Warum Stocks so gebaut ist, wie es gebaut ist. Neue Einträge oben; jeder Eintrag mit Datum, Entscheidung, Grund und verworfener Alternative.
 
+## 2026-12-20 · Darstellung des Moduls Veranstaltungen in allen Größen
+
+Durchgang durch alle Seiten des Moduls (Handy 390 px, Tablet 820 px, PC 1440 px, hell und dunkel), auf Maurices Hinweis vom 17.12.
+
+- **„Wie letztes Mal“ als Suchfeld mit Vorschlägen** (Maurice 17.12.): Ohne Eingabe stehen Pläne gleichnamiger Veranstaltungen oben, dann die neuesten, zusammen höchstens 8; Tippen sucht serverseitig in allen Plänen mit Schichten (`GET /events/{id}/plan/earlier?q=`, höchstens 20). Neuer Kern-Baustein `UiSearchSelect` (Headless UI Combobox, kein neues Paket); die Liste steht im Fluss der Seite statt schwebend, weil `UiModal` Überstehendes abschneidet. Verworfen: nur die letzten 10 ohne Suche, alte Pläne wären unerreichbar.
+- **Zeitfenster je Tag als eigene Zeile**: Tag und „Ende am Folgetag“ oben, Von und Bis nebeneinander darunter. Vorher verschob die Checkbox unter „Bis“ die Felder gegeneinander, auf dem Handy ragte „Bis“ aus dem Fenster.
+- **Knöpfe der Helfenden unter Name und Angaben**: Neben sechs Knöpfen blieb für den Namen auf Tablet und PC nur eine schmale Spalte.
+- **Kalender**: Spaltenkopf mit Namen über die volle Breite, Ort und Knöpfe in der zweiten Zeile. Kurze Blöcke zeigen nur so viele Zeilen, wie hineinpassen (`UiTimeGrid` gibt `lines` an den Slot), bei einer Zeile Name und Zeit nebeneinander; Personen vor dem Ort, weil sie für die Planung wichtiger sind.
+- **„Ende am Folgetag“ als eigene Checkbox mit Erklärung** unter Von und Bis (Schicht anlegen, Mehrere anlegen), damit beide Felder auf einer Höhe stehen; die Zähler (Länge, Personen, Verstärkung) brechen um statt abgeschnitten zu werden.
+- **Vorschau von „Mehrere anlegen“** (Maurice 18.12.): gleich breite Kacheln ohne Zusammenfassungszeile; Schichten ab Mitternacht unter „Folgetag“ statt „(+1)“ an jeder Zeit; ein Hinweis, wenn ein gewählter Tag die Zeit nicht fasst (der Server lehnt das ab).
+- **Schichtplan als PDF wie der Kalender** (Maurice 18.12.: ein Tag passt auf eine Seite in der Höhe, Umbruch in die Breite): Zeitfenster auf die Höhe skaliert statt einer Zeile je Raster; zu viele Spalten auf weitere Seiten, gleichmäßig verteilt, Zeitspalte auf jeder Seite. Verworfen: Tabelle mit einer Zeile je Raster, sie lief bei langen Tagen über mehrere Seiten nach unten.
+- **Reiterleiste ohne senkrechten Scrollbalken** (`UiTabs`): Der Rand der Reiter ragte 1 px heraus, Windows zeigte dafür einen Balken.
+- **Pflichtfeld Fachbereich sichtbar**: `UiSelect` kann jetzt `required` (Stern wie `UiInput`).
+- **Fenster im Dev-Server**: Ein HTML-Kommentar direkt in `TransitionRoot as="template"` (Modal.vue) wurde mit `npm run dev` zum zweiten Kind, Headless UI brach ab, kein Fenster ging auf. Der Build entfernt Kommentare, deshalb lief es auf dev.stocks und live.
+
+## 2026-12-20 · Anmeldung zum Schichtplan (Schritt 3 von 4)
+
+- **Zwei Links ohne Konto**: ein Anmeldelink je Plan und ein persönlicher Link je Person, beide mit Schlüsseln aus `APP_KEY` und einer Version (nicht gespeichert, wie die Verleihseite). Verworfen: Codes oder Passwörter (mehr Hürde, kein Gewinn bei Schichten).
+- **Der Anmeldelink ist zu, bis die Orga ihn öffnet**, damit ein halbfertiger Plan keine Anmeldungen bekommt.
+- **Gleiche Namen sind nicht erlaubt** (F18), mit eindeutigem Index auf dem normalisierten Namen. Die Meldung verrät, dass der Name schon da ist; das nehmen wir in Kauf, weil die Antwort F18 genau diese Meldung will.
+- **E-Mail Pflicht, ohne Bestätigung der Adresse** (F22): Die Mail enthält nur den Link der eigenen Anmeldung und schaltet nichts frei; höchstens 3 Personen je Postfach und Plan. Mail 1 nennt den eingegebenen Namen nicht.
+- **Fachbereich als eigene Liste** in den Einstellungen (F16), nicht die Fachschaften des Verleihs; Vorgabe die zehn Fachbereiche der FH Aachen und „Anderer / extern“.
+- **„Mitschichtler zeigen“ jederzeit änderbar, Vorgabe an** (F8). Verworfen (Konzept): nur bis zur ersten Anmeldung änderbar.
+- **Zeiten und Wünsche für eine Person** ändert die Orga über deren persönlichen Link („Angaben öffnen“): angemeldete Mitglieder mit Recht am Plan dürfen dort auch nach dem Anmeldeschluss speichern. Verworfen: eigene Formulare im Reiter (doppelter Code).
+- **Liste der Helfenden ohne `UiTable`**: der Reiter lädt seine Daten als JSON wie der Schichtplan und sucht im Browser (höchstens 500 Personen je Plan). `UiTable` braucht eine eigene Inertia-Seite.
+- **Spamschutz und Mail-Text in den Kern gezogen** (`App\Support\SpamGuard`, `App\Support\Notifications\MailText`), damit Katalog und Veranstaltungen dieselben Regeln nutzen.
+- **Löschen alter Helferdaten auch bei ausgeschaltetem Modul** (`events:prune`), weil Löschfristen nicht am Schalter hängen.
+- **Demo**: „Tag der offenen Tür“ hat einen Plan mit offenem Anmeldelink und 18 Helfenden in allen Ständen. Weil die Demo einen gemeinsamen Zufallsstrom hat, ändern sich danach Werte des Testetiketten-Blatts.
+
+## 2026-12-19 · Schichtplan-Editor (Schritt 2 von 4)
+
+- **Zeiten als Wanduhrzeit**: Tag plus Minuten seit Mitternacht (1560 = 02:00 am Folgetag), nicht als Zeitpunkt. So bleibt „bis 02:00“ eindeutig, und Nächte der Zeitumstellung rechnen richtig (`ShiftPlanDay::at()` setzt die Uhrzeit, statt Minuten zu addieren). Uhrzeiten, die es im März nicht gibt, lehnt der Server ab.
+- **Raster ist nur Zeichnung**: gespeichert wird jede 5-Minuten-Zeit, so geht „Bierausschank bis 13:30“ bei 45 Minuten. Der Kalender schraffiert den Rest des Slots.
+- **Recht `events.shifts.manage`** (F4) zusätzlich; das Orga-Team (mit `events.create`) darf den Plan der eigenen Veranstaltung auch ohne. `events.manage` allein reicht nicht. Bestehende Rollen mit `events.manage` bekommen es beim Update.
+- **Änderungen im Kalender werden sofort gespeichert**, mit „Rückgängig“ für 6 Sekunden; das Fenster speichert erst mit „Speichern“.
+- **Spalten umsortieren mit Pfeilen** im Spaltenkopf statt Ziehen der Köpfe (Konzept 6.2). Grund: weniger Fehlgriffe neben dem Ziehen der Schichten; Ziehen kann später dazukommen.
+- **Der Reiter lädt seine Daten als JSON** wie die Reiter anderer Module; jede Änderung antwortet mit dem ganzen Plan.
+- **Plan mitverschieben** (Konzept R2 Punkt 11) kommt nicht in diesem Schritt: Wird die Veranstaltung verschoben, passt man die Tage über „Plan einstellen“ an.
+
+## 2026-12-18 · Modul Veranstaltungen: aus dem Verleih herausgelöst (Schritt 1 von 4)
+
+Maurice (17.12.): Veranstaltungen sollen ein eigenes Modul werden, in dem man sie plant (später mit Schichtplan); Eigenbedarf gehört dazu. Konzept, Entwurf und zwei Reviews liegen in den Projektdateien (`ideen/veranstaltungen-schichtplan.md`, `reviews/review-veranstaltungen-schichtplan-*.md`). Umsetzung in vier PRs; dieser ist der erste.
+
+- **Eigenes Modul `events`, das nichts braucht; der Verleih braucht es** (`"requires": ["events"]`). So kennt das Modell `Modules\Events\Models\Event` keine Buchungen; der Verleih hängt Beziehungen (`resolveRelationUsing`), den Reiter „Material“, Abzeichen, Angaben und die Löschsperre über `EventExtensions` an. Verworfen: Veranstaltungen braucht Verleih (dann gäbe es keine Veranstaltungen ohne Verleih und der Schichtplan hinge am Verleih).
+- **Die Tabelle `events` bleibt** (Migration des Verleihs). Neu sind `responsible_user_id` (verantwortliches Mitglied), `created_by` und `event_organizers` (Orga-Team). Der bisherige verantwortliche Kontakt bleibt in `responsible_contact_id` als vorgeschlagene ausleihende Person für neue Buchungen; das ist eine Sache des Verleihs. Verworfen: Daten in eine neue Tabelle kopieren (bricht Fremdschlüssel von `loans.event_id`).
+- **Übernahme beim Update** (`EventTakeover`): Ist der Verleih an, geht das Modul an; `loans.view` gibt `events.view`, `loans.manage` gibt `events.create` und `events.manage`; Protokolleinträge wechseln den Klassennamen (es gibt keine Morph-Map). Alte Adressen `/loans/events…` leiten dauerhaft um.
+- **Rechte:** `events.view`, `events.create` (anlegen, eigene ändern: angelegt, verantwortlich oder Orga-Team), `events.manage` (alle). Freies Mitglied sieht, FSR-Mitglied und Vorstand dürfen alles.
+- **Eigener Menübereich „Veranstaltungen“** (F12, `Navigation::SECTIONS`).
+- **Eigenbedarf ohne Veranstaltung bleibt erlaubt** (F2). Verworfen: Pflicht-Veranstaltung beim Eigenbedarf (Vorschlag im Konzept).
+- **„Buchung dazu“ wählt das verantwortliche Mitglied der Veranstaltung vor** (F3), dazu wie bisher Zeitraum und die vorgeschlagene ausleihende Person.
+- **Einrichtung schaltet Abhängigkeiten mit ein**, auch über mehrere Stufen (Öffentliche Seite → Verleih → Veranstaltungen); vorher nur die gewählten Module.
+- **Neue Kern-Komponente `UiTabs`**: Reiter als Links mit eigener Adresse, damit ein Reiter verlinkbar ist und das Neuladen ihn behält.
+
+Antworten von Maurice am 17.12. (gelten für die nächsten Schritte, alle im Konzept oben): F1 ja; F4 eigenes Recht für den Schichtplan; F5 ein Schichtplan je Veranstaltung; F6 wie im Entwurf; F8 Mitschichtler zeigen ist eine Einstellung, Vorgabe an; F9 „Will gar nicht“ nur von Hand mit Warnung; F10 keine Pause zwischen Schichten; F11 90 Tage; F13 „Wie letztes Mal“ schon in der ersten Fassung; F14 gleiches Icon; F15 `/schichten/…`; F16 Suche in Helfendenliste und Auswahl, Pflichtfeld Fachbereich bei der Anmeldung (nicht Fachschaftsrat); F17 höchstens n Schichten je Person und Tag bei der Auslosung, Vorgabe 3; F18 gleiche Namen nicht erlaubt; F19 Nachmelden nach dem Veröffentlichen bleibt möglich, automatisch eingeteilt wenn es passt, sonst von Hand; F20 Verstärkung wird zuletzt ausgelost; F21 eigene Springerschicht; F22 E-Mail Pflicht, Mails nur bei der Anmeldung (Link) und beim Veröffentlichen; Link erneut senden nur durch die Orga im Reiter „Helfende“.
+
 ## 2026-12-02 · Home-Bildschirm-App startet auf der Startseite
 
 Maurice: Fügt man Stocks zum Home-Bildschirm hinzu, landet man beim Start im Login statt auf der Startseite. Ursache: Das Manifest startete auf `/dashboard`, das nur Angemeldete sehen; Gäste kamen deshalb immer zur Anmeldung. Jetzt ist `start_url` `/` (Wunsch von Maurice): Angemeldete kommen wie bisher zum Dashboard, Gäste zur öffentlichen Startseite (ohne Katalog zur Anmeldung). Die `id` bleibt `/dashboard`, damit schon installierte Apps dieselbe App bleiben. Auf dem iPhone gilt die neue Startadresse erst, wenn man die App neu zum Home-Bildschirm hinzufügt (iOS liest das Manifest nur beim Hinzufügen). Der Kiosk hat ein eigenes Manifest und bleibt unverändert.

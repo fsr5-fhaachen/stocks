@@ -2,10 +2,10 @@
 
 namespace Modules\Loans\Tests;
 
+use Modules\Events\Models\Event;
 use Modules\Loans\Actions\CancelLoan;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
-use Modules\Loans\Models\Event;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Support\LoanPage;
 use OwenIt\Auditing\Models\Audit;
@@ -37,7 +37,7 @@ class DeleteContactTest extends LoansTestCase
         $loan = $this->closed();
         $contact = $loan->responsible;
         $contact->update(['phone' => '0241 999']);
-        $event = Event::create(['name' => 'Sommerfest', 'starts_at' => now(), 'ends_at' => now()->addDay(), 'responsible_contact_id' => $contact->id]);
+        $event = Event::forceCreate(['name' => 'Sommerfest', 'starts_at' => now(), 'ends_at' => now()->addDay(), 'responsible_contact_id' => $contact->id]);
         $loan->pushSubscriptions()->create(['endpoint' => 'https://fcm.googleapis.com/fcm/send/abc']);
 
         $this->actingAs($this->deleter())->delete("/loans/contacts/{$contact->id}")->assertRedirect('/loans/contacts');
@@ -56,7 +56,7 @@ class DeleteContactTest extends LoansTestCase
             ->where('loan.responsible', ['id' => null, 'name' => 'Erika Muster'])->where('loan.borrower', ['id' => null, 'name' => 'Erika Muster']));
         $this->actingAs($admin)->get('/loans')->assertInertia(fn ($page) => $page->where('loans.data.0.responsible', 'Erika Muster'));
         $this->actingAs($admin)->get('/loans?search=Erika')->assertInertia(fn ($page) => $page->has('loans.data', 1));
-        $this->actingAs($admin)->get("/loans/events/{$event->id}")->assertInertia(fn ($page) => $page->where('event.responsible.name', 'Erika Muster')->where('event.responsible_name', 'Erika Muster'));
+        $this->actingAs($admin)->getJson("/loans/events/{$event->id}/material")->assertJsonPath('borrower', ['id' => null, 'name' => 'Erika Muster']);
         auth()->logout();
         $this->get(LoanPage::url($loan))->assertOk()->assertInertia(fn ($page) => $page->where('contacts.responsible.name', 'Erika Muster')->where('contacts.responsible.phone', null));
 

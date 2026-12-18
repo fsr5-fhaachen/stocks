@@ -86,4 +86,16 @@ class SetupTest extends TestCase
         $this->assertDatabaseHas('modules', ['key' => 'example', 'active' => true]);
         $this->get('/login')->assertOk();
     }
+
+    public function test_switching_on_a_module_switches_on_what_it_requires(): void
+    {
+        $arguments = ['--name' => 'FSR 9', '--admin-email' => 'cli@example.com', '--admin-password' => 'a very long password', '--module' => ['catalog', 'unknown']];
+
+        $this->artisan('stocks:install', $arguments)->assertSuccessful();
+
+        // catalog needs loans, loans needs events
+        foreach (['catalog', 'loans', 'events'] as $key) {
+            $this->assertDatabaseHas('modules', ['key' => $key, 'active' => true]);
+        }
+    }
 }

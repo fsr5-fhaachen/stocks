@@ -1,6 +1,6 @@
 # Verleih
 
-Das Modul `modules/Loans` (Schlüssel `loans`) verwaltet, wer was von wann bis wann leiht: Kontakte, Veranstaltungen, Buchungen mit Verfügbarkeit, Kalender, Ausgabe und Rückgabe per Scan mit Leihvertrag und Unterschrift. Im Code heißt die Buchung `Loan`. Ausgabe und Rückgabe laufen am PC und Handy und mit dem Modul Kiosk auch am Tablet ([KIOSK.md](KIOSK.md#verleih-am-kiosk)); seit Phase 5 gibt es die Verleihseite für Entleiher mit Chat und die Nachrichten per E-Mail und Push.
+Das Modul `modules/Loans` (Schlüssel `loans`) verwaltet, wer was von wann bis wann leiht: Kontakte, Buchungen mit Verfügbarkeit, Kalender, Ausgabe und Rückgabe per Scan mit Leihvertrag und Unterschrift. Im Code heißt die Buchung `Loan`. Ausgabe und Rückgabe laufen am PC und Handy und mit dem Modul Kiosk auch am Tablet ([KIOSK.md](KIOSK.md#verleih-am-kiosk)); seit Phase 5 gibt es die Verleihseite für Entleiher mit Chat und die Nachrichten per E-Mail und Push.
 
 ## Inhalt
 
@@ -53,7 +53,7 @@ Den Status ändern nur die Actions in `modules/Loans/Actions`. Entwürfe lassen 
 
 **Fachschaftsrat** (`councils`, seit Phase 6 so benannt): Nummer, Name, aktiv. Die Migration legt FSR 1 bis FSR 10 an. **Fachschaft** (`faculties`, seit Phase 6): Name, Fachschaftsrat, aktiv; ein Fachschaftsrat hat mehrere Fachschaften (z. B. FSR 5: Elektrotechnik, Medizintechnik). Beide gepflegt unter Verleih › Fachschaften (`loans.settings`, `ContactSettingsController`); mit Kontakten oder Fachschaften lässt sich ein Eintrag nur ausschalten, nicht löschen. Ein Kontakt hat eine Fachschaft (dann gilt ihr Fachschaftsrat, `Contact` setzt `council_id` beim Speichern), nur einen Fachschaftsrat oder ist privat; verschiebt man eine Fachschaft zu einem anderen Rat, ziehen ihre Kontakte mit. Listen zeigen „Fachschaft (FSR x)“ (`Contact::affiliation()`), Vertrag und Dokumente weiter den Fachschaftsrat. Ist keiner aktiv, bleibt nur „privat“. Die öffentliche Seite fragt die Fachschaft ab ([CATALOG.md](CATALOG.md#anfrage)).
 
-**Veranstaltung** (`events`): Name, Zeitraum, Ort, Verantwortlicher, Notiz. Nur eine Klammer: Ihre Seite zeigt die Buchungen und eine gemeinsame Materialliste; „Buchung dazu“ übernimmt Zeitraum und Verantwortlichen als Vorschlag.
+**Veranstaltung**: seit 18.12.2026 im eigenen Modul Veranstaltungen ([EVENTS.md](EVENTS.md)); der Verleih braucht es. Er hängt an jede Veranstaltung den Reiter „Material“ mit den Buchungen, der gemeinsamen Materialliste und der vorgeschlagenen ausleihenden Person; „Buchung dazu“ übernimmt Zeitraum, diese Person und das verantwortliche Mitglied der Veranstaltung (für Eigenbedarf) als Vorschlag. Eigenbedarf ohne Veranstaltung bleibt erlaubt.
 
 ## Buchungen und Positionen
 
@@ -284,8 +284,8 @@ Dazu die Liste der Fachschaften und eine Vorschau des Vertrags mit Beispielwerte
 
 | Recht | Erlaubt | Freies Mitglied | FSR-Mitglied | Vorstand | Admin |
 |---|---|---|---|---|---|
-| `loans.view` | Buchungen, Kalender, Veranstaltungen, Reiter am Gegenstand | ja | ja | ja | ja |
-| `loans.manage` | Buchungen anlegen, ändern, bestätigen, verlängern, Pack-PIN; Kontakte; Veranstaltungen ändern; Kontaktdaten sehen; Chat, Verleihseite sperren und neu ausstellen, Verlängerungsanfragen, „Erinnerung senden“, Benachrichtigungen des Verleihs im Profil | – | ja | ja | ja |
+| `loans.view` | Buchungen, Kalender, Reiter am Gegenstand, Reiter „Material“ an der Veranstaltung | ja | ja | ja | ja |
+| `loans.manage` | Buchungen anlegen, ändern, bestätigen, verlängern, Pack-PIN; Kontakte; vorgeschlagene ausleihende Person einer Veranstaltung; Kontaktdaten sehen; Chat, Verleihseite sperren und neu ausstellen, Verlängerungsanfragen, „Erinnerung senden“, Benachrichtigungen des Verleihs im Profil | – | ja | ja | ja |
 | `loans.issue` | Ausgabe, Rückgabe, Prüfung, Einräumen, Liste „Rückgaben“ | – | ja | ja | ja |
 | `loans.cancel` | Stornieren, Mängel abschließen | – | – | ja | ja |
 | `loans.settings` | Leihvertrag, Verleiher, Puffer, Präfix, Fachschaften | – | – | ja | ja |
@@ -300,7 +300,7 @@ Die Vorgaben stehen unter `start_roles` in `module.json` und gelten bei der Einr
 |---|---|
 | `councils` | `number`, `name`, `is_active` |
 | `contacts` | `name`, `email`, `phone`, `street`, `zip`, `city`, `council_id` (leer = privat), `notes` |
-| `events` | `name`, `starts_at`, `ends_at`, `place`, `responsible_contact_id`, `responsible_name` (Name eines gelöschten Kontakts), `notes` |
+| `events` | gehört seit 18.12.2026 dem Modul Veranstaltungen ([EVENTS.md](EVENTS.md)); der Verleih nutzt daran `responsible_contact_id` (vorgeschlagene ausleihende Person) und `responsible_name` (Name eines gelöschten Kontakts) |
 | `loans` | `number`, `status`, `kind`, `borrower_contact_id`, `responsible_contact_id`, `responsible_user_id`, `issuer_id`, `event_id`, `pickup_at`, `return_at`, `confirmed_at`, `issued_at`, `returned_at`, `inspected_at`, `defects_closed_at`, `defects_note`, `purpose`, `notes`, `pack_pin` (verschlüsselt), `pin_attempts`, `contract_text`, `cancelled_at`, `cancelled_reason`, `created_by` |
 | `loan_items` | `loan_id`, `parent_id` (Zeile einer Box), `item_id`, `quantity` (bei Mengen: wie viele gehen bzw. draußen sind), `condition_at_issue`, `checked_at`/`_by`/`_by_scan` (Ausgabe), `return_checked_at`/`_by`/`_by_scan` (Rückgabe oder Prüfung, noch nicht gebucht), `returned_quantity`, `return_state` (ok, missing, damaged, dirty, incomplete), `return_note`, `issued_at` und `issue_document_id` (mit welcher Materialliste die Zeile ging; leer: Rest), `issue_state` und `issue_note` (Mangel bei der Ausgabe), `returned_at`, `return_document_id`, `inspected_at`, `inspected_by`, `stowed_at`, `missing_item_id` (vermisstes Einzelstück), `missing_quantity` (vermisste Stücke einer Mengenzeile), `missing_resolution` (found, lost), `missing_resolved_at` |
 | `loan_documents` | `loan_id`, `type` (confirmation, contract, list, return_receipt, paper_scan), `snapshot` (JSON), `hash`, `path` (nur Papier-Scan), `created_by` |
@@ -333,7 +333,8 @@ Alle unter `/loans` hinter `auth` und `module:loans`; ausgeschaltet antworten si
 | Kurzinfo (JSON, Fenster am Kiosk) | `/loans/{id}/details` |
 | Dokumente | `/loans/{id}/confirmation.pdf`, `/loans/{id}/documents/{document}` |
 | Kalender | `/loans/calendar`, `/loans/calendar/loans`, `/loans/calendar/timeline`, `/loans/items/{item}`, `/loans/stats` |
-| Kontakte, Veranstaltungen | `/loans/contacts…`, `/loans/events…` |
+| Kontakte | `/loans/contacts…` |
+| Veranstaltung (Reiter „Material“) | `GET /loans/events/{id}/material` (JSON, `loans.view`), `PUT /loans/events/{id}/borrower` (`loans.manage`); `/loans/events` und `/loans/events/{id}` leiten auf `/events…` um |
 | Einstellungen | `/loans/settings`, `/loans/settings/preview.pdf`, `/loans/councils…` |
 | Öffentlich (ohne Anmeldung) | `POST /s/{code}/pack-pin`, `POST /s/{code}/box-check` (Rate Limit `short-links`) |
 | Verleihseite (ohne Anmeldung, `loan.page`) | `/v/{id}/{token}` (`?tab=chat` oder `?tab=material`), `…/poll`, `…/manifest.webmanifest`, `…/documents/{document}`, `POST …/messages`, `…/ticks`, `…/extension`, `…/pin`, `…/push` (auch `DELETE`), `PUT …/notifications`; Rate Limits `loan-page` (60/min je Adresse und Buchung, dazu 600/min je Adresse), `loan-page-messages` (10/min, auch Verlängerung), `loan-page-pin` (5/h), `loan-page-push` (10/h), je Adresse und Buchung, damit Entleiher hinter einer gemeinsamen Adresse (Hochschul-WLAN) sich nicht gegenseitig ausbremsen; im Hintergrund fragt die Seite nicht nach |

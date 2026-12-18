@@ -89,6 +89,7 @@ import {
   faCalculator,
   faBullseye,
   faCubes,
+  faLockOpen,
 } from "@fortawesome/free-solid-svg-icons";
 
 /**
@@ -186,4 +187,5 @@ export default [
   faCalculator,
   faBullseye,
   faCubes,
+  faLockOpen,
 ];

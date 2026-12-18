@@ -9,11 +9,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Events\Models\Event;
 use Modules\Loans\Actions\DeleteContact;
 use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
-use Modules\Loans\Models\Event;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Support\ContactsTable;
 

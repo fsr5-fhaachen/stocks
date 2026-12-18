@@ -1,0 +1,19 @@
+{
+  "key": "events",
+  "name": "Veranstaltungen",
+  "description": "Veranstaltungen planen: Verantwortliche, Orga-Team, Schichtplan, Seite je Veranstaltung mit Reitern anderer Module (z. B. Material aus dem Verleih).",
+  "version": "0.1.0",
+  "provider": "Modules\\Events\\EventsServiceProvider",
+  "requires": [],
+  "permissions": {
+    "events.view": "Veranstaltungen ansehen",
+    "events.create": "Veranstaltungen anlegen und die eigenen (Orga-Team) bearbeiten",
+    "events.manage": "Alle Veranstaltungen bearbeiten und löschen",
+    "events.shifts.manage": "Schichtpläne aller Veranstaltungen bearbeiten (das Orga-Team darf es bei der eigenen auch ohne)"
+  },
+  "start_roles": {
+    "Vorstand": ["events.view", "events.create", "events.manage", "events.shifts.manage"],
+    "FSR-Mitglied": ["events.view", "events.create", "events.manage", "events.shifts.manage"],
+    "Freies Mitglied": ["events.view"]
+  }
+}

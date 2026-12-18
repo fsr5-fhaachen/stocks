@@ -396,7 +396,7 @@
           <div v-if="loan.event">
             <dt class="text-ink-muted">Veranstaltung</dt>
             <dd>
-              <UiLink :href="`/loans/events/${loan.event.id}`">{{
+              <UiLink :href="`/events/${loan.event.id}/material`">{{
                 loan.event.name
               }}</UiLink>
             </dd>

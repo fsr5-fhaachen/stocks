@@ -20,6 +20,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Events\Models\Event;
 use Modules\Loans\Actions\ArchiveLoan;
 use Modules\Loans\Actions\CancelLoan;
 use Modules\Loans\Actions\ChangePositions;
@@ -35,7 +36,6 @@ use Modules\Loans\Enums\LoanStatus;
 use Modules\Loans\Enums\ReturnState;
 use Modules\Loans\Models\Contact;
 use Modules\Loans\Models\Council;
-use Modules\Loans\Models\Event;
 use Modules\Loans\Models\Loan;
 use Modules\Loans\Models\LoanDocument;
 use Modules\Loans\Models\LoanExtensionRequest;
@@ -80,11 +80,12 @@ class LoanController extends Controller
     }
 
     /**
-     * Display the form of a new loan. An event, a day and an item can be given as suggestion.
+     * Display the form of a new loan. An event (times, borrower, responsible member), a day and an
+     * item can be given as suggestion.
      */
     public function create(Request $request): Response
     {
-        $event = Event::with('responsible')->find($request->integer('event'));
+        $event = Event::find($request->integer('event'));
         $day = $request->date('date') ?? now();
 
         return $this->form(null, [
@@ -92,7 +93,9 @@ class LoanController extends Controller
             'event_id' => $event?->id,
             'pickup_at' => ($event?->starts_at ?? $day->copy()->setTime(16, 0))->format('Y-m-d\TH:i'),
             'return_at' => ($event?->ends_at ?? $day->copy()->addDay()->setTime(12, 0))->format('Y-m-d\TH:i'),
-            'responsible' => $event?->responsible?->summary(true),
+            // the suggested borrower of the event and its responsible member (documentation/EVENTS.md)
+            'responsible' => $event?->responsible_contact_id ? Contact::find($event->responsible_contact_id)?->summary(true) : null,
+            'responsible_user_id' => $event?->responsible_user_id,
             'borrower' => null,
             'item_id' => $request->integer('item') ?: null,
         ]);

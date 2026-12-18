@@ -1,8 +1,9 @@
 <template>
   <div>
+    <!-- z-50 of the Dialog: above the bars (z-10), the sidebar (z-20) and the filter sheet (z-40),
+         below the file viewer (z-[60]). No comment inside TransitionRoot: with as="template" it
+         needs exactly one child, and the dev build keeps comments as nodes. -->
     <TransitionRoot as="template" :show="true">
-      <!-- z-50: above the bars (z-10), the sidebar (z-20) and the filter sheet (z-40), below the
-           file viewer (z-[60]) -->
       <Dialog as="div" class="relative z-50" @close="dismiss">
         <TransitionChild
           as="template"

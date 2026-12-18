@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Catalog\Support;
+namespace App\Support\Notifications;
 
 /**
  * Text of guests in mails. Mails are written in Markdown, so a name like

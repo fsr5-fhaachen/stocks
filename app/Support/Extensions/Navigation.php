@@ -25,6 +25,7 @@ class Navigation
         'overview' => 'Übersicht',
         'inventory' => 'Inventar',
         'loans' => 'Verleih',
+        'events' => 'Veranstaltungen',
         'admin' => 'Verwaltung',
     ];
 
