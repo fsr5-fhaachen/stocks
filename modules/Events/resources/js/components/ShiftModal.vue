@@ -55,25 +55,20 @@
           required
           :error="errors.starts_minute"
         />
-        <div>
-          <UiInput
-            v-model="end"
-            label="Bis"
-            type="time"
-            step="300"
-            required
-            :error="errors.ends_minute"
-          />
-          <label class="mt-1 flex items-center gap-1 text-xs text-ink-muted">
-            <input
-              v-model="endNextDay"
-              type="checkbox"
-              class="rounded border-line"
-            />
-            am Folgetag
-          </label>
-        </div>
+        <UiInput
+          v-model="end"
+          label="Bis"
+          type="time"
+          step="300"
+          required
+          :error="errors.ends_minute"
+        />
       </div>
+      <UiCheckbox
+        v-model="endNextDay"
+        label="Ende am Folgetag"
+        description="Für Schichten über Mitternacht, z. B. 22:00 bis 02:00."
+      />
       <div class="grid gap-4 sm:grid-cols-2">
         <UiStepper
           v-model="form.capacity"

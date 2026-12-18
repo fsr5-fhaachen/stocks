@@ -32,7 +32,7 @@
       <p v-if="errors.day_ids" class="text-sm text-red-600">
         {{ errors.day_ids }}
       </p>
-      <div class="grid gap-4 sm:grid-cols-3">
+      <div class="grid grid-cols-2 gap-4">
         <UiInput
           v-model="start"
           label="Von"
@@ -41,24 +41,21 @@
           required
           :error="errors.starts_minute"
         />
-        <div>
-          <UiInput
-            v-model="end"
-            label="Bis"
-            type="time"
-            step="300"
-            required
-            :error="errors.ends_minute"
-          />
-          <label class="mt-1 flex items-center gap-1 text-xs text-ink-muted">
-            <input
-              v-model="endNextDay"
-              type="checkbox"
-              class="rounded border-line"
-            />
-            am Folgetag
-          </label>
-        </div>
+        <UiInput
+          v-model="end"
+          label="Bis"
+          type="time"
+          step="300"
+          required
+          :error="errors.ends_minute"
+        />
+      </div>
+      <UiCheckbox
+        v-model="endNextDay"
+        label="Ende am Folgetag"
+        description="Für Schichten über Mitternacht, z. B. 22:00 bis 02:00."
+      />
+      <div class="flex flex-wrap gap-x-6 gap-y-4">
         <UiStepper
           v-model="length"
           label="Länge je Schicht"
@@ -68,8 +65,6 @@
           :step="5"
           :error="errors.length"
         />
-      </div>
-      <div class="grid gap-4 sm:grid-cols-2">
         <UiStepper
           v-model="form.capacity"
           label="Personen"

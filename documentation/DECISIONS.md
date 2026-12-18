@@ -10,6 +10,7 @@ Durchgang durch alle Seiten des Moduls (Handy 390 px, Tablet 820 px, PC 1440 px,
 - **Zeitfenster je Tag als eigene Zeile**: Tag und „Ende am Folgetag“ oben, Von und Bis nebeneinander darunter. Vorher verschob die Checkbox unter „Bis“ die Felder gegeneinander, auf dem Handy ragte „Bis“ aus dem Fenster.
 - **Knöpfe der Helfenden unter Name und Angaben**: Neben sechs Knöpfen blieb für den Namen auf Tablet und PC nur eine schmale Spalte.
 - **Kalender**: Spaltenkopf mit Namen über die volle Breite, Ort und Knöpfe in der zweiten Zeile. Kurze Blöcke zeigen nur so viele Zeilen, wie hineinpassen (`UiTimeGrid` gibt `lines` an den Slot), bei einer Zeile Name und Zeit nebeneinander; Personen vor dem Ort, weil sie für die Planung wichtiger sind.
+- **„Ende am Folgetag“ als eigene Checkbox mit Erklärung** unter Von und Bis (Schicht anlegen, Mehrere anlegen), damit beide Felder auf einer Höhe stehen; die Zähler (Länge, Personen, Verstärkung) brechen um statt abgeschnitten zu werden.
 - **Reiterleiste ohne senkrechten Scrollbalken** (`UiTabs`): Der Rand der Reiter ragte 1 px heraus, Windows zeigte dafür einen Balken.
 - **Pflichtfeld Fachbereich sichtbar**: `UiSelect` kann jetzt `required` (Stern wie `UiInput`).
 - **Fenster im Dev-Server**: Ein HTML-Kommentar direkt in `TransitionRoot as="template"` (Modal.vue) wurde mit `npm run dev` zum zweiten Kind, Headless UI brach ab, kein Fenster ging auf. Der Build entfernt Kommentare, deshalb lief es auf dev.stocks und live.
