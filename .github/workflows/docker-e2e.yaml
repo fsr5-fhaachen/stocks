@@ -43,7 +43,7 @@ jobs:
           MAIL_MAILER=log
           EOF
       - name: Run Image
-        uses: isbang/compose-action@v3.2.1
+        uses: isbang/compose-action@v3.2.2
         with:
           compose-file: "docker-compose.yaml"
           down-flags: "--volumes"
