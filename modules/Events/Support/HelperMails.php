@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Events\Models\ShiftHelper;
 use Modules\Events\Notifications\HelperLinkNotification;
+use Modules\Events\Notifications\HelperShiftsNotification;
 
 /**
  * Mails to helpers: only the personal link (after the signup and by the organizers) and later the
@@ -46,6 +47,20 @@ class HelperMails
             RateLimiter::hit($key, 3600);
         }
         Notification::route('mail', $helper->email)->notify((new HelperLinkNotification($helper))->afterCommit());
+
+        return true;
+    }
+
+    /**
+     * Send the own shifts once (mail 2): at publishing, or when somebody is assigned afterwards.
+     */
+    public function sendShifts(ShiftHelper $helper): bool
+    {
+        if (! $this->canSend() || blank($helper->email) || $helper->published_mail_at !== null) {
+            return false;
+        }
+        $helper->forceFill(['published_mail_at' => now()])->save();
+        Notification::route('mail', $helper->email)->notify((new HelperShiftsNotification($helper))->afterCommit());
 
         return true;
     }

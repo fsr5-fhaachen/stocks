@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Events\Http\AssignmentController;
 use Modules\Events\Http\EventController;
 use Modules\Events\Http\HelperController;
 use Modules\Events\Http\SettingsController;
@@ -45,6 +46,14 @@ Route::name('events.')->group(function () {
         Route::put('/shifts/{shift}', [ShiftPlanController::class, 'updateShift'])->name('shifts.update');
         Route::patch('/shifts/{shift}/move', [ShiftPlanController::class, 'moveShift'])->name('shifts.move');
         Route::delete('/shifts/{shift}', [ShiftPlanController::class, 'destroyShift'])->name('shifts.destroy');
+        // mode "Einteilen"
+        Route::get('/assignments', [AssignmentController::class, 'show'])->name('assignments');
+        Route::post('/draw', [AssignmentController::class, 'draw'])->name('draw');
+        Route::get('/shifts/{shift}/candidates', [AssignmentController::class, 'candidates'])->name('candidates');
+        Route::post('/shifts/{shift}/assignments', [AssignmentController::class, 'assign'])->name('assign');
+        Route::delete('/assignments/{assignment}', [AssignmentController::class, 'unassign'])->name('unassign')->where('assignment', '[0-9]+');
+        Route::put('/publish', [AssignmentController::class, 'publish'])->name('publish');
+        Route::delete('/publish', [AssignmentController::class, 'withdraw'])->name('withdraw');
     });
 
     // signup link and helpers (policy "manageShifts")

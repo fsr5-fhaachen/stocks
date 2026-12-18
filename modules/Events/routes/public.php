@@ -18,6 +18,7 @@ Route::middleware(NoIndex::class)->group(function () {
             Route::get('/', [HelperPageController::class, 'show'])->name('show');
             Route::get('/zeiten', [HelperPageController::class, 'times'])->name('times');
             Route::get('/wuensche', [HelperPageController::class, 'wishes'])->name('wishes');
+            Route::get('/kalender.ics', [HelperPageController::class, 'calendar'])->name('calendar');
         });
         Route::middleware('throttle:shift-helper-write')->group(function () {
             Route::put('/zeiten', [HelperPageController::class, 'saveTimes'])->name('times.save');

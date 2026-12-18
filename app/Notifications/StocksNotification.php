@@ -81,7 +81,12 @@ abstract class StocksNotification extends Notification implements ShouldQueue
             $mail->action($message->action ?? 'Öffnen', $message->url);
         }
         foreach ($message->attachments as $name => $content) {
-            $mail->attachData($content(), $name, ['mime' => str_ends_with($name, '.pdf') ? 'application/pdf' : 'application/octet-stream']);
+            $mime = match (strtolower(pathinfo($name, PATHINFO_EXTENSION))) {
+                'pdf' => 'application/pdf',
+                'ics' => 'text/calendar',
+                default => 'application/octet-stream',
+            };
+            $mail->attachData($content(), $name, ['mime' => $mime]);
         }
 
         return MailLayout::apply($mail, $this->settingsLink($notifiable));

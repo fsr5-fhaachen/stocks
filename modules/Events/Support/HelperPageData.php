@@ -85,6 +85,48 @@ class HelperPageData
             'availability_saved' => $helper->availability_saved_at !== null,
             'preferences_saved' => $helper->preferences_saved_at !== null,
             'link' => HelperLink::url($helper),
+            ...self::shifts($helper),
+        ];
+    }
+
+    /**
+     * The own shifts once the plan is published: day, time, place, reinforcement, changed since
+     * the assignment, and the co-workers as "Lea S." if the plan shows them (answer F8).
+     *
+     * @return array{published: bool, shifts: list<array<string, mixed>>, calendar: string|null}
+     */
+    public static function shifts(ShiftHelper $helper): array
+    {
+        $plan = $helper->plan;
+        if (! $plan->isPublished()) {
+            return ['published' => false, 'shifts' => [], 'calendar' => null];
+        }
+        $assignments = $helper->assignments()->with(['shift.day', 'shift.assignments.helper'])->get()
+            ->sortBy(fn ($assignment) => $assignment->shift->startsAt())->values();
+
+        return [
+            'published' => true,
+            'calendar' => $assignments->isEmpty() ? null : HelperLink::url($helper, 'kalender.ics'),
+            'shifts' => $assignments->map(function ($assignment) use ($plan, $helper) {
+                $shift = $assignment->shift;
+                $position = $shift->assignments->search(fn ($other) => $other->id === $assignment->id);
+
+                return [
+                    'id' => $shift->id,
+                    'day' => $shift->day->label(),
+                    'time' => $shift->timeLabel(),
+                    'name' => $shift->name,
+                    'description' => $shift->description,
+                    'place' => $shift->place,
+                    'is_floater' => $shift->is_floater,
+                    'reinforcement' => $position !== false && $position >= $shift->capacity,
+                    'changed_at' => $shift->times_changed_at && $shift->times_changed_at->gt($assignment->created_at)
+                        ? $shift->times_changed_at->format('d.m.Y H:i') : null,
+                    'mates' => $plan->show_names
+                        ? $shift->assignments->reject(fn ($other) => $other->shift_helper_id === $helper->id)->map(fn ($other) => $other->helper->shortName())->values()->all()
+                        : [],
+                ];
+            })->all(),
         ];
     }
 

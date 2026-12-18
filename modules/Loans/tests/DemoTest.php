@@ -54,6 +54,10 @@ class DemoTest extends LoansTestCase
         $this->assertTrue($signup->helpers()->whereNotNull('availability_saved_at')->whereNull('preferences_saved_at')->exists(), 'nur Zeiten');
         $this->assertTrue($signup->helpers()->whereNull('availability_saved_at')->exists(), 'nur Name');
         $this->assertTrue($signup->helpers()->whereNotNull('added_by')->whereNull('email')->exists(), 'nachgetragen');
+        // drawn, not published: open places remain to fill by hand
+        $this->assertNotNull($signup->assigned_at);
+        $this->assertNull($signup->published_at);
+        $this->assertGreaterThan(0, $signup->assignments()->count());
         $this->assertTrue(Shift::where('is_floater', true)->exists(), 'Springer');
         $this->assertTrue(Shift::where('optional_capacity', '>', 0)->exists(), 'Verstärkung');
         $this->assertTrue(Shift::where('name', 'Grill')->whereRaw('(ends_minute - starts_minute) % 30 != 0')->exists(), 'endet mitten im Raster');

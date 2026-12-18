@@ -165,6 +165,85 @@
 
   <!-- step "Fertig" -->
   <div v-else class="space-y-4">
+    <!-- the own shifts once the plan is published -->
+    <UiCard v-if="helper.published" title="Deine Schichten" flush>
+      <ul v-if="helper.shifts.length" class="divide-y divide-line">
+        <li
+          v-for="shift in helper.shifts"
+          :key="shift.id"
+          class="space-y-1 px-4 py-3 sm:px-6"
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h3 class="font-semibold">
+              {{ shift.name }}
+              <UiBadge
+                v-if="shift.reinforcement"
+                variant="accent"
+                class="ml-1 align-middle"
+                >Verstärkung</UiBadge
+              >
+            </h3>
+            <span class="text-sm tabular-nums">
+              {{ shift.day }} · {{ shift.time }}
+            </span>
+          </div>
+          <p class="text-sm text-ink-muted">
+            <template v-if="shift.is_floater">
+              <FontAwesomeIcon
+                :icon="['fas', 'person-running']"
+                aria-hidden="true"
+              />
+              Springer · springt ein, wo jemand fehlt
+            </template>
+            <template v-else-if="shift.place">
+              <FontAwesomeIcon
+                :icon="['fas', 'location-dot']"
+                aria-hidden="true"
+              />
+              {{ shift.place }}
+            </template>
+          </p>
+          <p v-if="shift.description" class="text-sm">
+            {{ shift.description }}
+          </p>
+          <p v-if="shift.mates.length" class="text-sm">
+            <FontAwesomeIcon
+              :icon="['fas', 'users']"
+              class="text-ink-muted"
+              aria-hidden="true"
+            />
+            Mit {{ shift.mates.join(", ") }}
+          </p>
+          <p
+            v-if="shift.changed_at"
+            class="text-sm text-yellow-800 dark:text-yellow-300"
+          >
+            <FontAwesomeIcon
+              :icon="['fas', 'triangle-exclamation']"
+              aria-hidden="true"
+            />
+            Uhrzeit geändert am {{ shift.changed_at }}
+          </p>
+        </li>
+      </ul>
+      <p v-else class="px-4 py-4 text-sm sm:px-6">
+        Du bist noch in keiner Schicht. Die Orga meldet sich, sobald es einen
+        Platz für dich gibt.
+      </p>
+      <div
+        v-if="helper.calendar"
+        class="border-t border-line px-4 py-3 sm:px-6"
+      >
+        <UiButton
+          variant="secondary"
+          icon="calendar-plus"
+          :href="helper.calendar"
+          external
+          >In meinen Kalender</UiButton
+        >
+      </div>
+    </UiCard>
+
     <UiCard>
       <h2 class="text-lg font-semibold">Danke, {{ helper.first_name }}!</h2>
       <p class="mt-2 text-sm">
@@ -173,6 +252,9 @@
         >
         <template v-else-if="!helper.preferences_saved"
           >Sag uns noch, welche Schichten du gern machst.</template
+        >
+        <template v-else-if="helper.published"
+          >Der Schichtplan steht. Deine Schichten siehst du oben.</template
         >
         <template v-else
           >Die Orga teilt die Schichten ein. Du siehst sie hier, sobald der Plan
@@ -237,7 +319,8 @@ import { minuteLabel, type PublicPlan, type PublicShift } from "../../http";
 
 /**
  * Personal pages of a helper (link from the signup and the mail): "Zeiten" with UiSlotPicker,
- * "Wünsche" per shift, "Fertig" with a summary, and signing off.
+ * "Wünsche" per shift, "Fertig" with a summary (and the own shifts once the plan is published),
+ * and signing off.
  */
 defineOptions({ layout: PublicLayout });
 const props = defineProps<{
@@ -254,6 +337,20 @@ const props = defineProps<{
     availability_saved: boolean;
     preferences_saved: boolean;
     link: string;
+    published: boolean;
+    calendar: string | null;
+    shifts: {
+      id: number;
+      day: string;
+      time: string;
+      name: string;
+      description: string | null;
+      place: string | null;
+      is_floater: boolean;
+      reinforcement: boolean;
+      changed_at: string | null;
+      mates: string[];
+    }[];
   };
   step: "times" | "wishes" | "done";
   lockReason: string | null;

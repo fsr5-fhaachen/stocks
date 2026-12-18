@@ -6,6 +6,7 @@ use App\Support\Audit\AuditSubject;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Carbon;
 use OwenIt\Auditing\Contracts\Auditable;
 
@@ -23,6 +24,12 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property Carbon|null $signup_closes_at
  * @property bool $show_names
  * @property Carbon|null $first_opened_at
+ * @property int $max_shifts_per_day
+ * @property int|null $assignment_seed
+ * @property array{replace_auto?: bool, only_complete?: bool}|null $assignment_options
+ * @property Carbon|null $assigned_at
+ * @property Carbon|null $published_at
+ * @property int|null $published_by
  */
 class ShiftPlan extends Model implements Auditable, AuditSubject
 {
@@ -50,12 +57,12 @@ class ShiftPlan extends Model implements Auditable, AuditSubject
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['link_enabled' => false, 'link_version' => 1, 'show_names' => true];
+    protected $attributes = ['link_enabled' => false, 'link_version' => 1, 'show_names' => true, 'max_shifts_per_day' => 3];
 
     /**
      * @var list<string>
      */
-    protected $auditExclude = ['first_opened_at'];
+    protected $auditExclude = ['first_opened_at', 'assignment_seed', 'assignment_options', 'assigned_at'];
 
     /**
      * @return array<string, string>
@@ -68,6 +75,9 @@ class ShiftPlan extends Model implements Auditable, AuditSubject
             'show_names' => 'boolean',
             'signup_closes_at' => 'datetime',
             'first_opened_at' => 'datetime',
+            'assignment_options' => 'array',
+            'assigned_at' => 'datetime',
+            'published_at' => 'datetime',
         ];
     }
 
@@ -101,6 +111,19 @@ class ShiftPlan extends Model implements Auditable, AuditSubject
     public function helpers(): HasMany
     {
         return $this->hasMany(ShiftHelper::class);
+    }
+
+    /**
+     * @return HasManyThrough<ShiftAssignment, Shift, $this>
+     */
+    public function assignments(): HasManyThrough
+    {
+        return $this->hasManyThrough(ShiftAssignment::class, Shift::class);
+    }
+
+    public function isPublished(): bool
+    {
+        return $this->published_at !== null;
     }
 
     /**

@@ -5,6 +5,7 @@ namespace Modules\Events\Support;
 use App\Models\User;
 use App\Support\Demo\DemoContext;
 use App\Support\Demo\DemoPart;
+use Modules\Events\Actions\AssignShifts;
 use Modules\Events\Actions\CreateShiftSeries;
 use Modules\Events\Actions\RegisterHelper;
 use Modules\Events\Actions\SaveAvailability;
@@ -20,7 +21,7 @@ use Modules\Events\Models\ShiftPlanDay;
  * Demo data of the event module: 12 events from two months ago to two months ahead, with a
  * responsible member and an organizing team; three of them have a shift plan built from the
  * blocks below (set-up, a bar in shifts that end inside a slot, cash desk, floaters, clean-up), and the
- * plan of the "Tag der offenen Tür" has an open signup link with helpers. Runs before the loan module (order 45 against 50),
+ * plan of the "Tag der offenen Tür" has an open signup link with helpers, drawn but not published. Runs before the loan module (order 45 against 50),
  * which finds them under the tag "event" and hangs its loans on them.
  */
 class EventsDemo implements DemoPart
@@ -69,6 +70,7 @@ class EventsDemo implements DemoPart
         private readonly RegisterHelper $register,
         private readonly SaveAvailability $saveAvailability,
         private readonly SavePreferences $savePreferences,
+        private readonly AssignShifts $assign,
     ) {}
 
     /**
@@ -103,6 +105,8 @@ class EventsDemo implements DemoPart
                 $plan = $this->createPlan($demo, $event);
                 if ($plan !== null && $name === self::EVENT_WITH_SIGNUP) {
                     $this->createHelpers($demo, $plan);
+                    // drawn but not yet published: mode "Einteilen" with open places to fill
+                    $this->assign->handle($plan, ['replace_auto' => true, 'only_complete' => true, 'max_shifts_per_day' => 3, 'seed' => $demo->int(1, 999999)]);
                 }
             }
         }
