@@ -255,7 +255,7 @@ const outsideDays = computed(() =>
     )
     .map(
       (entry) =>
-        `${entry.label}: Das Zeitfenster geht nur von ${minuteLabel(entry.starts_minute)} bis ${minuteLabel(entry.ends_minute)}.`,
+        `Passt nicht in ${entry.label} (${minuteLabel(entry.starts_minute)}–${minuteLabel(entry.ends_minute)}). Zeiten anpassen oder unter „Plan einstellen“ das Zeitfenster ändern.`,
     ),
 );
 
